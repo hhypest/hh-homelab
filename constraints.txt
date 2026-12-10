@@ -31,7 +31,7 @@ pathspec==1.1.1
 pluggy==1.6.0
 Pygments==2.21.0
 pytest==9.1.1
-python-dateutil==2.9.0.post0
+python-dateutil==4.0.0
 python-liquid==2.3.6
 pytz==2026.5
 PyYAML==6.0.3
