@@ -46,7 +46,9 @@ def test_every_image_is_pinned(path: str) -> None:
         # Отрезаем реестр с портом: двоеточие в нём — не разделитель тега.
         tail = image.rsplit("/", 1)[-1]
         assert ":" in tail, f"{path}: у {name} образ без тега — это тот же :latest"
-        tag = tail.rsplit(":", 1)[1]
+        _, repo, tag = ci.parse(image)
+        if repo == "tecnativa/docker-socket-proxy":
+            assert "@sha256:" in image, "недельная сборка прокси требует SHA-256"
         when = "при следующем старте контейнера" if "·" in name else "в момент очередного pull"
         assert tag.lower() not in FLOATING, (
             f"{path}: {name} стоит на плавающем теге «{tag}». "

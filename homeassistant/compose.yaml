@@ -43,7 +43,7 @@ services:
   # Home Assistant Core
   # ---------------------------------------------------------------------------
   homeassistant:
-    image: ghcr.io/home-assistant/home-assistant:2026.10.4
+    image: ghcr.io/home-assistant/home-assistant:2026.12.2
     container_name: homeassistant
     restart: unless-stopped
 
@@ -100,7 +100,8 @@ services:
   # порт можно было прибить к петлевому адресу. В host-режиме он слушал бы
   # 0.0.0.0:2375, то есть Docker API был бы открыт всей домашней сети.
   dockerproxy:
-    image: ghcr.io/tecnativa/docker-socket-proxy:v0.5.0
+    # С выпуска v0.6.0 у прокси нет тегов выпусков. Закрепляем сборку ветки 3.4.
+    image: ghcr.io/tecnativa/docker-socket-proxy:3.4@sha256:ce56048233667f37a67c5b5696782b513b14d3af22843db82bec9b2eb810b3c1
     container_name: dockerproxy
     restart: unless-stopped
 

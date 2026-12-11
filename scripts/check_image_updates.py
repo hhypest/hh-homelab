@@ -109,7 +109,10 @@ def images(path: str) -> dict[str, str]:
 
 def parse(link: str) -> tuple[str, str, str]:
     """`lscr.io/linuxserver/jellyfin:10.11.11ubu2604-ls47` → реестр, репозиторий, тег."""
-    head, _, tail = link.rpartition("/")
+    tagged, sep, digest = link.partition("@")
+    if sep and not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+        raise ValueError(f"неверный SHA-256 у образа {tagged}")
+    head, _, tail = tagged.rpartition("/")
     if ":" not in tail:
         raise ValueError(f"у образа {link} нет тега")
     name, tag = tail.rsplit(":", 1)
@@ -227,6 +230,52 @@ def compare(pinned: str, available: list[str]) -> tuple[list[str], list[str]]:
     return [], others
 
 
+def manifest_digest(registry: str, repo: str, tag: str) -> str:
+    """Сравниваем индексы всех архитектур, не скачивая слои образа."""
+    request = urllib.request.Request(
+        f"https://{registry}/v2/{repo}/manifests/{tag}",
+        headers={"Accept": "application/vnd.oci.image.index.v1+json, "
+                 "application/vnd.docker.distribution.manifest.list.v2+json, "
+                 "application/vnd.oci.image.manifest.v1+json, "
+                 "application/vnd.docker.distribution.manifest.v2+json"},
+        method="HEAD",
+    )
+    try:
+        response = urllib.request.urlopen(request, timeout=TIMEOUT)
+    except urllib.error.HTTPError as error:
+        if error.code != 401 or not (token := _token(error.headers.get("WWW-Authenticate", ""))):
+            raise
+        request.add_header("Authorization", f"Bearer {token}")
+        response = urllib.request.urlopen(request, timeout=TIMEOUT)
+    with response:
+        digest = response.headers.get("Docker-Content-Digest", "")
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+        raise ValueError(f"реестр не вернул SHA-256 для {repo}:{tag}")
+    return digest
+
+
+def check_image(link: str) -> tuple[list[str], list[str]]:
+    registry, repo, pinned = parse(link)
+    if "@" in link:
+        digest = manifest_digest(registry, repo, pinned)
+        return ([] if link.endswith("@" + digest) else [f"{pinned}@{digest}"]), []
+
+    if registry == "lscr.io" and repo.startswith("linuxserver/"):
+        # У Sonarr после ls329 счётчик начался заново. Больший номер
+        # сборки без совпадения с манифестом стабильного канала ненадёжен.
+        stable = manifest_digest(registry, repo, "latest")
+        if manifest_digest(registry, repo, pinned) == stable:
+            return [], []
+        # lscr.io раздаёт образы LinuxServer из GHCR. Списки тегов
+        # больших репозиториев через сам lscr.io могут не отвечать.
+        newer, _ = compare(pinned, tags("ghcr.io", repo))
+        if newer and manifest_digest(registry, repo, newer[-1]) == stable:
+            return newer, []
+        return [], [f"сверьте выпуск LinuxServer с latest@{stable}"]
+
+    return compare(pinned, tags(registry, repo))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Сверка версий образов с реестром")
     # Ключ остаётся русским: это интерфейс, а не имя в коде. А вот dest
@@ -246,21 +295,20 @@ def main() -> int:
             if args.image and args.image.lower() not in link.lower():
                 continue
             try:
-                registry, repo, pinned = parse(link)
-                available = tags(registry, repo)
+                pinned = link.rsplit("/", 1)[1].split(":", 1)[-1]
+                newer, others = check_image(link)
             except (urllib.error.URLError, ValueError, OSError) as error:
                 print(f"  ОШИБКА {name}: {error}")
                 return 2
 
-            newer, others = compare(pinned, available)
             if newer:
                 behind.append(f"{name}: {pinned} → {newer[-1]}")
                 tail = f"новее: {', '.join(newer[-3:])}"
                 print(f"  ОТСТАЛ  {name:<28} {pinned:<26} {tail}")
             elif others:
-                attention.append(f"{name}: форма тега изменилась")
+                attention.append(f"{name}: нужна сверка выпуска")
                 samples = ", ".join(others[-3:])
-                print(f"  СМОТРЕТЬ {name:<27} {pinned:<26} другая форма: {samples}")
+                print(f"  СМОТРЕТЬ {name:<27} {pinned:<26} проверьте: {samples}")
             else:
                 print(f"  свежий  {name:<28} {pinned}")
 
@@ -275,7 +323,7 @@ def main() -> int:
         for line in behind:
             print(f"  · {line}")
     if attention:
-        print(f"\nТребуют человека ({len(attention)}): форма тега изменилась, "
+        print(f"\nТребуют человека ({len(attention)}): возможна смена нумерации, "
               f"машине ранжировать нельзя.")
         for line in attention:
             print(f"  · {line}")

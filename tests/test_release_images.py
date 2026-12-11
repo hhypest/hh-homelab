@@ -142,3 +142,10 @@ def test_release_builds_the_table_with_this_script() -> None:
     )
     for path_str in COMPOSE:
         assert path_str in text, f"{path_str} не передан скрипту — его образы не попадут в выпуск"
+
+
+def test_digest_belongs_to_version_column(tmp_path):
+    path = tmp_path / "compose.yaml"
+    version = "3.4@sha256:" + "a" * 64
+    path.write_text(f"    image: example.org/proxy:{version}\n", encoding="utf-8")
+    assert f"| `example.org/proxy` | `{version}` |" in build(str(path))

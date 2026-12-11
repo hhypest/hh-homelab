@@ -50,12 +50,14 @@ awk '
     }
   }
 ' "$@" | sort -u | while IFS= read -r ref; do
-  case "${ref##*/}" in
+  tagged=${ref%%@*}
+  case "${tagged##*/}" in
     *:*) ;;
     *)
       echo "::error::у образа $ref нет тега" >&2
       exit 1
       ;;
   esac
-  printf '| `%s` | `%s` |\n' "${ref%:*}" "${ref##*:}"
+  image=${tagged%:*}
+  printf '| `%s` | `%s` |\n' "$image" "${ref#"$image:"}"
 done
