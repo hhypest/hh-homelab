@@ -179,8 +179,12 @@ script:
           # Простой за сутки history_stats отдаёт в часах — переводим в минуты
           # round(0) в Jinja возвращает дробное число, и в сводку уезжало
           # «Простой за сутки: 0.0 мин». int после round отрезает хвост.
-          svc_down_min: "{{ (states('sensor.stack_downtime_24h') | float(0) * 60) | round | int }}"
-          cont_down_min: "{{ (states('sensor.docker_downtime_24h') | float(0) * 60) | round | int }}"
+          svc_down_min: >-
+            {% set hours = states('sensor.stack_downtime_24h') %}
+            {{ (hours | float * 60) | round | int if is_number(hours) else 'нет данных' }}
+          cont_down_min: >-
+            {% set hours = states('sensor.docker_downtime_24h') %}
+            {{ (hours | float * 60) | round | int if is_number(hours) else 'нет данных' }}
           disks: >-
             {{ [states('sensor.ds725_drive_1_status'),
                 states('sensor.ds725_drive_2_status')]
@@ -201,6 +205,8 @@ script:
             {% elif svc_unknown | count > 0 or svc_total | int != 7
                     or disks_ok not in [true, 'True', 'true'] %}
               ⚠️ Не все данные получены — проверьте HTTP-сенсоры и статусы дисков
+            {% elif svc_down_min == 'нет данных' or cont_down_min == 'нет данных' %}
+              ⚠️ Нет данных о простое за сутки
             {% elif svc_down_min | int > 5 or cont_down_min | int > 5
                     or vol_used > 85 or nas_temp > 55 %}
               ⚠️ Работает, но есть на что посмотреть
@@ -234,7 +240,7 @@ script:
             {%- else -%}
             • Все запущены
             {% endif -%}
-            • Простой за сутки: {{ cont_down_min }} мин
+            • Простой за сутки: {{ cont_down_min ~ ' мин' if cont_down_min != 'нет данных' else 'нет данных' }}
             • Больше всех процессора: {% if states('sensor.docker_top_cpu') not in ['unknown', 'unavailable']
               %}{{ top_cpu }} ({{ states('sensor.docker_top_cpu') }} %){% else %}нет данных{% endif %}
             • Больше всех памяти: {% if states('sensor.docker_top_ram') not in ['unknown', 'unavailable']
@@ -252,7 +258,7 @@ script:
             {% if svc_total | int != 7 -%}
             • Ожидаются семь HTTP-проверок: проверьте загрузку packages/monitoring.yaml
             {% endif -%}
-            • Простой за сутки: {{ svc_down_min }} мин
+            • Простой за сутки: {{ svc_down_min ~ ' мин' if svc_down_min != 'нет данных' else 'нет данных' }}
 
       - action: rest_command.pachca_send
         data:

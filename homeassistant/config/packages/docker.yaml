@@ -334,7 +334,13 @@ automation:
       - condition: template
         value_template: "{{ (state_attr('sensor.docker_down', 'error') | default('', true)) == '' }}"
       - condition: template
-        value_template: "{{ state_attr('sensor.docker_down', 'total') | int(0) > 0 }}"
+        # За минуту выдержки другой контейнер мог упасть, а docker_problem
+        # включится только через две минуты. Проверяем последний опрос.
+        value_template: >-
+          {{ states('sensor.docker_down') | int(-1) == 0
+             and state_attr('sensor.docker_down', 'total') | int(0) > 0
+             and state_attr('sensor.docker_down', 'running') | int(-1)
+                 == state_attr('sensor.docker_down', 'total') | int(0) }}
     actions:
       - action: script.pachca_notify
         data:
@@ -359,7 +365,24 @@ automation:
           {{ states('sensor.docker_down') in ['unknown', 'unavailable']
              or (state_attr('sensor.docker_down', 'error') | default('', true)) != '' }}
         for: "00:05:00"
+      # Если при запуске шаблон уже истинен, перехода false → true не будет.
+      - trigger: homeassistant
+        event: start
+        id: startup
     actions:
+      - if:
+          - condition: template
+            value_template: "{{ trigger.id | default('') == 'startup' }}"
+        then:
+          # Первый успешный опрос отменяет тревогу. Дальше за сбоями
+          # следит обычный триггер, у которого своя выдержка в пять минут.
+          - wait_template: >-
+              {{ states('sensor.docker_down') not in ['unknown', 'unavailable']
+                 and (state_attr('sensor.docker_down', 'error') | default('', true)) == '' }}
+            timeout: "00:05:00"
+            continue_on_timeout: true
+          - condition: template
+            value_template: "{{ not wait.completed }}"
       - action: script.pachca_notify
         data:
           title: "Не вижу состояние контейнеров"

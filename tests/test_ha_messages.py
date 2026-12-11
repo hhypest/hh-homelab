@@ -218,10 +218,9 @@ def test_all_running_is_shown_in_one_line() -> None:
 
 def test_idle_is_printed_as_an_integer() -> None:
     """round(0) в Jinja возвращает дробное: в сводку уезжало «0.0 мин»."""
-    text = (PACKAGES / "pachca.yaml").read_text(encoding="utf-8")
     for name in ("svc_down_min", "cont_down_min"):
-        line = next(s for s in text.splitlines() if s.strip().startswith(f"{name}:"))
-        assert "| round | int" in line, f"{name}: {line.strip()}"
+        template = script_var("pachca.yaml", "pachca_report", name)
+        assert "| round | int" in template, f"{name}: {template}"
 
 
 def test_without_nas_data_the_summary_prints_no_zeros() -> None:
@@ -366,3 +365,19 @@ def test_shared_template_joins_title_and_text() -> None:
     )
     assert lines[0] == "🔴 **Упал контейнер**"
     assert "🔻 **radarr**" in lines
+
+
+def test_missing_history_is_not_zero_downtime():
+    env = jinja2.Environment()
+    env.globals["is_number"] = lambda value: value in ("0", "0.5")
+    for name in ("svc_down_min", "cont_down_min"):
+        source = script_var("pachca.yaml", "pachca_report", name)
+        for value, expected in [("unknown", "нет данных"), ("unavailable", "нет данных"),
+                                ("0", "0"), ("0.5", "30")]:
+            assert env.from_string(source).render(states=lambda _, v=value: v).strip() == expected
+        data = {**SUMMARY, name: "нет данных", "cont_down": 0, "svc_down": []}
+        verdict = render(script_var("pachca.yaml", "pachca_report", "verdict"), **data)
+        assert "Всё в порядке" not in "\n".join(verdict)
+        lines = summary(**{name: "нет данных"})
+        assert "• Простой за сутки: нет данных" in lines
+        assert "• Простой за сутки: 0 мин" in lines

@@ -49,7 +49,7 @@ template:
         state_class: measurement
         unit_of_measurement: "°C"
         state: "{{ states('sensor.ds725_temperature') | float(0) | round(0) }}"
-        availability: "{{ states('sensor.ds725_temperature') not in ['unknown', 'unavailable'] }}"
+        availability: "{{ is_number(states('sensor.ds725_temperature')) }}"
 
       - name: "Server CPU load"
         unique_id: alice_server_cpu
@@ -57,7 +57,7 @@ template:
         unit_of_measurement: "%"
         icon: mdi:chip
         state: "{{ states('sensor.ds725_cpu_utilization_total') | float(0) | round(0) }}"
-        availability: "{{ states('sensor.ds725_cpu_utilization_total') not in ['unknown', 'unavailable'] }}"
+        availability: "{{ is_number(states('sensor.ds725_cpu_utilization_total')) }}"
 
       - name: "Server RAM load"
         unique_id: alice_server_ram
@@ -65,7 +65,7 @@ template:
         unit_of_measurement: "%"
         icon: mdi:memory
         state: "{{ states('sensor.ds725_memory_usage_real') | float(0) | round(0) }}"
-        availability: "{{ states('sensor.ds725_memory_usage_real') not in ['unknown', 'unavailable'] }}"
+        availability: "{{ is_number(states('sensor.ds725_memory_usage_real')) }}"
 
       # ---------------------------------------------------------------------
       # Готовая фраза для колонки. Держим её короткой осознанно: облачный
@@ -131,12 +131,13 @@ script:
       текущие цифры.
     sequence:
       - variables:
-          # Первая колонка из тех, что дал компонент YandexStation.
+          # Первая доступная колонка из тех, что дал компонент YandexStation.
           # У вас она одна, поэтому искать по имени незачем — а если
           # появится вторая, впишите её entity_id сюда напрямую.
           speaker: >-
             {% set ns = namespace(found='') %}
-            {% for e in integration_entities('yandex_station') if e.startswith('media_player.') %}
+            {% for e in integration_entities('yandex_station') if e.startswith('media_player.')
+               and states(e) not in ['unknown', 'unavailable'] %}
               {% if ns.found == '' %}{% set ns.found = e %}{% endif %}
             {% endfor %}
             {{ ns.found }}
@@ -144,9 +145,9 @@ script:
           # метрик. Произносить слово «unavailable» колонке незачем —
           # у неё для этого случая своя реплика.
           phrase: >-
-            {% set готовая = states('sensor.server_voice_status') %}
+            {% set status = states('sensor.server_voice_status') %}
             {{ 'Нет связи с сервером. Данные не приходят.'
-               if готовая in ['unknown', 'unavailable'] else готовая }}
+               if status in ['unknown', 'unavailable'] else status }}
 
       - choose:
           - conditions:
@@ -167,9 +168,8 @@ script:
             data:
               title: "Отчёт о сервере"
               message: >-
-                Не нашёл колонку: компонент YandexStation не установлен или
-                не выполнен вход в аккаунт Яндекса. Фраза, которую он должен
-                был произнести: {{ phrase }}
+                Нет доступной колонки. Проверьте её связь с сетью и вход в YandexStation.
+                Текст отчёта — {{ phrase }}
 
 # =============================================================================
 #  ЧТО ОТДАТЬ ЯНДЕКСУ

@@ -200,3 +200,30 @@ def test_filter_key_is_still_spelled_in_russian():
     source = (ROOT / "scripts" / "check_image_updates.py").read_text(encoding="utf-8")
     assert '"--образ"' in source, "ключ переименован — README и история версий зовут его так"
     assert 'dest="image"' in source, "без dest argparse снова положит в namespace «образ»"
+
+
+def test_proxy_digest_change_is_reported(monkeypatch, capsys):
+    digest = "sha256:" + "a" * 64
+    link = f"ghcr.io/tecnativa/docker-socket-proxy:3.4@{digest}"
+    assert ci.parse(link) == ("ghcr.io", "tecnativa/docker-socket-proxy", "3.4")
+    monkeypatch.setattr(sys, "argv", ["check_image_updates.py"])
+    monkeypatch.setattr(ci, "COMPOSE", ["test"])
+    monkeypatch.setattr(ci, "images", lambda _: {"dockerproxy": link})
+    monkeypatch.setattr(ci, "manifest_digest", lambda *args: digest)
+    assert ci.main() == 0
+    changed = "sha256:" + "b" * 64
+    monkeypatch.setattr(ci, "manifest_digest", lambda *args: changed)
+    assert ci.main() == 1
+    assert "3.4@" + changed in capsys.readouterr().out
+
+
+def test_linuxserver_build_number_can_restart(monkeypatch):
+    old, current, next_tag = ("4.0.20.3014-ls" + n for n in ("329", "8", "9"))
+    monkeypatch.setattr(ci, "tags", lambda *args: [old, current, next_tag, "latest"])
+    monkeypatch.setattr(ci, "manifest_digest", lambda reg, repo, tag: current if tag == "latest" else tag)
+    assert ci.check_image("lscr.io/linuxserver/sonarr:" + current) == ([], [])
+    newer, review = ci.check_image("lscr.io/linuxserver/sonarr:" + old)
+    assert not newer and review
+    monkeypatch.setattr(ci, "tags", lambda *args: [current, next_tag, "latest"])
+    monkeypatch.setattr(ci, "manifest_digest", lambda reg, repo, tag: next_tag if tag == "latest" else tag)
+    assert ci.check_image("lscr.io/linuxserver/sonarr:" + current) == ([next_tag], [])

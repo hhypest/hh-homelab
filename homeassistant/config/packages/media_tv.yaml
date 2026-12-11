@@ -206,9 +206,10 @@ template:
           {% set tv = states('media_player.lg_tv') %}
           {% set cast = states('media_player.rocktek_gx1_cast') %}
           {% set jellyfin = states('media_player.jellyfin_rocktek_gx1') %}
-          {{ tv == 'playing'
-             or cast in ['playing', 'buffering']
-             or jellyfin in ['playing', 'buffering'] }}
+          {{ tv not in ['off', 'standby', 'unknown', 'unavailable']
+             and (tv == 'playing'
+                  or cast in ['playing', 'buffering']
+                  or jellyfin in ['playing', 'buffering']) }}
 
       - name: "TV idle"
         unique_id: tv_idle_20min

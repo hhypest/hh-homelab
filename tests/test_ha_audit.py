@@ -199,3 +199,53 @@ def test_proxy_port_is_shared_by_fast_checks_and_monitor_docker():
     env = compose["services"]["homeassistant"]["environment"]
     assert any(v.startswith("DOCKER_PROXY_URL=http://127.0.0.1:${DOCKERPROXY_PORT:") for v in env)
     assert "DOCKER_PROXY_URL" in package("docker.yaml")["monitor_docker"][0]["url"]
+
+
+def test_docker_recovery_rechecks_current_snapshot():
+    """В течение минуты после снятия тревоги мог упасть другой контейнер."""
+    checks = automation("docker.yaml", "docker_container_recovered")["conditions"]
+    for state, running, expected in [("0", 9, True), ("1", 8, False), ("0", 8, False),
+                                     ("unknown", 9, False), ("unavailable", 9, False)]:
+        attrs = {("sensor.docker_down", "running"): running, ("sensor.docker_down", "total"): 9}
+        assert all(render(c["value_template"], {"sensor.docker_down": state}, attrs) == "True"
+                   for c in checks) == expected
+
+
+def test_docker_failure_already_present_at_start():
+    entry = automation("docker.yaml", "docker_proxy_unreachable")
+    startup = next(t for t in entry["triggers"] if t["trigger"] == "homeassistant")
+    assert startup["event"] == "start"
+    branch = entry["actions"][0]
+    assert render(branch["if"][0]["value_template"], trigger=startup) == "True"
+    assert render(branch["if"][0]["value_template"], trigger={"id": "0"}) == "False"
+    wait, guard = branch["then"]
+    assert wait["timeout"] == "00:05:00" and wait["continue_on_timeout"] is True
+    for state, error, recovered in [("unknown", None, False), ("0", "TimeoutError", False),
+                                    ("0", "", True), ("2", "", True)]:
+        assert render(wait["wait_template"], {"sensor.docker_down": state},
+                      {("sensor.docker_down", "error"): error}) == str(recovered)
+        assert render(guard["value_template"], wait={"completed": recovered}) == str(not recovered)
+
+
+def test_no_night_pause_when_screen_is_off():
+    entry = sensor("media_tv.yaml", "tv_watching")
+    for tv in ("off", "standby"):
+        values = {"media_player.lg_tv": tv, "media_player.rocktek_gx1_cast": "playing",
+                  "media_player.jellyfin_rocktek_gx1": "playing"}
+        assert render(entry["state"], values) == "False"
+
+
+def test_alice_does_not_read_invalid_metrics_as_zero():
+    for ident in ("alice_server_temperature", "alice_server_cpu", "alice_server_ram"):
+        entry = sensor("alice.yaml", ident)
+        source = re.search(r"sensor\.ds725_\w+", entry["state"])[0]
+        for value in ("", "None", "ошибка", "nan", "0", "31.6"):
+            assert render(entry["availability"], {source: value}) == str(number(value))
+
+
+def test_alice_skips_unavailable_speakers():
+    speaker = variables("alice.yaml", "alice_server_report")["speaker"]
+    entities = ["media_player.offline", "media_player.online"]
+    states = {entities[0]: "unavailable", entities[1]: "idle"}
+    assert render(speaker, states, integration_entities=lambda _: entities) == entities[1]
+    assert render(speaker, {}, integration_entities=lambda _: entities) == ""
