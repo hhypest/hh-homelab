@@ -99,7 +99,7 @@ template:
              | selectattr('entity_id', 'search', '^binary_sensor\\.svc_')
              | selectattr('state', 'eq', 'off') | list | count }}
         attributes:
-          # Список имён — им пользуется сообщение в Пачку
+          # Список имён — им пользуется сообщение в Slack
           services: >-
             {{ states.binary_sensor
                | selectattr('entity_id', 'search', '^binary_sensor\\.svc_')
@@ -113,7 +113,7 @@ template:
   - binary_sensor:
       # Имя латиницей намеренно: entity_id получается предсказуемым —
       # binary_sensor.stack_problem. На него ссылаются history_stats ниже
-      # и сводка в Пачку. Человеческое название можно задать в интерфейсе.
+      # и сводка в Slack. Человеческое название можно задать в интерфейсе.
       - name: "Stack problem"
         unique_id: stack_healthy
         device_class: problem
@@ -231,7 +231,7 @@ automation:
         to: "off"
         for: "00:05:00"
     actions:
-      - action: script.pachca_notify
+      - action: script.slack_notify
         data:
           title: "Сервис не отвечает"
           text: >-
@@ -268,7 +268,7 @@ automation:
           {{ as_timestamp(trigger.to_state.last_changed)
              - as_timestamp(trigger.from_state.last_changed) >= 300 }}
     actions:
-      - action: script.pachca_notify
+      - action: script.slack_notify
         data:
           title: "Сервис восстановился"
           text: "**{{ trigger.to_state.name | replace('svc ', '') }}** снова отвечает."
@@ -294,7 +294,7 @@ automation:
         entity_id: binary_sensor.nas_hot
         state: "on"
     actions:
-      - action: script.pachca_notify
+      - action: script.slack_notify
         data:
           title: "NAS перегревается"
           text: >-
@@ -317,7 +317,7 @@ automation:
         entity_id: binary_sensor.nas_cpu_busy
         state: "on"
     actions:
-      - action: script.pachca_notify
+      - action: script.slack_notify
         data:
           title: "CPU NAS загружен более 20 минут"
           text: >-
@@ -346,7 +346,7 @@ automation:
         entity_id: binary_sensor.nas_volume_filling
         state: "on"
     actions:
-      - action: script.pachca_notify
+      - action: script.slack_notify
         data:
           title: "Заканчивается место на volume1"
           text: >-
@@ -379,7 +379,7 @@ automation:
           - "unavailable"
         for: "00:05:00"
     actions:
-      - action: script.pachca_notify
+      - action: script.slack_notify
         data:
           title: "Диск сообщает о проблеме"
           text: >-

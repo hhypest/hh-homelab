@@ -271,8 +271,8 @@ views:
 
           - type: entities
             entities:
-              - entity: script.pachca_report
-                name: Отправить сводку в Пачку сейчас
+              - entity: script.slack_report
+                name: Отправить сводку в Slack сейчас
               - entity: script.alice_server_report
                 name: Произнести отчёт на колонке
 

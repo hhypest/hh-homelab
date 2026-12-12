@@ -49,6 +49,7 @@ monitor_docker:
       - flaresolverr
       - jellyfin
       - seerr
+      - slack-notifier
       - homeassistant
       - dockerproxy
 
@@ -60,6 +61,7 @@ monitor_docker:
       flaresolverr: FlareSolverr
       jellyfin: Jellyfin
       seerr: Seerr
+      slack-notifier: Slack Notifier
       homeassistant: Home Assistant
       # rename меняет подпись; entity_id остаётся docker_dockerproxy_*
       # (rename_entity по умолчанию выключен).
@@ -114,7 +116,7 @@ command_line:
 template:
 
   - binary_sensor:
-      # Нужен для history_stats в packages/pachca.yaml: тот считает время
+      # Нужен для history_stats в packages/slack.yaml: тот считает время
       # по состояниям, а не по числам.
       - name: "Docker problem"
         unique_id: docker_problem
@@ -268,7 +270,7 @@ automation:
           running: "{{ state_attr('sensor.docker_down', 'running') }}"
           total: "{{ state_attr('sensor.docker_down', 'total') }}"
 
-      - action: script.pachca_notify
+      - action: script.slack_notify
         data:
           title: >-
             {{ 'Упал контейнер' if states('sensor.docker_down') | int(0) == 1
@@ -303,7 +305,7 @@ automation:
         entity_id: binary_sensor.docker_restarting
         to: "on"
     actions:
-      - action: script.pachca_notify
+      - action: script.slack_notify
         data:
           title: "Контейнер перезапускается по кругу"
           text: |-
@@ -342,7 +344,7 @@ automation:
              and state_attr('sensor.docker_down', 'running') | int(-1)
                  == state_attr('sensor.docker_down', 'total') | int(0) }}
     actions:
-      - action: script.pachca_notify
+      - action: script.slack_notify
         data:
           title: "Все контейнеры работают"
           text: >-
@@ -383,7 +385,7 @@ automation:
             continue_on_timeout: true
           - condition: template
             value_template: "{{ not wait.completed }}"
-      - action: script.pachca_notify
+      - action: script.slack_notify
         data:
           title: "Не вижу состояние контейнеров"
           text: >-
@@ -409,7 +411,7 @@ automation:
         above: 150
         for: "01:05:00"
     actions:
-      - action: script.pachca_notify
+      - action: script.slack_notify
         data:
           title: "Контейнер долго держит процессор"
           text: >-

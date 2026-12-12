@@ -1,5 +1,6 @@
 {
   "service": "seerr",
+  "requestId": "{{request_id}}",
   "type": "{{notification_type}}",
   "event": "{{event}}",
   "subject": "{{subject}}",
