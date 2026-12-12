@@ -17,7 +17,7 @@
 | Что | Лицензия | Что сюда входит |
 |---|---|---|
 | **Текст** | [CC BY 4.0](LICENSES/CC-BY-4.0.txt) | Страницы в `docs/`, `README.md`, `NOTICE.md`, `CONTRIBUTING.md` и `CLAUDE.md` — то, что написано словами: разборы, обоснования, описания ловушек |
-| **Код** | [MIT](LICENSE) | `scripts/`, `tests/`, `media/`, `homeassistant/`, `pachca/`, `.github/`, файлы настроек в корне |
+| **Код** | [MIT](LICENSE) | `scripts/`, `tests/`, `media/`, `homeassistant/`, `slack/`, `.github/`, файлы настроек в корне |
 | **Тексты лицензий** | свои собственные | `LICENSE` и `LICENSES/` — чужие документы, приведённые дословно; менять их нельзя |
 | **Код внутри страниц** | [MIT](LICENSE) | Команды, фрагменты YAML и JSON в примерах, встроенные в страницы стили и скрипты |
 
@@ -58,6 +58,7 @@ CC BY 4.0 разрешает копировать, переделывать и �
 | Prowlarr | GPL-3.0 | [Prowlarr/Prowlarr](https://github.com/Prowlarr/Prowlarr) |
 | qBittorrent | GPL-2.0-or-later, сборки — GPL-3.0-or-later, с исключением для OpenSSL | [qbittorrent/qBittorrent](https://github.com/qbittorrent/qBittorrent) |
 | VueTorrent | GPL-3.0 | [VueTorrent/VueTorrent](https://github.com/VueTorrent/VueTorrent) |
+| Python (Alpine) | PSF-2.0 и лицензии компонентов Alpine | [docker-library/python](https://github.com/docker-library/python) |
 | Seerr | MIT | [seerr-team/seerr](https://github.com/seerr-team/seerr) |
 | FlareSolverr | MIT | [FlareSolverr/FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) |
 | docker-socket-proxy | Apache-2.0 | [Tecnativa/docker-socket-proxy](https://github.com/Tecnativa/docker-socket-proxy) |
@@ -123,7 +124,7 @@ DS725+, DSM 7, роутер Keenetic, телевизор LG 2018 года. Чт�
 
 ### Товарные знаки
 
-Synology, Keenetic, Home Assistant, Jellyfin, Яндекс, Алиса, Пачка, LG и
+Synology, Keenetic, Home Assistant, Jellyfin, Яндекс, Алиса, Slack, LG и
 прочие названия принадлежат их владельцам. Здесь они употребляются только
 чтобы назвать вещи своими именами. Ни поддержки, ни партнёрства, ни
 одобрения со стороны правообладателей этот репозиторий не подразумевает.

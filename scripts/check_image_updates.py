@@ -256,6 +256,8 @@ def manifest_digest(registry: str, repo: str, tag: str) -> str:
 
 def check_image(link: str) -> tuple[list[str], list[str]]:
     registry, repo, pinned = parse(link)
+    if registry == 'docker.io':
+        registry = 'registry-1.docker.io'
     if "@" in link:
         digest = manifest_digest(registry, repo, pinned)
         return ([] if link.endswith("@" + digest) else [f"{pinned}@{digest}"]), []
