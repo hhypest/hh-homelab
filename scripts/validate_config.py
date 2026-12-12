@@ -59,6 +59,8 @@ YAML_GLOBS = [
     "homeassistant/*.yaml",
     "homeassistant/config/*.yaml",
     "homeassistant/config/packages/*.yaml",
+    "homeassistant/config/profiles/base.yaml",
+    "homeassistant/config/profiles/local.yaml.example",
 ]
 
 # Теги Home Assistant, которых нет в обычном YAML

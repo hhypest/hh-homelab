@@ -1,5 +1,5 @@
 # =============================================================================
-#  /volume1/docker/homeassistant/config/configuration.yaml
+#  /volume1/docker/hh-homelab/homeassistant/config/configuration.yaml
 #  Home Assistant для DS725+ (192.168.3.53), сеть 192.168.3.0/24
 # =============================================================================
 #  Структура:
@@ -18,21 +18,20 @@ homeassistant:
   # Имя дома в интерфейсе. В публичном репозитории оставлено нейтральным:
   # совпадение с именем вашей Wi-Fi сети — лишняя зацепка для тех, кто
   # сопоставляет SSID с координатами. Локально можно назвать как угодно.
-  name: Home
+  name: !env_var HA_NAME
   latitude: !secret home_latitude
   longitude: !secret home_longitude
   elevation: !secret home_elevation
   unit_system: metric
-  temperature_unit: C
   time_zone: Europe/Moscow
   currency: RUB
   country: RU
-  internal_url: "http://192.168.3.53:8123"
+  internal_url: !env_var HA_INTERNAL_URL
   # Раскомментируйте после настройки KeenDNS (шаг 9 чек-листа):
   # external_url: !secret ha_external_url
 
-  # Подключаем каталог packages — вся прикладная логика лежит там
-  packages: !include_dir_named packages
+  # По умолчанию активен только profiles/base.yaml.
+  packages: !include_dir_merge_named profiles
 
 # -----------------------------------------------------------------------------
 # HTTP — здесь больше нет, и это не упущение
@@ -117,11 +116,6 @@ logger:
     homeassistant.components.synology_dsm: info
     custom_components.monitor_docker: warning
     custom_components.yandex_smart_home: info
-
-# -----------------------------------------------------------------------------
-# Wake-on-LAN — нужен, чтобы включать LG-телевизор magic-пакетом
-# -----------------------------------------------------------------------------
-wake_on_lan:
 
 # -----------------------------------------------------------------------------
 # Стандартные include'ы для сущностей, создаваемых через интерфейс

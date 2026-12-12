@@ -568,15 +568,10 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
     поднятый позже. На выделенном хосте с одним интерфейсом разницы нет,
     а вот на машине, где уже живёт VPN, — есть, и она не в вашу пользу.
     Границу «снаружи ничего» держит не эта строка, а роутер.</div>
-  <div class="note"><b>Сузить адрес до адреса хоста можно, но не в одиночку.</b>
-    Сокет, привязанный к конкретному адресу, на <code>127.0.0.1</code>
-    не отвечает вовсе. Если у вас, как в образце, Home Assistant стоит на той
-    же машине в host-сети и опрашивает медиа-стек по петле, менять придётся
-    оба конца разом: <code>BIND_ADDR</code> и адреса в
-    <code class="path">packages/monitoring.yaml</code> и
-    <code class="path">packages/media_tv.yaml</code>. Разнесли стеки
-    по разным машинам — опросы у вас и так идут по сети, и сужение
-    ничего не ломает.</div>
+  <div class="note"><b>Как выбрать адрес.</b> В homeassistant/.env задайте NAS_HOST равным LAN-адресу NAS.
+    Внутри HA имя media-nas указывает на этот адрес благодаря extra_hosts. При сужении BIND_ADDR до
+    одного IP он должен совпадать с NAS_HOST. На разных хостах укажите адрес медиасервера для
+    media-nas в Compose, сохранив HA_INTERNAL_URL для самого Home Assistant.</div>
   <div class="note warn"><b>Разнесли стеки — не забудьте про FlareSolverr.</b>
     У него адрес публикации свой, <code>FLARESOLVERR_BIND_ADDR</code>,
     и по умолчанию это петля: в образце Home Assistant стоит на том же NAS
@@ -695,7 +690,10 @@ docker compose version</code></pre></div>
     молча.</div>
 
   <h3 class="sub">Адреса, зашитые в конфигурацию</h3>
-  <div class="note crit"><b>HTTP-адреса приложений согласуйте с портами .env.</b> Семь HTTP-проверок и REST Jellyfin используют адреса в YAML. При изменении порта хоста исправьте соответствующие URL. Адрес Docker Proxy передаётся из Compose через DOCKER_PROXY_URL; его порт вручную в пакете менять не требуется. internal_url в configuration.yaml указывает на сам NAS.</div>
+  <div class="note crit"><b>Проверьте порты и окружение.</b> Шесть проверок и опрос Jellyfin используют media-nas.
+    Для FlareSolverr, Slack и Docker Proxy сохраняется петлевой адрес. При переносе без Compose
+    задайте HA_NAME и HA_INTERNAL_URL или замените соответствующие !env_var в configuration.yaml.
+    Для media-nas понадобится локальная запись DNS или замена имени на IP медиасервера.</div>
   <div class="tablewrap">
     <table>
       <thead><tr><th>Где</th><th>Сколько</th><th>Куда указывает</th></tr></thead>
@@ -734,7 +732,7 @@ docker compose version</code></pre></div>
   </div>
   <p>Найти их все на своей копии — поиском по литеральному адресу в URL,
     а не по одной лишь петле:</p>
-  <div class="code"><button class="copy" type="button">копировать</button><pre><code>grep -rnE 'https?://[0-9]{1,3}(\.[0-9]{1,3}){3}' \
+  <div class="code"><button class="copy" type="button">копировать</button><pre><code>grep -rnE 'https?://(media-nas|[0-9]{1,3}(\.[0-9]{1,3}){3})' \
   --include='*.yaml' --include='*.py' \
   homeassistant/config homeassistant/dashboard-infrastructure.yaml</code></pre></div>
   <div class="note"><b>Часть находок будет из комментариев и docstring.</b>
@@ -751,8 +749,7 @@ docker compose version</code></pre></div>
 
   <h3 class="sub">Если Home Assistant переезжает на другую машину</h3>
   <div class="note crit"><b>Одних адресов мало: прокси до вас не достучится.</b>
-    В <code class="path">homeassistant/.env.example</code> стоит
-    <code>DOCKERPROXY_BIND=127.0.0.1</code>, и
+    В этой конфигурации
     <code class="path">compose.yaml</code> публикует прокси только на петле
     медиа-хоста. Поправите все адреса — и всё равно получите пустые
     сенсоры, потому что соединяться не с чем. Это первое, что нужно решить,
@@ -795,25 +792,21 @@ docker compose version</code></pre></div>
     </table>
   </div>
   <div class="note why"><b>Почему туннель, а не открытый порт.</b>
-    <code>DOCKERPROXY_BIND=127.0.0.1</code> стоит в образце не случайно:
+    Привязка к <code>127.0.0.1</code> задана в Compose.
     доступ к Docker API равносилен root на хосте, и прокси ограничивает
     не сам доступ, а набор методов. Открыть этот порт в сеть — ослабить
     именно ту границу, ради которой прокси и заводился. Туннель даёт ту же
     достижимость, не трогая привязку.</div>
 
-  <div class="note crit"><b><code>DOCKER_PROXY_URL</code> задать нечем.</b>
-    <code class="path">bin/docker_state.py</code> читает эту переменную
-    окружения и падает на значение по умолчанию, если её нет. А её нет:
-    <code class="path">packages/docker.yaml</code> запускает скрипт командой
-    без окружения, и ничто в переносимой конфигурации её не выставляет.
-    Значит:</div>
+  <div class="note crit"><b>Проверьте DOCKER_PROXY_URL.</b> В этом проекте переменную задаёт Compose.
+    Без неё скрипт обращается к 127.0.0.1:2375.</div>
   <div class="tablewrap">
     <table>
       <thead><tr><th>Установка</th><th>Что делать с этой переменной</th></tr></thead>
       <tbody>
         <tr>
           <td>Контейнер</td>
-          <td>добавить в <code>environment:</code> сервиса
+          <td>сверить в <code>environment:</code> сервиса
               <code>homeassistant</code> в <code class="path">compose.yaml</code></td>
         </tr>
         <tr>
@@ -837,7 +830,7 @@ docker compose version</code></pre></div>
   <div class="note crit"><b>Список наблюдаемых контейнеров тоже станет
     неверным.</b> И это ломается наоборот: когда всё остальное уже починено.
     <code class="path">bin/docker_state.py</code> и
-    <code class="path">packages/docker.yaml</code> перечисляют среди
+    <code class="path">packages/docker_metrics.yaml</code> перечисляют среди
     наблюдаемых контейнер <code>homeassistant</code>. Если прокси смотрит
     в Docker другой машины, такого контейнера там нет — и он будет считаться
     упавшим постоянно. Slack начнёт слать тревогу о поломке, которой

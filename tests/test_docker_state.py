@@ -189,7 +189,7 @@ def container_names_from_compose() -> set[str]:
 
 def test_watched_matches_docker_yaml() -> None:
     """
-    Список WATCHED в скрипте и containers в packages/docker.yaml должны
+    Список WATCHED в скрипте и containers в packages/docker_metrics.yaml должны
     описывать одни и те же контейнеры: разойдутся — и часть сервисов
     останется без надзора, о чём никто не узнает.
     """
@@ -205,12 +205,12 @@ def test_watched_matches_docker_yaml() -> None:
         Loader.add_constructor(tag, lambda loader, node: None)
 
     package = yaml.load(
-        (ROOT / "homeassistant/config/packages/docker.yaml").read_text(encoding="utf-8"),
+        (ROOT / "homeassistant/config/packages/docker_metrics.yaml").read_text(encoding="utf-8"),
         Loader=Loader,
     )
     from_package = set(package["monitor_docker"][0]["containers"])
     assert set(module.WATCHED) == from_package, (
-        "WATCHED в docker_state.py разошёлся со списком containers в docker.yaml"
+        "WATCHED в docker_state.py разошёлся со списком containers в docker_metrics.yaml"
     )
 
 
@@ -220,7 +220,7 @@ def test_watched_matches_compose_files() -> None:
     compose-файлах — ни больше, ни меньше.
 
     Без этой проверки предыдущая ничего не стоит: добавить сервис в compose
-    и забыть про WATCHED и docker.yaml сразу — самый вероятный сценарий,
+    и забыть про WATCHED и docker_metrics.yaml сразу — самый вероятный сценарий,
     а два согласованных между собой списка проходят её зелёными.
     Забытый контейнер не попадёт ни в уведомление о падении, ни на дашборд,
     и узнать об этом можно будет только когда он ляжет.

@@ -47,6 +47,8 @@ homeassistant/config/.storage/
 homeassistant/config/.cloud/
 homeassistant/config/.uuid
 homeassistant/config/.HA_VERSION
+homeassistant/config/.ha_run.lock
+homeassistant/config/profiles/local.yaml
 homeassistant/config/home-assistant.log*
 homeassistant/config/home-assistant_v2.db*
 homeassistant/config/backups/

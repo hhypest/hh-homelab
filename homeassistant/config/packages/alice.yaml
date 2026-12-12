@@ -34,39 +34,9 @@
 # =============================================================================
 
 # -----------------------------------------------------------------------------
-# 1. Зеркала метрик с предсказуемыми именами
-# -----------------------------------------------------------------------------
-# Сенсоры Synology называются по имени NAS в DSM, и оно у всех своё.
-# Эти три сущности — стабильные псевдонимы: их отдаём Яндексу, на них
-# ссылается дашборд, и при смене имени NAS правится ровно одна строка.
-#
-# ⚠️  Подставьте сюда реальные entity_id из шага 4.1 чек-листа.
+# Метрики определены в базовом пакете infrastructure.yaml.
 template:
   - sensor:
-      - name: "Server temperature"
-        unique_id: alice_server_temperature
-        device_class: temperature
-        state_class: measurement
-        unit_of_measurement: "°C"
-        state: "{{ states('sensor.ds725_temperature') | float(0) | round(0) }}"
-        availability: "{{ is_number(states('sensor.ds725_temperature')) }}"
-
-      - name: "Server CPU load"
-        unique_id: alice_server_cpu
-        state_class: measurement
-        unit_of_measurement: "%"
-        icon: mdi:chip
-        state: "{{ states('sensor.ds725_cpu_utilization_total') | float(0) | round(0) }}"
-        availability: "{{ is_number(states('sensor.ds725_cpu_utilization_total')) }}"
-
-      - name: "Server RAM load"
-        unique_id: alice_server_ram
-        state_class: measurement
-        unit_of_measurement: "%"
-        icon: mdi:memory
-        state: "{{ states('sensor.ds725_memory_usage_real') | float(0) | round(0) }}"
-        availability: "{{ is_number(states('sensor.ds725_memory_usage_real')) }}"
-
       # ---------------------------------------------------------------------
       # Готовая фраза для колонки. Держим её короткой осознанно: облачный
       # режим YandexStation режет всё, что длиннее 100 символов, а Алиса

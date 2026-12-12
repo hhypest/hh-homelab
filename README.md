@@ -117,16 +117,19 @@ hh-homelab/
 │   └── watch/                       .torrent на подхват — в .gitignore
 ├── homeassistant/
 │   ├── compose.yaml                 Home Assistant + docker-socket-proxy
-│   ├── .env.example                 → .env: часовой пояс и адрес прокси
+│   ├── .env.example                 → .env: имя дома, часовой пояс, IP NAS и порт прокси
 │   ├── dashboard-infrastructure.yaml дашборд, вставляется через интерфейс
 │   └── config/
-│       ├── configuration.yaml       база, recorder, Wake-on-LAN, счётчик входов
+│       ├── configuration.yaml       база, recorder и выбор профилей
 │       ├── secrets.yaml.example     → переименовать в secrets.yaml
 │       ├── bin/
 │       │   ├── http_check.py        жив ли сервис: HTTP раз в минуту
 │       │   └── docker_state.py      жив ли контейнер: Docker API раз в минуту
+│       ├── profiles/               базовый профиль и пример дополнительных пакетов
 │       └── packages/
-│           ├── docker.yaml          метрики по каждому контейнеру
+│           ├── docker.yaml          состояние контейнеров через прокси
+│           ├── docker_metrics.yaml  метрики по контейнерам через HACS
+│           ├── infrastructure.yaml  общие датчики NAS
 │           ├── monitoring.yaml      HTTP-проверки, статистика простоя
 │           ├── slack.yaml          уведомления и утренняя сводка
 │           ├── media_tv.yaml        телевизор, приставка, сценарии, ночь
@@ -174,7 +177,7 @@ hh-homelab/
 
 | Что поднимаете | Куда идти |
 |---|---|
-| Медиа-стек, семь контейнеров | [чек-лист медиа-стека](https://hhypest.github.io/hh-homelab/media-stack.html), разделы 1–2 |
+| Медиа-стек, семь приложений и профиль Slack | [чек-лист медиа-стека](https://hhypest.github.io/hh-homelab/media-stack.html), разделы 1–2 |
 | Home Assistant и docker-socket-proxy | [чек-лист Home Assistant](https://hhypest.github.io/hh-homelab/), разделы 1–2 |
 | Уже подняли — забрать изменения конфигурации | [медиа-стек](https://hhypest.github.io/hh-homelab/media-stack.html), шаг 10.3; [Home Assistant](https://hhypest.github.io/hh-homelab/), шаг 11.4 |
 
@@ -197,6 +200,27 @@ hh-homelab/
 > молча забывает настройки при каждом перезапуске. Выглядит как сломанный
 > образ, а дело в правах. Команды — в чек-листах.
 
+### Чистый запуск Home Assistant
+
+В каталоге `homeassistant` скопируйте `.env.example` в `.env`. Задайте `HA_NAME`,
+`TZ` и IPv4-адрес `NAS_HOST`, совпадающий с адресом сервера в `media/.env`.
+В `config/secrets.yaml` перенесите из образца три параметра местоположения
+и два адреса [Slack](docs/slack.html). Подставьте рабочие значения и ограничьте
+права на файл до 600. Перед запуском выполните `docker compose config -q`.
+
+`config/profiles/base.yaml` загружает мониторинг NAS и HTTP, проверку состояния
+контейнеров и уведомления. Для чистого запуска достаточно встроенных компонентов.
+Метрики CPU и памяти отдельных контейнеров включайте после установки Monitor Docker.
+Для этого скопируйте `config/profiles/local.yaml.example` в `config/profiles/local.yaml`
+и перезапустите HA после проверки конфигурации. ТВ и Алису можно подключать
+по отдельности в том же файле. Для ТВ сначала заполните дополнительные секреты.
+
+**Обновление с 1.4.0.** Внесите `HA_NAME` и `NAS_HOST` в существующий `.env`.
+Устаревший `DOCKERPROXY_BIND` больше не используется. До пересоздания контейнера
+перечислите в `local.yaml` ранее использованные дополнительные пакеты, иначе
+голосовые сценарии, управление ТВ и метрики HACS останутся выключенными.
+Старые идентификаторы общих датчиков сохранены.
+
 ### Что ставится из HACS
 
 Исходники сторонних компонентов в репозитории не лежат: у каждого свой
@@ -204,7 +228,7 @@ hh-homelab/
 
 | Компонент | Зачем | Обязателен |
 |---|---|---|
-| [ualex73/monitor_docker](https://github.com/ualex73/monitor_docker) | CPU и память по каждому контейнеру | да, иначе `packages/docker.yaml` не загрузится |
+| [ualex73/monitor_docker](https://github.com/ualex73/monitor_docker) | CPU и память по каждому контейнеру | только для `packages/docker_metrics.yaml` |
 | [dext0r/yandex_smart_home](https://github.com/dext0r/yandex_smart_home) | управление из Умного дома Яндекса | только для Алисы |
 | [AlexxIT/YandexStation](https://github.com/AlexxIT/YandexStation) | колонка произносит отчёт о сервере | только для голосового отчёта |
 
@@ -217,8 +241,8 @@ hh-homelab/
 
 **Home Assistant работает в сети хоста.** Без этого не работают обнаружение
 телевизора по SSDP и Wake-on-LAN: magic-пакет из docker-моста в домашний
-сегмент не попадёт. Побочный эффект приятный — до всех сервисов стека можно
-достучаться по `127.0.0.1`.
+сегмент не попадёт. Для шести приложений в контейнере HA имя `media-nas` указывает на `NAS_HOST`.
+FlareSolverr, Slack и Docker Proxy доступны через `127.0.0.1`.
 
 **Сокет Docker не пробрасывается в Home Assistant.** Доступ к
 `/var/run/docker.sock` равносилен root на NAS, и флаг `:ro` не спасает: сокет
@@ -359,7 +383,7 @@ python3 scripts/check_image_updates.py
 совпадать.
 
 Одна связка при этом остаётся ручной: Home Assistant опрашивает сервисы по
-портам **хоста** (`http://127.0.0.1:<порт>` в `packages/monitoring.yaml`).
+портам **хоста** (`http://media-nas:<порт>` в `packages/monitoring.yaml`).
 Меняете порт в `media/.env` — поправьте и там; расхождение ловит
 `tests/test_env_example.py`.
 
@@ -382,11 +406,11 @@ python3 scripts/check_image_updates.py
 | Вариант | Шаг | Точек в сутки | Цена |
 |---|---|---|---|
 | Сейчас, `scan_interval: 3600` | час | 24 | ноль |
-| `scan_interval: 300` в `packages/docker.yaml` | 5 минут | 288 | одна строка |
+| `scan_interval: 300` в `packages/docker_metrics.yaml` | 5 минут | 288 | одна строка |
 | Prometheus со штатным опросом | 15 секунд | 5760 | 3–4 контейнера, ~1 ГБ памяти, постоянная запись на диски |
 
 Переход с часа на пять минут — рост разрешения в двенадцать раз ценой одной
-строки, и он прямо предусмотрен комментарием в `docker.yaml`. Следующий шаг
+строки, и он прямо предусмотрен комментарием в `docker_metrics.yaml`. Следующий шаг
 даёт ещё в двадцать раз больше, но стоит четырёх контейнеров и второй системы
 дашбордов. Дорога здесь не память — её после апгрейда до 12 ГБ хватает с избытком,
 — а диски: база метрик пишет непрерывно на те же два шпинделя, где уже лежат
@@ -425,11 +449,11 @@ python3 scripts/check_image_updates.py
 | **YAML** | отступы, дубликаты ключей, форматирование | `yamllint` |
 | **Конфигурация · YAML, Jinja, секреты** | разбор YAML с тегами HA, компиляция каждого Jinja-шаблона, поиск токенов и MAC | [`validate_config.py`](scripts/validate_config.py) |
 | **Конфигурация · ссылки на сущности** | что каждый `entity_id` из автоматизаций и дашборда действительно кем-то создаётся; дубликаты id и имён скриптов | [`validate_entities.py`](scripts/validate_entities.py) |
-| **Python · ruff и тесты** | линтер и 669 тестов на Python 3.11, 3.12 и 3.13; среди них — проверка самого workflow: кэш pip знает, где лежат зависимости, и версии действий не разъехались | `ruff`, `pytest` |
+| **Python · ruff и тесты** | линтер и 676 тестов на Python 3.11, 3.12 и 3.13; среди них — проверка самого workflow: кэш pip знает, где лежат зависимости, и версии действий не разъехались | `ruff`, `pytest` |
 | **Slack · Block Kit** | Русские карточки шести источников, маршруты и примеры JSON | [render_slack.py](scripts/render_slack.py) |
 | **Документация** | целостность девяти HTML-страниц, живые ссылки, отсутствие личных данных, сверка счётчиков шагов и ссылок вида «шаг 2.6» из Markdown с самими страницами | [`validate_docs.py`](scripts/validate_docs.py) |
 | **Файлы · переводы строк и пробелы** | каждый файл заканчивается переводом строки, нет CRLF и висящих пробелов — во всех типах, а не только в YAML и Python | [`check_files.py`](scripts/check_files.py) |
-| **Docker Compose** | оба файла разворачиваются, порты хоста не заняты дважды | `docker compose config`, [`check_ports.py`](scripts/check_ports.py) |
+| **Docker Compose** | оба файла разворачиваются, порты согласованы, базовый профиль проходит [check_config](scripts/check_ha.sh) в официальном образе HA | `docker compose config`, [`check_ports.py`](scripts/check_ports.py) |
 
 То же самое локально:
 
@@ -455,7 +479,7 @@ python3 scripts/check_ports.py media/compose.yaml homeassistant/compose.yaml
   уходил в `unknown` — то есть автоматизация «сервис не отвечает» молчала бы
   именно тогда, когда нужна;
 - проверка пустой папки примеров теперь завершает сборку с ошибкой;
-- переименование контейнера в `docker.yaml` дало бы
+- переименование контейнера в `docker_metrics.yaml` дало бы
   `sensor.docker_docker_proxy_state` вместо ожидаемого — карточка на дашборде
   молча показывала бы «объект не найден».
 
@@ -555,7 +579,7 @@ Home Assistant — ни одного пользователя. С версии 2
 транскод не запускается вовсе.
 
 Что с этим железом планируется делать дальше — в [дорожной карте](docs/roadmap.html):
-в первую очередь том на NVMe и ИБП с USB.
+в версии 1.5.0 в приоритете Home Assistant и мониторинг инфраструктуры.
 
 ---
 

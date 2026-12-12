@@ -146,6 +146,10 @@ jobs:
           ruff check .
           pytest -q
 
+      - name: Проверить базовый профиль в контейнере Home Assistant
+        timeout-minutes: 10
+        run: bash scripts/check_ha.sh
+
       - name: Итог проверки
         env:
           DRY_RUN: ${{ inputs.dry_run }}

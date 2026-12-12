@@ -612,11 +612,9 @@ sudo chmod -R 755 homeassistant</code></pre></div>
         </ul>
         <div class="note why"><b>Зачем именно администратор.</b> API DSM устроен так, что метрики
           системы (<code>core.system</code>, <code>storage</code>, SMART) отдаются только
-          администраторам. Запрет на папки и приложения превращает такого администратора
-          в аккаунт, который умеет ровно одно: отвечать на запросы статистики.</div>
+          администраторам. Ограничения на папки и приложения сохраняют административные права учётной записи. Защитите её пароль и включите 2FA.</div>
         <div class="note crit"><b>Двухфакторная аутентификация.</b> Если в DSM включено
-          обязательное 2FA для administrators, для <code>hass</code> его нужно либо отключить
-          индивидуально, либо приготовить OTP-код: интеграция спросит его один раз при
+          обязательное 2FA для administrators, подготовьте одноразовый код для служебной записи при
           подключении.</div>
       </div>
     </li>
@@ -657,20 +655,23 @@ sudo chmod -R 755 homeassistant</code></pre></div>
         <div class="code"><button class="copy" type="button">копировать</button><pre><code>cd /volume1/docker/hh-homelab/homeassistant &amp;&amp; ls -R</code></pre></div>
         <div class="code"><pre><code>/volume1/docker/hh-homelab/homeassistant/
 ├── compose.yaml
-├── .env.example                   <span class="c">← переименовать в шаге 2.2</span>
+├── .env.example                   <span class="c">← скопировать в шаге 2.2</span>
 ├── dashboard-infrastructure.yaml  <span class="c">вставляется через интерфейс, раздел 10</span>
 └── config/
     ├── configuration.yaml
-    ├── secrets.yaml.example       <span class="c">← переименовать в шаге 2.3</span>
+    ├── secrets.yaml.example       <span class="c">← скопировать в шаге 2.3</span>
     ├── automations.yaml
     ├── scripts.yaml
     ├── scenes.yaml
     ├── bin/
     │   ├── http_check.py          <span class="c">жив ли сервис по HTTP</span>
     │   └── docker_state.py        <span class="c">жив ли контейнер</span>
+    ├── profiles/                   <span class="c">base.yaml и local.yaml.example</span>
     └── packages/
         ├── slack.yaml
         ├── monitoring.yaml
+        ├── infrastructure.yaml
+        ├── docker_metrics.yaml
         ├── docker.yaml
         ├── media_tv.yaml
         └── alice.yaml</code></pre></div>
@@ -688,8 +689,8 @@ sudo chmod -R 755 homeassistant</code></pre></div>
       <div class="step-body">
         <h3><span class="num">2.2</span> Заполнить <code>.env</code><span class="tag key">суть</span></h3>
         <p>
-          В <code>compose.yaml</code> нет значений по умолчанию: часовой пояс
-          и адрес docker-socket-proxy берутся из <code class="path">.env</code>
+          В <code>compose.yaml</code> нет значений по умолчанию: часовой пояс, имя дома, IP сервера
+          и порт docker-socket-proxy берутся из <code class="path">.env</code>
           рядом с ним. В репозитории лежит только образец.
         </p>
         <div class="code"><button class="copy" type="button">копировать</button><pre><code>cd /volume1/docker/hh-homelab/homeassistant
@@ -705,10 +706,9 @@ sudo vi .env</code></pre></div>
           в базовой DSM нет: <code>nano</code> приезжает только
           из сторонних репозиториев.</div>
         <p>
-          Выправить нужно ровно одно: <code>TZ</code> под свой часовой пояс.
-          <code>DOCKERPROXY_BIND=127.0.0.1</code> оставьте как есть —
-          это адрес, на котором прокси слушает Docker API, и открывать
-          его дальше петли нельзя.
+          Задайте <code>TZ</code>, <code>HA_NAME</code> и <code>NAS_HOST</code>.
+          Укажите LAN-адрес NAS, даже если в media/.env указано BIND_ADDR=0.0.0.0.
+          Docker Proxy привязан к 127.0.0.1 в Compose. Его порт задаёт DOCKERPROXY_PORT.
         </p>
         <div class="note why"><b>Почему без умолчаний.</b> Забытый
           <code class="path">.env</code> должен ронять запуск, а не подставлять
@@ -735,10 +735,10 @@ sudo vi .env</code></pre></div>
       <div class="step-body">
         <h3><span class="num">2.3</span> Заполнить <code>secrets.yaml</code></h3>
         <p>
-          Переименуйте <code>secrets.yaml.example</code> в <code>secrets.yaml</code>.
-          Сейчас достаточно координат дома и MAC телевизора — он уже подставлен из вашего
-          конфига Keenetic (<code>AA:BB:CC:DD:EE:FF</code>). Вебхук Slack добавим в разделе 5,
-          пока оставьте строку-заглушку.
+          Скопируйте <code>config/secrets.yaml.example</code> в <code>config/secrets.yaml</code>.
+          Заполните координаты, высоту и два URL по <a href="slack.html">инструкции Slack</a>.
+          Для базового профиля больше ничего не требуется. Пакеты из <code>profiles/base.yaml</code>
+          работают без HACS, ТВ и Алисы. Встроенный опрос Docker использует локальный прокси.
         </p>
         <div class="code"><button class="copy" type="button">копировать</button><pre><code>sudo chmod 600 /volume1/docker/hh-homelab/homeassistant/config/secrets.yaml</code></pre></div>
       </div>
@@ -856,8 +856,7 @@ curl -m 3 http://192.168.3.53:2375/version
       <div class="step-body">
         <h3><span class="num">3.1</span> Создать владельца</h3>
         <p>
-          Имя, логин, длинный пароль. Название дома — <b>Home</b>, чтобы совпадало
-          с именем вашей Wi-Fi сети и не путаться потом. Местоположение можно указать
+          Имя, логин, длинный пароль. Название дома берётся из <code>HA_NAME</code>. Местоположение можно указать
           мышкой на карте, координаты подставятся в профиль.
         </p>
         <div class="note warn"><b>На экране «Найденные устройства»</b> Home Assistant, скорее
@@ -1010,8 +1009,11 @@ sudo docker restart homeassistant</code></pre></div>
           «Monitor Docker» в списке, скачать и перезапустить Home Assistant.
         </p>
         <p>
-          Настройка уже лежит в <code>packages/docker.yaml</code> — компонент
-          конфигурируется через YAML, а не через интерфейс. После перезапуска в
+          После установки скопируйте <code>config/profiles/local.yaml.example</code>
+          в <code>config/profiles/local.yaml</code>. Если файл уже есть, добавьте только строку
+          <code>docker_metrics: !include ../packages/docker_metrics.yaml</code>.
+          Для ТВ и Алисы включайте строки <code>media_tv</code> и <code>alice</code>
+          по мере настройки. Проверьте конфигурацию и перезапустите HA. В
           <b>Инструментах разработчика → Состояния</b> отфильтруйте по
           <code>sensor.docker_</code>: должно быть около полусотни сущностей.
         </p>
@@ -1024,7 +1026,7 @@ sudo docker restart homeassistant</code></pre></div>
               <tr><td><code>sensor.docker_jellyfin_memory_percentage</code></td><td>она же в процентах</td></tr>
               <tr><td><code>sensor.docker_jellyfin_state</code></td><td><code>running</code> / <code>exited</code> / <code>paused</code></td></tr>
               <tr><td><code>sensor.docker_jellyfin_uptime</code></td><td>когда контейнер стартовал</td></tr>
-              <tr><td><code>sensor.docker_containers_running</code></td><td>сколько из восьми работает</td></tr>
+              <tr><td><code>sensor.docker_containers_running</code></td><td>сколько контейнеров запущено</td></tr>
               <tr><td><code>sensor.docker_top_cpu</code></td><td>самый прожорливый прямо сейчас, с именем в атрибуте</td></tr>
               <tr><td><code>sensor.docker_top_ram</code></td><td>самый прожорливый по памяти, с именем в атрибуте</td></tr>
               <tr><td><code>sensor.docker_down</code><span class="tag key">раз в минуту</span></td><td>сколько контейнеров лежит; в атрибутах — имена, причина остановки и признак нехватки памяти</td></tr>
@@ -1036,11 +1038,11 @@ sudo docker restart homeassistant</code></pre></div>
           зависят от версии компонента. Сводные <code>sensor.docker_top_cpu</code> и
           <code>sensor.docker_top_ram</code> ищут сущности по маскам
           <code>_cpu$</code> и <code>_memory$</code> — если в вашей версии окончания
-          другие, поправьте маски в <code>packages/docker.yaml</code>, и всё
+          другие, поправьте маски в <code>packages/docker_metrics.yaml</code>, и всё
           остальное подхватится само.</div>
         <div class="code"><button class="copy" type="button">копировать</button><pre><code><span class="c"># Проверить быстрый сенсор состояния прямо в контейнере HA:</span>
 sudo docker exec homeassistant python3 /config/bin/docker_state.py
-<span class="c"># Ожидается строка JSON: {"down": 0, "running": 8, "total": 8, ...}</span></code></pre></div>
+<span class="c"># Ожидается строка JSON: {"down": 0, "running": 10, "total": 10, ...}</span></code></pre></div>
         <div class="note why"><b>Метрики снимаются раз в час.</b> В конфиге стоит
           <code>scan_interval: 3600</code>. Статистика Docker — самая дорогая часть
           опроса: демон открывает поток на каждый контейнер. Час вместо десяти секунд
@@ -1065,13 +1067,13 @@ sudo docker exec homeassistant python3 /config/bin/docker_state.py
       <div class="step-body">
         <h3><span class="num">4.4</span> Свериться с HTTP-проверками</h3>
         <p>
-          Сравните <code>sensor.docker_containers_running</code> (должно быть 9)
+          Сравните <code>sensor.docker_containers_running</code> (10 для двух проектов с профилем Slack)
           с семью <code>binary_sensor.svc_*</code>. Расхождение — как раз тот случай,
           ради которого держим оба слоя: контейнер запущен, приложение внутри висит.
         </p>
         <p>Если какая-то из проверок в <code>off</code>, а сервис заведомо работает,
           подберите путь вручную:</p>
-        <div class="code"><button class="copy" type="button">копировать</button><pre><code>sudo docker exec homeassistant python3 /config/bin/http_check.py http://127.0.0.1:9696/ping
+        <div class="code"><button class="copy" type="button">копировать</button><pre><code>sudo docker exec homeassistant python3 /config/bin/http_check.py http://media-nas:9696/ping
 <span class="c"># ON — путь верный, OFF — попробуйте корневой /</span></code></pre></div>
       </div>
     </li>
@@ -1098,7 +1100,7 @@ sudo docker exec homeassistant python3 /config/bin/docker_state.py
               </tr>
               <tr>
                 <td><b>Sonarr</b></td>
-                <td>URL <code>http://127.0.0.1:8989</code>, API-ключ из Settings → General → Security</td>
+                <td>URL <code>http://192.168.3.53:8989</code>, API-ключ из Settings → General → Security</td>
                 <td>календарь будущих эпизодов; счётчики очереди и сериалов по необходимости. <a href="https://www.home-assistant.io/integrations/sonarr/">Настройка в UI</a>; HTTP-надзор работает независимо.</td>
               </tr>
               <tr>
@@ -1598,7 +1600,7 @@ jellyfin_user_id: "a1b2c3d4e5f6..."</code></pre></div>
   | python3 -m json.tool | head -20</code></pre></div>
         <div class="note warn"><b>Если пришла ошибка 404</b>, у вас Jellyfin старше 10.10.
           Тогда в <code>packages/media_tv.yaml</code> замените <code>resource</code> на
-          <code>http://127.0.0.1:8096/Users/ВАШ_ID/Items/Resume</code> и уберите
+          <code>http://media-nas:8096/Users/ВАШ_ID/Items/Resume</code> и уберите
           параметр <code>userId</code> из секции <code>params</code>.</div>
         <p>После перезагрузки YAML сенсор <code>sensor.jellyfin_resume</code> должен
           показывать название серии или фильма — например,
@@ -1875,7 +1877,7 @@ jellyfin_user_id: "a1b2c3d4e5f6..."</code></pre></div>
       <div class="step-body">
         <h3><span class="num">8.7</span> Спросить у Алисы температуру<span class="tag key">без доп. компонентов</span></h3>
         <p>
-          Пакет <code>packages/alice.yaml</code> создаёт три псевдонима с
+          Пакет <code>packages/infrastructure.yaml</code> создаёт три псевдонима с
           предсказуемыми именами: <code>sensor.server_temperature</code>,
           <code>sensor.server_cpu_load</code>, <code>sensor.server_ram_load</code>.
           Подставьте в них свои сенсоры Synology — там три строки в самом начале файла.
@@ -2385,7 +2387,7 @@ sudo docker compose config &gt;/dev/null &amp;&amp; sudo docker compose up -d</c
         <tr>
           <td>Сводные <code>docker_top_cpu</code> и <code>docker_top_ram</code> всегда 0</td>
           <td>в вашей версии компонента другие суффиксы entity_id</td>
-          <td>поправить маски <code>_cpu$</code> и <code>_memory$</code> в <code>packages/docker.yaml</code></td>
+          <td>поправить маски <code>_cpu$</code> и <code>_memory$</code> в <code>packages/docker_metrics.yaml</code></td>
         </tr>
         <tr>
           <td>Приставка включается, телевизор нет</td>
@@ -2468,7 +2470,7 @@ sudo docker compose config &gt;/dev/null &amp;&amp; sudo docker compose up -d</c
       Чтобы получить в интерфейсе переключатели «остановить» и кнопки «перезапустить»,
       поставьте <code>POST=1</code> у <code>dockerproxy</code> в <code>compose.yaml</code>
       и <code>switchenabled: true</code>, <code>buttonenabled: true</code> в
-      <code>packages/docker.yaml</code>. Взвесьте: всё, что сможет достучаться до
+      <code>packages/docker_metrics.yaml</code>. Взвесьте: всё, что сможет достучаться до
       <code>127.0.0.1:2375</code>, получит право останавливать ваши сервисы.
     </p>
     <p>
@@ -2565,14 +2567,22 @@ sudo docker compose config &gt;/dev/null &amp;&amp; sudo docker compose up -d</c
         <tr>
           <td><code>packages/docker.yaml</code></td>
           <td><code class="path">config/packages/</code></td>
-          <td>Monitor Docker: по 5 сенсоров на контейнер раз в час, быстрая проверка
-            состояния раз в минуту, сводные «кто ест процессор и память»,
-            пять автоматизаций</td>
+          <td>Проверка состояния раз в минуту, четыре автоматизации</td>
+        </tr>
+        <tr>
+          <td><code>packages/docker_metrics.yaml</code></td>
+          <td><code class="path">config/packages/</code></td>
+          <td>Дополнительно через Monitor Docker, метрики ресурсов и одна автоматизация</td>
+        </tr>
+        <tr>
+          <td><code>packages/infrastructure.yaml</code></td>
+          <td><code class="path">config/packages/</code></td>
+          <td>Общие датчики температуры, CPU и памяти сервера</td>
         </tr>
         <tr>
           <td><code>packages/alice.yaml</code></td>
           <td><code class="path">config/packages/</code></td>
-          <td>псевдонимы метрик с предсказуемыми именами, фраза для колонки
+          <td>Фраза для колонки
             и скрипт голосового отчёта</td>
         </tr>
         <tr>

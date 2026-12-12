@@ -23,8 +23,8 @@
     python3 /config/bin/http_check.py <URL> [доп.коды через запятую]
 
 Примеры:
-    python3 /config/bin/http_check.py http://127.0.0.1:8096/health
-    python3 /config/bin/http_check.py http://127.0.0.1:9080/ 418
+    python3 /config/bin/http_check.py http://media-nas:8096/health
+    python3 /config/bin/http_check.py http://media-nas:9080/ 418
 """
 
 import ssl

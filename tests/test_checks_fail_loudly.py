@@ -172,7 +172,7 @@ def test_recorder_exclusions_match_real_sensors() -> None:
     )
     masks = [m for m in config["recorder"]["exclude"]["entity_globs"] if m.startswith("sensor.docker_")]
     package = yaml.load(
-        (ROOT / "homeassistant" / "config" / "packages" / "docker.yaml").read_text(encoding="utf-8"),
+        (ROOT / "homeassistant" / "config" / "packages" / "docker_metrics.yaml").read_text(encoding="utf-8"),
         Loader=Loader,
     )
     conditions = set(package["monitor_docker"][0]["monitored_conditions"])

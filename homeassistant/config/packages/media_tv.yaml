@@ -83,6 +83,8 @@
 # Ночное автоотключение — вещь полезная ровно до того вечера, когда вы
 # осознанно смотрите длинный фильм. Флаг снимает автоматику до утра и
 # сбрасывается сам в 06:00. Его же удобно отдать Алисе.
+wake_on_lan:
+
 input_boolean:
   tv_no_auto_off:
     name: "ТВ: не выключать ночью"
@@ -98,10 +100,10 @@ input_boolean:
 # API-ключ создаётся в Jellyfin: Панель → Дополнительно → Ключи API.
 #
 # На Jellyfin старше 10.10 этого пути нет — там работает устаревший
-#   http://127.0.0.1:8096/Users/{userId}/Items/Resume
+#   http://media-nas:8096/Users/{userId}/Items/Resume
 # Проверить, какой отвечает, можно командой из раздела 7 чек-листа.
 rest:
-  - resource: "http://127.0.0.1:8096/UserItems/Resume"
+  - resource: "http://media-nas:8096/UserItems/Resume"
     scan_interval: 300
     timeout: 15
     params:

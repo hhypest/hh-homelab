@@ -1,0 +1,6 @@
+# После установки Monitor Docker скопируйте в local.yaml.
+# Оставляйте только нужные строки. Пути считаются от каталога profiles.
+docker_metrics: !include ../packages/docker_metrics.yaml
+# После настройки устройств и дополнительных секретов:
+# media_tv: !include ../packages/media_tv.yaml
+# alice: !include ../packages/alice.yaml

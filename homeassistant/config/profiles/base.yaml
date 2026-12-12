@@ -1,0 +1,5 @@
+# Встроенные интеграции HA. Этому профилю не нужны HACS, ТВ и Алиса.
+infrastructure: !include ../packages/infrastructure.yaml
+monitoring: !include ../packages/monitoring.yaml
+docker: !include ../packages/docker.yaml
+slack: !include ../packages/slack.yaml

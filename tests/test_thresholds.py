@@ -179,4 +179,4 @@ def test_restart_loop_is_taken_from_the_minute_source() -> None:
     assert command["scan_interval"] <= 60
 
     # А Monitor Docker — раз в час, и это осознанный размен, см. шапку файла.
-    assert data["monitor_docker"][0]["scan_interval"] == 3600
+    assert parse("docker_metrics.yaml")["monitor_docker"][0]["scan_interval"] == 3600

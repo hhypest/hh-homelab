@@ -270,7 +270,9 @@ automation:
           text: >-
             Сущностей загружено: {{ states | count }}.
             Контейнеров под наблюдением:
-            {{ states('sensor.docker_containers_total') }}.
+            {{ state_attr('sensor.docker_down', 'total')
+               if state_attr('sensor.docker_down', 'total') | int(0) > 0
+               and not state_attr('sensor.docker_down', 'error') else 'нет данных' }}.
           level: ok
 
   # ---------------------------------------------------------------------------

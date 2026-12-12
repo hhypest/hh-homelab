@@ -5,7 +5,7 @@
 #
 #   1. Synology DSM       — CPU, RAM, температура, тома, диски, SMART, сеть,
 #                           аптайм, статус безопасности. Настраивается в UI.
-#   2. Monitor Docker     — метрики по каждому контейнеру, см. packages/docker.yaml
+#   2. Monitor Docker     — метрики по каждому контейнеру, см. packages/docker_metrics.yaml
 #   3. Command line       — HTTP-пинг каждого сервиса стека: живой ли он
 #                           на самом деле, а не «контейнер запущен».
 #   4. Jellyfin / Radarr / Sonarr / qBittorrent — прикладные интеграции (шаг 4.4).
@@ -18,7 +18,7 @@
 # -----------------------------------------------------------------------------
 # 1. HTTP-проверки сервисов
 # -----------------------------------------------------------------------------
-# HA работает в host-сети NAS, поэтому все сервисы доступны на 127.0.0.1.
+# В Compose имя media-nas указывает на адрес NAS. FlareSolverr остаётся на петле.
 # Префикс "svc " в имени даёт предсказуемые entity_id: binary_sensor.svc_*
 # — по нему автоматизации и сводки находят все проверки разом.
 #
@@ -32,7 +32,7 @@ command_line:
   - binary_sensor:
       name: "svc qBittorrent"
       unique_id: svc_qbittorrent_http
-      command: "python3 /config/bin/http_check.py http://127.0.0.1:9080/"
+      command: "python3 /config/bin/http_check.py http://media-nas:9080/"
       device_class: connectivity
       scan_interval: 60
       command_timeout: 15
@@ -40,7 +40,7 @@ command_line:
   - binary_sensor:
       name: "svc Prowlarr"
       unique_id: svc_prowlarr_http
-      command: "python3 /config/bin/http_check.py http://127.0.0.1:9696/ping"
+      command: "python3 /config/bin/http_check.py http://media-nas:9696/ping"
       device_class: connectivity
       scan_interval: 60
       command_timeout: 15
@@ -48,7 +48,7 @@ command_line:
   - binary_sensor:
       name: "svc Radarr"
       unique_id: svc_radarr_http
-      command: "python3 /config/bin/http_check.py http://127.0.0.1:7878/ping"
+      command: "python3 /config/bin/http_check.py http://media-nas:7878/ping"
       device_class: connectivity
       scan_interval: 60
       command_timeout: 15
@@ -56,7 +56,7 @@ command_line:
   - binary_sensor:
       name: "svc Sonarr"
       unique_id: svc_sonarr_http
-      command: "python3 /config/bin/http_check.py http://127.0.0.1:8989/ping"
+      command: "python3 /config/bin/http_check.py http://media-nas:8989/ping"
       device_class: connectivity
       scan_interval: 60
       command_timeout: 15
@@ -72,7 +72,7 @@ command_line:
   - binary_sensor:
       name: "svc Jellyfin"
       unique_id: svc_jellyfin_http
-      command: "python3 /config/bin/http_check.py http://127.0.0.1:8096/health"
+      command: "python3 /config/bin/http_check.py http://media-nas:8096/health"
       device_class: connectivity
       scan_interval: 60
       command_timeout: 15
@@ -80,7 +80,7 @@ command_line:
   - binary_sensor:
       name: "svc Seerr"
       unique_id: svc_seerr_http
-      command: "python3 /config/bin/http_check.py http://127.0.0.1:5055/api/v1/status"
+      command: "python3 /config/bin/http_check.py http://media-nas:5055/api/v1/status"
       device_class: connectivity
       scan_interval: 60
       command_timeout: 15

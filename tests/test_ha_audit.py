@@ -198,7 +198,7 @@ def test_proxy_port_is_shared_by_fast_checks_and_monitor_docker():
     compose = yaml.safe_load((ROOT / "homeassistant/compose.yaml").read_text(encoding="utf-8"))
     env = compose["services"]["homeassistant"]["environment"]
     assert any(v.startswith("DOCKER_PROXY_URL=http://127.0.0.1:${DOCKERPROXY_PORT:") for v in env)
-    assert "DOCKER_PROXY_URL" in package("docker.yaml")["monitor_docker"][0]["url"]
+    assert "DOCKER_PROXY_URL" in package("docker_metrics.yaml")["monitor_docker"][0]["url"]
 
 
 def test_docker_recovery_rechecks_current_snapshot():
@@ -237,7 +237,7 @@ def test_no_night_pause_when_screen_is_off():
 
 def test_alice_does_not_read_invalid_metrics_as_zero():
     for ident in ("alice_server_temperature", "alice_server_cpu", "alice_server_ram"):
-        entry = sensor("alice.yaml", ident)
+        entry = sensor("infrastructure.yaml", ident)
         source = re.search(r"sensor\.ds725_\w+", entry["state"])[0]
         for value in ("", "None", "ошибка", "nan", "0", "31.6"):
             assert render(entry["availability"], {source: value}) == str(number(value))
