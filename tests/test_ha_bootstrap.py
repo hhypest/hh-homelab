@@ -1,5 +1,6 @@
 """Контракт чистой установки HA и двух адресов публикации медиастека."""
 
+import json
 import re
 import shlex
 import subprocess
@@ -121,3 +122,14 @@ def test_native_check_in_both_workflows():
     script = (ROOT / "scripts/check_ha.sh").read_text(encoding="utf-8")
     assert "--network none" in script and "check_config --fail-on-warnings" in script
     assert "git archive HEAD:homeassistant/config" in script
+
+
+def test_dsm_monitor_loads_after_synology_and_checks_real_actions():
+    manifest = json.loads((CONFIG / "local_integrations/hh_dsm_monitor/manifest.json").read_text(encoding="utf-8"))
+    assert manifest["domain"] == "hh_dsm_monitor"
+    assert manifest["dependencies"] == ["synology_dsm"]
+    assert not manifest["requirements"]
+    script = (ROOT / "scripts/check_ha.sh").read_text(encoding="utf-8")
+    assert "async_setup_services(hass)" in script
+    assert "await hh_dsm_monitor.async_setup(hass, {})" in script
+    assert 'assert not hass.services.has_service("synology_dsm", action)' in script

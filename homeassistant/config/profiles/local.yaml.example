@@ -4,3 +4,6 @@ docker_metrics: !include ../packages/docker_metrics.yaml
 # После настройки устройств и дополнительных секретов:
 # media_tv: !include ../packages/media_tv.yaml
 # alice: !include ../packages/alice.yaml
+# Для режима мониторинга Synology DSM без двух старых действий питания:
+# dsm_monitor:
+#   hh_dsm_monitor: {}

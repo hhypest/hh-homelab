@@ -1,0 +1,13 @@
+{
+  "domain": "hh_dsm_monitor",
+  "name": "HH DSM Monitor",
+  "codeowners": [],
+  "dependencies": [
+    "synology_dsm"
+  ],
+  "documentation": "https://github.com/hhypest/hh-homelab",
+  "integration_type": "helper",
+  "iot_class": "calculated",
+  "requirements": [],
+  "version": "1.5.0"
+}

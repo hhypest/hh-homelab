@@ -26,5 +26,27 @@ home_elevation: 0
 slack_webhook_url: "http://127.0.0.1:8796/homeassistant/test"
 slack_emergency_url: "https://example.invalid/test"
 EOF
+    # Проверяем реестр действий на той же версии HA. Вызовов к NAS нет.
+    mkdir -p custom_components
+    ln -s ../local_integrations/hh_dsm_monitor custom_components/hh_dsm_monitor
+    python3 - <<PY
+import asyncio
+from homeassistant.core import HomeAssistant
+from homeassistant.components.synology_dsm.services import async_setup_services
+from custom_components import hh_dsm_monitor
+
+async def check():
+    hass = HomeAssistant("/config")
+    async_setup_services(hass)
+    actions = ("reboot", "shutdown")
+    for action in actions:
+        assert hass.services.has_service("synology_dsm", action)
+    assert await hh_dsm_monitor.async_setup(hass, {})
+    for action in actions:
+        assert not hass.services.has_service("synology_dsm", action)
+    assert await hh_dsm_monitor.async_setup(hass, {})
+
+asyncio.run(check())
+PY
     exec python3 -m homeassistant --script check_config --fail-on-warnings -c /config
 '
