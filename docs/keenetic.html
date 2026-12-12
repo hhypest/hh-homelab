@@ -672,8 +672,8 @@ STA(AA:BB:CC:DD:EE:FF) set key done in WPA2/WPA2PSK   <span class="c">← отк
 <div class="code"><button class="copy" type="button">копировать</button><pre><code><span class="c"># Каким адресом нас видит мир</span>
 curl -s https://api.ipify.org; echo
 
-<span class="c"># Пачка — нужен любой ответ, кроме таймаута</span>
-curl -sS -o /dev/null -w 'pachca: %{http_code}\n' https://api.pachca.com/api/shared/v1/
+<span class="c"># Slack — нужен любой ответ, кроме таймаута</span>
+curl -sS -o /dev/null -w 'slack: %{http_code}\n' https://hooks.slack.com/
 
 <span class="c"># Облако Yaha — навык Умного дома для Алисы</span>
 curl -sS -o /dev/null -w 'yaha:   %{http_code}\n' https://yaha-cloud.ru/

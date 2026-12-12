@@ -3,7 +3,7 @@
 
 Два случая нашлись в репозитории сразу.
 
-Первый: render_pachca.py --check печатал «Отрендерено: 0. Проблем: 0»
+Первый: render_slack.py --check печатал «Отрендерено: 0. Проблем: 0»
 и возвращал ноль, если каталог примеров переименовали, потеряли или
 опустошили. В журнале CI это выглядело как пройденная задача, а на деле
 снимало единственную проверку, которая прогоняет шаблоны на данных.
@@ -25,14 +25,14 @@ import sys
 import pytest
 from conftest import ROOT, load
 
-rp = load(ROOT / "scripts" / "render_pachca.py")
+rp = load(ROOT / "scripts" / "render_slack.py")
 
 SCRIPTS_WITH_GIT = ["check_files.py", "validate_config.py", "validate_docs.py"]
 
 
 def test_zero_samples_is_a_failure(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(rp, "SAMPLES", tmp_path)
-    monkeypatch.setattr(sys, "argv", ["render_pachca.py", "--check"])
+    monkeypatch.setattr(sys, "argv", ["render_slack.py", "--check"])
     assert rp.main() == 1
 
 
@@ -43,7 +43,7 @@ def test_missing_samples_of_one_service_are_noticed(tmp_path, monkeypatch, capsy
             (rp.SAMPLES / name).read_text(encoding="utf-8"), encoding="utf-8"
         )
     monkeypatch.setattr(rp, "SAMPLES", tmp_path)
-    monkeypatch.setattr(sys, "argv", ["render_pachca.py", "--check"])
+    monkeypatch.setattr(sys, "argv", ["render_slack.py", "--check"])
     assert rp.main() == 1
     output = capsys.readouterr().out
     assert "seerr" in output
@@ -54,14 +54,14 @@ def test_broken_sample_does_not_crash_the_script(tmp_path, monkeypatch, capsys) 
     """Раньше JSONDecodeError вылетал трассировкой мимо списка проблем."""
     (tmp_path / "radarr-broken.json").write_text("{битый", encoding="utf-8")
     monkeypatch.setattr(rp, "SAMPLES", tmp_path)
-    monkeypatch.setattr(sys, "argv", ["render_pachca.py", "--check"])
+    monkeypatch.setattr(sys, "argv", ["render_slack.py", "--check"])
     assert rp.main() == 1
     assert "не разбирается" in capsys.readouterr().out
 
 
 def test_correct_samples_still_pass(monkeypatch) -> None:
     """Контроль: на настоящем каталоге примеров проверка остаётся зелёной."""
-    monkeypatch.setattr(sys, "argv", ["render_pachca.py", "--check"])
+    monkeypatch.setattr(sys, "argv", ["render_slack.py", "--check"])
     assert rp.main() == 0
 
 

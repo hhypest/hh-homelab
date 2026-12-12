@@ -902,7 +902,7 @@ docker compose logs --since 24h | grep -iE 'error|fatal|exception'</code></pre><
           Не каждое приложение печатает время в собственных строках.
           Docker знает момент каждой записи и подставит его флагом
           <code>-t</code> — без этого сопоставить журнал с уведомлением
-          в Пачке или с отметкой в Home Assistant нечем.
+          в Slack или с отметкой в Home Assistant нечем.
         </p>
         <div class="note why"><b>Часовой пояс.</b> <code>-t</code> печатает UTC,
           а контейнеры живут в часовом поясе из <code>TZ</code> в <code class="path">.env</code> — здесь <code>Europe/Moscow</code>.

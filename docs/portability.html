@@ -403,9 +403,8 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
           <td>пакеты, автоматизации, шаблоны и дашборд не знают, в чём запущен HA</td>
         </tr>
         <tr>
-          <td><code class="path">pachca/*.liquid</code></td>
-          <td>да</td>
-          <td>шаблоны живут на стороне Пачки и от платформы не зависят вовсе</td>
+          <td><code class="path">slack/notifier/</code></td>
+          <td>да</td><td>Проверьте доступ к hooks.slack.com и права на каталог очереди SQLite.</td>
         </tr>
         <tr>
           <td><code class="path">scripts/</code>, <code class="path">tests/</code>,
@@ -841,7 +840,7 @@ docker compose version</code></pre></div>
     <code class="path">packages/docker.yaml</code> перечисляют среди
     наблюдаемых контейнер <code>homeassistant</code>. Если прокси смотрит
     в Docker другой машины, такого контейнера там нет — и он будет считаться
-    упавшим постоянно. Пачка начнёт слать тревогу о поломке, которой
+    упавшим постоянно. Slack начнёт слать тревогу о поломке, которой
     не существует. Уберите <code>homeassistant</code> из обоих списков,
     когда HA живёт отдельно от медиа-стека.</div>
 
@@ -1021,7 +1020,7 @@ docker compose version</code></pre></div>
     <table>
       <thead><tr><th>Как здесь</th><th>От чего зависит</th><th>Где будет иначе</th></tr></thead>
       <tbody>
-        <tr><td>Уведомления уходят в Пачку</td><td>выбор мессенджера</td><td>Slack или Telegram — другой шаблон и другой вебхук, механизм тот же: Home Assistant отдаёт готовый текст</td></tr>
+        <tr><td>Уведомления уходят в Slack</td><td>выбор мессенджера</td><td>Slack или Telegram — другой шаблон и другой вебхук, механизм тот же: Home Assistant отдаёт готовый текст</td></tr>
         <tr><td>Голосовое управление — Алиса</td><td>регион и экосистема</td><td>Google Home или Alexa — другой навык и другая привязка устройств</td></tr>
         <tr><td>Индексаторы — русскоязычные трекеры</td><td>что смотрите</td><td>На других трекерах меняется набор YAML-определений индексаторов и, возможно, нужда во FlareSolverr</td></tr>
       </tbody>

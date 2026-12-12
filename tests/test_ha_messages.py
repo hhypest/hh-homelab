@@ -1,5 +1,5 @@
 """
-Сообщения Home Assistant: то, что реально увидит человек в Пачке.
+Сообщения Home Assistant: то, что реально увидит человек в Slack.
 
 Тела сообщений были записаны свёрнутым скаляром «>-». В YAML такой скаляр
 склеивает соседние строки одинакового отступа пробелом, и отдельной строкой
@@ -45,7 +45,7 @@ def script_var(path: str, script: str, name: str) -> str:
 
     Искать по всему файлу нельзя, и это выяснилось дорого: первая версия
     брала первое попавшееся значение с нужным текстом, и когда правка
-    по ошибке положила сводку в pachca_notify — общий шаблон всех
+    по ошибке положила сводку в slack_notify — общий шаблон всех
     уведомлений, — тест нашёл её там и остался зелёным. Отсюда обращение
     по имени скрипта: где лежит шаблон, здесь такая же часть проверки,
     как и то, что он печатает.
@@ -91,12 +91,12 @@ SUMMARY = {
 
 def summary(**over) -> list[str]:
     data = {**SUMMARY, "cont_down": 0, "cont_detail": [], "svc_down": [], **over}
-    return render(script_var("pachca.yaml", "pachca_report", "body"), **data)
+    return render(script_var("slack.yaml", "slack_report", "body"), **data)
 
 
 def test_summary_does_not_claim_healthy_when_docker_is_unreachable() -> None:
     """Сбой прокси даёт down=0, но ноль не означает исправный стек."""
-    source = script_var("pachca.yaml", "pachca_report", "docker_ok")
+    source = script_var("slack.yaml", "slack_report", "docker_ok")
     env = jinja2.Environment()
     for state, error, total, expected in [
         ("0", "TimeoutError", 0, False),
@@ -109,7 +109,7 @@ def test_summary_does_not_claim_healthy_when_docker_is_unreachable() -> None:
             "error": err, "total": count,
         }.get(attr)
         assert env.from_string(source).render().strip() == str(expected)
-    verdict = render(script_var("pachca.yaml", "pachca_report", "verdict"),
+    verdict = render(script_var("slack.yaml", "slack_report", "verdict"),
                      **{**SUMMARY, "docker_ok": False, "disks": []},
                      cont_down=0, svc_down=[])
     assert "Всё в порядке" not in "\n".join(verdict)
@@ -196,7 +196,7 @@ def test_summary_matches_the_documentation_sample() -> None:
             "sensor.docker_top_cpu": "7.2", "sensor.docker_top_ram": "312",
         }.get(name, "0"),
     }
-    result = render(script_var("pachca.yaml", "pachca_report", "body"), **data)
+    result = render(script_var("slack.yaml", "slack_report", "body"), **data)
     assert result == sample.splitlines(), (
         "сводка разошлась с примером из шага 5.6:\n"
         + "\n".join(f"{'  ' if a == b else '≠ '}{a!r} | {b!r}"
@@ -219,7 +219,7 @@ def test_all_running_is_shown_in_one_line() -> None:
 def test_idle_is_printed_as_an_integer() -> None:
     """round(0) в Jinja возвращает дробное: в сводку уезжало «0.0 мин»."""
     for name in ("svc_down_min", "cont_down_min"):
-        template = script_var("pachca.yaml", "pachca_report", name)
+        template = script_var("slack.yaml", "slack_report", name)
         assert "| round | int" in template, f"{name}: {template}"
 
 
@@ -249,7 +249,7 @@ def test_nas_data_flag_is_computed_by_itself() -> None:
     Остальные тесты этого не ловили: они подставляли nas_ok готовым булевым
     значением, то есть проверяли ветвление, а не сам признак.
     """
-    template = script_var("pachca.yaml", "pachca_report", "nas_ok")
+    template = script_var("slack.yaml", "slack_report", "nas_ok")
     live = {
         "sensor.ds725_temperature": "41.2",
         "sensor.ds725_cpu_utilization_total": "11",
@@ -285,7 +285,7 @@ def test_nas_data_flag_is_computed_by_itself() -> None:
 )
 def test_verdict_knows_about_integration_loss(nas_ok: bool, expected: str) -> None:
     """Вердикт считался из нулей и потому был бодрым при отсутствии данных."""
-    template = script_var("pachca.yaml", "pachca_report", "verdict")
+    template = script_var("slack.yaml", "slack_report", "verdict")
     total = "\n".join(render(template, cont_down=0, svc_down=[], disks=[],
                                 svc_down_min=0, cont_down_min=0,
                                 vol_used=42.0, nas_temp=38.0, nas_ok=nas_ok, docker_ok=True,
@@ -323,7 +323,7 @@ def test_memory_warning_appears_only_on_oom() -> None:
 
 
 @pytest.mark.parametrize("path,template", [
-    ("pachca.yaml", "📊 **DS725+ — сводка за сутки**"),
+    ("slack.yaml", "📊 **DS725+ — сводка за сутки**"),
     ("docker.yaml", "🔻 **{{ line }}**"),
 ])
 def test_multiline_bodies_use_a_literal_scalar(path, template) -> None:
@@ -338,7 +338,7 @@ def test_multiline_bodies_use_a_literal_scalar(path, template) -> None:
 
 
 # --- общий шаблон уведомлений ----------------------------------------------
-#  Через pachca_notify идут почти все сообщения, и вызывающие передают
+#  Через slack_notify идут почти все сообщения, и вызывающие передают
 #  только title, text и level. Замечание Codex P1: правка по ошибке положила
 #  сюда сводку, которая обращается к переменным соседнего скрипта. В Home
 #  Assistant это означало бы отказ рендеринга в каждом уведомлении —
@@ -348,17 +348,17 @@ NOTIFY_FIELDS = {"icon", "title", "text", "level", "now"}
 
 
 def test_shared_template_knows_no_foreign_variables() -> None:
-    body = script_var("pachca.yaml", "pachca_notify", "body")
+    body = script_var("slack.yaml", "slack_notify", "body")
     names = set(re.findall(r"\{\{\s*([a-z_]+)", body))
     foreign = names - NOTIFY_FIELDS
     assert not foreign, (
-        f"pachca_notify обращается к {sorted(foreign)} — вызывающие передают "
+        f"slack_notify обращается к {sorted(foreign)} — вызывающие передают "
         f"только {sorted(NOTIFY_FIELDS - {'icon', 'now'})}, и рендеринг откажет"
     )
 
 
 def test_shared_template_joins_title_and_text() -> None:
-    body = script_var("pachca.yaml", "pachca_notify", "body")
+    body = script_var("slack.yaml", "slack_notify", "body")
     lines = render(
         body, icon="🔴", title="Упал контейнер", text="🔻 **radarr**",
         now=lambda: __import__("datetime").datetime(2026, 9, 18, 9, 0),
@@ -371,12 +371,12 @@ def test_missing_history_is_not_zero_downtime():
     env = jinja2.Environment()
     env.globals["is_number"] = lambda value: value in ("0", "0.5")
     for name in ("svc_down_min", "cont_down_min"):
-        source = script_var("pachca.yaml", "pachca_report", name)
+        source = script_var("slack.yaml", "slack_report", name)
         for value, expected in [("unknown", "нет данных"), ("unavailable", "нет данных"),
                                 ("0", "0"), ("0.5", "30")]:
             assert env.from_string(source).render(states=lambda _, v=value: v).strip() == expected
         data = {**SUMMARY, name: "нет данных", "cont_down": 0, "svc_down": []}
-        verdict = render(script_var("pachca.yaml", "pachca_report", "verdict"), **data)
+        verdict = render(script_var("slack.yaml", "slack_report", "verdict"), **data)
         assert "Всё в порядке" not in "\n".join(verdict)
         lines = summary(**{name: "нет данных"})
         assert "• Простой за сутки: нет данных" in lines

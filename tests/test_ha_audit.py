@@ -93,7 +93,7 @@ def test_voice_does_not_claim_success_without_docker(state, error, total):
 
 
 def test_summary_distinguishes_missing_service_and_disk_data():
-    data = variables("pachca.yaml", "pachca_report")
+    data = variables("slack.yaml", "slack_report")
     rows = [("binary_sensor.svc_jellyfin", "on", "svc Jellyfin"),
             ("binary_sensor.svc_radarr", "unavailable", "svc Radarr")]
     assert "Radarr" in render(data["svc_unknown"], rows=rows)
@@ -109,7 +109,7 @@ def test_summary_distinguishes_missing_service_and_disk_data():
 
 
 def test_summary_distinguishes_missing_count_from_zero():
-    data = variables("pachca.yaml", "pachca_report")
+    data = variables("slack.yaml", "slack_report")
     for name, attr in [("cont_running", "running"), ("cont_total", "total")]:
         assert render(data[name]) == "—"
         assert render(data[name], attrs={("sensor.docker_down", attr): 0}) == "0"

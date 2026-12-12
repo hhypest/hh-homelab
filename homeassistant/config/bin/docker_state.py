@@ -63,6 +63,7 @@ WATCHED = [
     "flaresolverr",
     "jellyfin",
     "seerr",
+    "slack-notifier",
     "homeassistant",
     "dockerproxy",
 ]

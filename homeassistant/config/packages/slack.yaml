@@ -1,41 +1,17 @@
-# =============================================================================
-#  packages/pachca.yaml — уведомления в Пачку через входящий вебхук бота
-# =============================================================================
-#  Как это работает
-#  ----------------
-#  Уведомления Home Assistant идут через отдельного бота «Home Assistant»,
-#  и он состоит РОВНО В ОДНОМ чате — «Мониторинг». Медиа-стек говорит
-#  своими пятью ботами в чате «Кинозал», их шаблоны лежат в pachca/.
-#
-#  Пачка отдаёт боту постоянный URL «Входящего вебхука». Любой POST с телом
-#     {"message": "текст"}
-#  публикуется от имени бота во ВСЕ групповые чаты, где этот бот состоит —
-#  поэтому держать бота в одном чате важно, а не желательно.
-#  Токен зашит в сам URL — поэтому URL лежит в secrets.yaml и никуда больше.
-#
-#  ВАЖНО: у бота «Home Assistant» НЕ должно быть Liquid-шаблона. Здесь
-#  собирается готовый текст, и Пачка публикует его как есть. Любой шаблон
-#  на этом боте отрендерится в пустоту — полей movie или subject в нашем
-#  payload нет, — а пустое сообщение Пачка не отправляет вовсе.
-#  Пачка понимает markdown: **жирный**, *курсив*, `код`, ```блок```.
-#  Лимит одного сообщения — 40 000 байт (~20 000 символов кириллицы).
-#
-#  Что здесь создаётся
-#  -------------------
-#  notify.pachca            — простая служба «отправь строку»
-#  rest_command.pachca_send — низкоуровневая отправка произвольного текста
-#  script.pachca_notify     — рабочая лошадка: заголовок + текст + важность
-#  script.pachca_report     — сводка о работоспособности, шлётся в 09:00
-# =============================================================================
+# Обычные события отправляются в локальную очередь, отказ очереди — прямо в Slack.
+command_line:
+  - binary_sensor:
+      name: "Slack Notifier"
+      unique_id: slack_notifier_http
+      command: "python3 /config/bin/http_check.py http://127.0.0.1:8796/health"
+      device_class: connectivity
+      scan_interval: 60
+      command_timeout: 15
 
-# -----------------------------------------------------------------------------
-# 1. Простая notify-служба. Годится там, где нужен один голый текст:
-#    action: notify.pachca / data: {message: "..."}
-# -----------------------------------------------------------------------------
 notify:
-  - name: pachca
+  - name: slack
     platform: rest
-    resource: !secret pachca_webhook_url
+    resource: !secret slack_webhook_url
     method: POST_JSON
     message_param_name: message
 
@@ -44,8 +20,14 @@ notify:
 #    Используется скриптами ниже.
 # -----------------------------------------------------------------------------
 rest_command:
-  pachca_send:
-    url: !secret pachca_webhook_url
+  slack_emergency:
+    url: !secret slack_emergency_url
+    method: POST
+    content_type: "application/json"
+    payload: '{"text":"🔴 Home Assistant · Очередь Slack недоступна более трёх минут. Проверьте slack-notifier."}'
+    timeout: 15
+  slack_send:
+    url: !secret slack_webhook_url
     method: POST
     content_type: "application/json; charset=utf-8"
     payload: '{"message": {{ text | to_json }} }'
@@ -57,14 +39,14 @@ script:
   # ---------------------------------------------------------------------------
   # 3. Основной способ отправки. Единый формат для всех уведомлений:
   #
-  #    action: script.pachca_notify
+  #    action: script.slack_notify
   #    data:
   #      title: "Свободное место"
   #      text:  "На volume1 осталось 7 %"
   #      level: crit          # info | warn | crit | ok
   # ---------------------------------------------------------------------------
-  pachca_notify:
-    alias: "Пачка: отправить уведомление"
+  slack_notify:
+    alias: "Slack: отправить уведомление"
     icon: mdi:message-badge-outline
     # queued — если несколько автоматизаций сработают одновременно,
     # сообщения уйдут по очереди, а не потеряются.
@@ -100,10 +82,10 @@ script:
             {{ text | default('', true) }}
 
             `{{ now().strftime('%d.%m.%Y %H:%M') }}` · Home Assistant на DS725+
-      - action: rest_command.pachca_send
+      - action: rest_command.slack_send
         data:
           text: "{{ body }}"
-        # continue_on_error: сбой Пачки не должен ронять автоматизацию целиком
+        # continue_on_error: сбой Slack не должен ронять автоматизацию целиком
         continue_on_error: true
 
   # ---------------------------------------------------------------------------
@@ -116,8 +98,8 @@ script:
   #  Имена сенсоров Synology зависят от имени NAS в DSM: сверьте один раз
   #  в Инструментах разработчика и поправьте четыре строки ниже.
   # ---------------------------------------------------------------------------
-  pachca_report:
-    alias: "Пачка: сводка о работоспособности"
+  slack_report:
+    alias: "Slack: сводка о работоспособности"
     icon: mdi:file-chart-outline
     mode: single
     sequence:
@@ -260,7 +242,7 @@ script:
             {% endif -%}
             • Простой за сутки: {{ svc_down_min ~ ' мин' if svc_down_min != 'нет данных' else 'нет данных' }}
 
-      - action: rest_command.pachca_send
+      - action: rest_command.slack_send
         data:
           text: "{{ body }}"
         continue_on_error: true
@@ -270,10 +252,10 @@ automation:
   # ---------------------------------------------------------------------------
   # 5. Проверка связи: HA сообщает о своём запуске. Это же первый тест вебхука.
   # ---------------------------------------------------------------------------
-  - id: pachca_ha_started
-    alias: "Пачка: Home Assistant запущен"
+  - id: slack_ha_started
+    alias: "Slack: Home Assistant запущен"
     description: >-
-      Сообщает в Пачку о старте HA. Полезно, чтобы заметить незапланированный
+      Сообщает в Slack о старте HA. Полезно, чтобы заметить незапланированный
       перезапуск контейнера или NAS.
     mode: single
     triggers:
@@ -282,7 +264,7 @@ automation:
     actions:
       # Ждём, пока поднимутся интеграции и заполнятся сенсоры
       - delay: "00:02:00"
-      - action: script.pachca_notify
+      - action: script.slack_notify
         data:
           title: "Home Assistant запущен"
           text: >-
@@ -294,8 +276,8 @@ automation:
   # ---------------------------------------------------------------------------
   # 6. Ежедневная сводка в 09:00
   # ---------------------------------------------------------------------------
-  - id: pachca_daily_report
-    alias: "Пачка: ежедневная сводка 09:00"
+  - id: slack_daily_report
+    alias: "Slack: ежедневная сводка 09:00"
     description: >-
       Одно сообщение в день о том, как хозяйство пережило прошедшие сутки.
       В 09:00, потому что к этому времени уже понятно, что происходило ночью,
@@ -305,4 +287,15 @@ automation:
       - trigger: time
         at: "09:00:00"
     actions:
-      - action: script.pachca_report
+      - action: script.slack_report
+
+  - id: slack_notifier_failed
+    alias: "Slack · прямая тревога об отказе очереди"
+    mode: single
+    triggers:
+      - trigger: state
+        entity_id: binary_sensor.slack_notifier
+        to: "off"
+        for: "00:03:00"
+    actions:
+      - action: rest_command.slack_emergency

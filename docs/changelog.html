@@ -345,10 +345,10 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
       от свежих к старым.
     </p>
     <div class="facts">
-      <span class="fact">текущий выпуск <b>1.3.0</b></span>
-      <span class="fact">контейнеров <b>9</b></span>
+      <span class="fact">текущий выпуск <b>1.4.0</b></span>
+      <span class="fact">контейнеров <b>10</b></span>
       <span class="fact">задач CI <b>10</b></span>
-      <span class="fact">тестов <b>646</b></span>
+      <span class="fact">тестов <b>669</b></span>
     </div>
     <p class="crosslink">Соседние документы: <a href="overview.html">обзор проекта</a>
       — как это устроено и почему именно так;
@@ -364,6 +364,14 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
 
 <main>
 
+<section id="v140">
+  <div class="sec-head"><div class="kicker">1.4.0</div><h2 id="1-4-0">Уведомления в Slack</h2>
+    <p>Шесть источников, три канала и локальная очередь доставки. События Пачки перенесены в Slack Block Kit. Для перехода нужны новые адреса и ключи.</p></div>
+  <ul><li>В медиастек добавлен профиль slack с обработчиком без доступа к библиотеке. См. <a href="slack.html">инструкцию перехода с 1.3.0</a>.</li>
+  <li>Home Assistant отправляет сводку в 09:00 и отдельно сообщает о недоступности очереди.</li>
+  <li>После 1.3.0 также обновлены образы Compose, проверки сборок и зависимостей. Исправлены тревоги Docker, ночная пауза телевизора и сводки Алисы и HA.</li></ul>
+  <p>Адреса вебхуков, ключи источников и конфигурация работающих приложений в выпуск не входят. Состав образов публикуется в GitHub Release.</p>
+</section>
 <section id="v130">
   <div class="sec-head"><div class="kicker">1.3.0</div><h2 id="1-3-0">Сериалы через Sonarr и подробный аудит Home Assistant</h2><p><b>9 октября 2026.</b> Медиа-стек расширен до семи сервисов; вместе с HA и dockerproxy наблюдаются девять контейнеров. Выпуск включает обновления образов и исправления HA после 1.2.0.</p></div>
   <ul>

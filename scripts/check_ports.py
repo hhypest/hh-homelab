@@ -117,7 +117,7 @@ def env_file_for(compose_file: str) -> list[str]:
 def published(compose_file: str) -> list[tuple[str, str, str, str]]:
     command = ["docker", "compose", "-f", compose_file]
     command += env_file_for(compose_file)
-    command += ["config", "--format", "json"]
+    command += ["--profile", "*", "config", "--format", "json"]
     result = subprocess.run(command, capture_output=True, text=True)
     if result.returncode != 0:
         raise SystemExit(

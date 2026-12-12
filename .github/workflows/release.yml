@@ -136,10 +136,10 @@ jobs:
       # когда-то на этом коммите что-то было зелёным.
       - name: Прогнать проверки
         run: |
-          yamllint homeassistant media pachca .github
+          yamllint homeassistant media slack .github
           python3 scripts/validate_config.py
           python3 scripts/validate_entities.py
-          python3 scripts/render_pachca.py --check
+          python3 scripts/render_slack.py --check
           python3 scripts/validate_docs.py
           python3 scripts/check_files.py
           python3 scripts/check_ports.py media/compose.yaml homeassistant/compose.yaml

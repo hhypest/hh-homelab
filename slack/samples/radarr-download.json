@@ -1,7 +1,7 @@
 {
   "eventType": "Download",
   "instanceName": "Radarr",
-  "applicationUrl": "http://192.168.3.53:7878",
+  "applicationUrl": "http://192.0.2.10:7878",
   "isUpgrade": false,
   "movie": {"id": 12, "title": "Северный ветер", "year": 2024, "tmdbId": 987654, "imdbId": "tt9876543"},
   "movieFile": {

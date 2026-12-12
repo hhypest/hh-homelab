@@ -27,10 +27,10 @@
 ```
 ruff check .                                  # Python · ruff и тесты
 python -m pytest tests/                       #   (то же, вторая половина задачи)
-yamllint homeassistant media pachca .github   # YAML · форматирование
+yamllint homeassistant media slack .github   # YAML · форматирование
 python scripts/validate_config.py             # Конфигурация · YAML, Jinja, секреты
 python scripts/validate_entities.py           # Конфигурация · ссылки на сущности
-python scripts/render_pachca.py --check       # Пачка · Liquid-шаблоны
+python scripts/render_slack.py --check       # Slack · карточки событий
 python scripts/validate_docs.py               # Документация
 python scripts/check_files.py                 # Файлы · переводы строк и пробелы
 ```
@@ -89,7 +89,7 @@ python3 scripts/check_image_updates.py
 проверок, которые не могли провалиться в принципе: список отслеживаемых
 файлов собирался вызовом `git ls-files` и при любой ошибке возвращался
 пустым, а проверка на этом честно сообщала, что обошла ноль файлов, и
-завершалась успехом. Рендер шаблонов Пачки объявлял «проблем 0», даже
+завершалась успехом. Рендер шаблонов Slack объявлял «проблем 0», даже
 когда не отрисовал ни одного. Тест на сводку искал шаблон подстрокой
 и продолжал проходить после того, как правка сломала соседний шаблон.
 

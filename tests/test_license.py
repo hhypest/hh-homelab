@@ -143,7 +143,7 @@ def test_every_license_file_is_present():
 # Список ниже — та же карта, записанная так, чтобы её можно было сверить.
 MAP = {
     "текст": ("docs/", "README.md", "NOTICE.md", "CONTRIBUTING.md", "CLAUDE.md"),
-    "код": ("scripts/", "tests/", "media/", "homeassistant/", "pachca/", ".github/"),
+    "код": ("scripts/", "tests/", "media/", "homeassistant/", "slack/", ".github/"),
     "тексты лицензий": ("LICENSE", "LICENSES/"),
     # Про эти NOTICE говорит общими словами — «файлы настроек в корне», —
     # поэтому поимённо в нём их нет, а здесь есть: новый файл в корне

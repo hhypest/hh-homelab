@@ -350,12 +350,12 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
       <span class="fact"><span class="dot home"></span>NAS <b>192.168.3.53</b></span>
       <span class="fact">сеть Docker <b>media</b></span>
       <span class="fact">данные <b>/volume1/data</b></span>
-      <span class="fact">контейнеров <b>7</b></span>
+      <span class="fact">контейнеров <b>8</b></span>
       <span class="fact">телевизор <b>1366×768</b></span>
     </div>
 
     <p class="crosslink">Соседние документы: <a href="index.html">развёртывание Home Assistant</a>
-      — метрики, уведомления в Пачку и управление телевизором;
+      — метрики, уведомления в Slack и управление телевизором;
       <a href="logs.html">журналы контейнеров</a> — ограничение размера, уборка и чтение;
       <a href="portability.html">другие платформы</a> — если у вас не Synology.</p>
     <p class="note why"><b>Метка <span class="tag cfg">эта конфигурация</span>.</b> Ею отмечено то, что верно не вообще, а для этого набора железа и этого провайдера. На другом телевизоре, другой приставке или у другого провайдера правильный ответ будет иным — что именно меняется, разобрано в <a href="portability.html#что-зависит-от-железа">реестре зависимостей</a>.</p>
@@ -700,7 +700,7 @@ sudo vi .env</code></pre></div>
           <code>connection refused</code>. А Home Assistant опрашивает этот
           стек именно по петле: он работает в host-сети на том же NAS.
           Сузите <code>BIND_ADDR</code> и не тронете опросы —
-          и шесть сервисов разом уйдут в «не отвечает», Пачка пришлёт тревогу,
+          и шесть сервисов разом уйдут в «не отвечает», Slack пришлёт тревогу,
           а контейнеры будут живы. Менять нужно одновременно: адрес в
           <code class="path">media/.env</code> и адреса в
           <code class="path">packages/monitoring.yaml</code> и
@@ -1432,44 +1432,8 @@ sudo docker compose restart prowlarr</code></pre></div>
     <li class="step" data-key="m6-5">
       <label class="step-check"><input type="checkbox"><span class="box"></span></label>
       <div class="step-body">
-        <h3><span class="num">6.5</span> Уведомления в Пачку<span class="tag key">свой бот</span></h3>
-        <p>
-          Схема такая: в чате <b>Кинозал</b> живут пять ботов — по одному
-          на Radarr, Sonarr, Prowlarr, Jellyfin и Seerr. Home Assistant говорит
-          отдельно, своим ботом в чате <b>Мониторинг</b>.
-        </p>
-        <p>
-          Готовые Liquid-шаблоны лежат в репозитории, в каталоге
-          <code>pachca/</code>. Для Radarr:
-        </p>
-        <ul>
-          <li>Пачка → <b>Автоматизации → Интеграции → Чат-боты и Вебхуки →
-            Создать</b>, имя <b>Radarr</b>;</li>
-          <li>поле шаблона: движок <b>Liquid</b>, содержимое
-            <code>pachca/radarr.liquid</code> целиком;</li>
-          <li>вкладка <b>Входящий вебхук</b> → скопировать URL;</li>
-          <li>добавить бота <b>только в чат Кинозал</b>.</li>
-        </ul>
-        <p>
-          В Radarr: <b>Settings → Connect → «+» → Webhook</b>, этот URL,
-          метод POST, события <b>On Grab</b>, <b>On File Import</b>,
-          <b>On File Upgrade</b>, <b>On Health Issue</b>,
-          <b>On Manual Interaction Required</b>. Кнопка <b>Test</b> пришлёт
-          «Проверка связи из Radarr» — это и проверяет, что шаблон сохранён верно.
-        </p>
-        <div class="note crit"><b>Почему у каждого сервиса свой бот.</b> Шаблон
-          задаётся на боте и применяется ко всем его сообщениям — не на
-          вебхуке и не на чате. Одним ботом пять разных payload не
-          обслужить. И тем более нельзя вешать шаблон на бота
-          Home Assistant: тот шлёт готовый текст
-          <code>{"message": "…"}</code>, шаблон Radarr отрендерится
-          в пустоту, и уведомления мониторинга молча прекратятся.</div>
-        <div class="note why"><b>Prowlarr настраивается так же</b> — бот
-          «Prowlarr», шаблон <code>pachca/prowlarr.liquid</code>, события
-          <b>On Health Issue</b> и <b>On Health Restored</b>. Из всех
-          уведомлений стека эти — самые ценные: молча отвалившийся
-          индексатор выглядит как «Radarr вдруг перестал что-либо
-          находить», и причину без подсказки ищут часами.</div>
+        <h3><span class="num">6.5</span> Подключить Radarr и Prowlarr к Slack</h3>
+        <p>Установите <a href="slack.html">HH Homelab</a>. В Settings → Connect → Webhook укажите локальный URL каждого сервиса и метод POST. Проверьте доставку через Test.</p>
       </div>
     </li>
 
@@ -1514,8 +1478,8 @@ sudo docker compose restart prowlarr</code></pre></div>
     </li>
     <li class="step" data-key="m6-11">
       <label class="step-check"><input type="checkbox"><span class="box"></span></label>
-      <div class="step-body"><h3><span class="num">6.11</span> Sonarr: уведомления в Пачку</h3>
-        <p>Создайте отдельного бота <b>Sonarr</b>, добавьте только в Кинозал и вставьте <code>pachca/sonarr.liquid</code> в его шаблон. В Sonarr → Settings → Connect → Webhook задайте входящий URL бота, метод POST.</p><p>Включите On Grab, On Import/On Upgrade и On Health Issue/Health Restored; события называются в интерфейсе по их назначению. Импорт и обновление приходят как Download с isUpgrade; шаблон показывает все номера из episodes, а Health берёт message из корня JSON. Нажмите Test и убедитесь, что в чате появилась проверка Sonarr.</p><p>Источник полей: <a href="https://github.com/Sonarr/Sonarr/tree/v4.0.20.3014/src/NzbDrone.Core/Notifications/Webhook">Webhook Sonarr 4.0.20.3014</a>. При использовании общего бота обновите также media-router.liquid.</p>
+      <div class="step-body"><h3><span class="num">6.11</span> Sonarr: уведомления в Slack</h3>
+        <p>В Sonarr → Settings → Connect → Webhook выберите POST и ключ Sonarr. Проверьте импорт, обновление качества, сообщение о проблеме и восстановление. Подробности в <a href="slack.html">справочнике</a>.</p>
       </div>
     </li>
     <li class="step" data-key="m6-12">
@@ -1852,7 +1816,7 @@ sudo docker compose restart prowlarr</code></pre></div>
           </table>
         </div>
         <p>Затем <b>Settings → Services → Add Sonarr Server</b>: Default Server включить, Hostname <code>sonarr</code>, Port <code>8989</code>, API Key из Sonarr, Quality Profile из шага 6.8, Root Folder <code>/data/media/tv</code>, Season Folders и Enable Scan включить. Enable Automatic Search — если одобренный запрос должен сразу искать релиз. Test должен вернуть профили и папки; затем Save. Minimum Availability относится к Radarr, у Sonarr эту настройку не копируют.</p>
-        <p>Проверьте запрос одного сезона через Seerr: он должен появиться именно в Sonarr, а запрос фильма — в Radarr. Обновите шаблон бота Seerr из pachca/seerr.liquid: одобренные запросы сериалов и диагностика ошибок должны указывать Sonarr, фильмы — Radarr. Для сериалов настройте квоту запросов и права пользователей отдельно; Auto-Approve включайте только для выбранных домашних пользователей.</p>
+        <p>Проверьте отправку запроса сезона в Sonarr и фильма в Radarr. Сохраните ручное одобрение заявок зрителя.</p>
         <p>Нажать <b>Test</b>, затем сохранить.</p>
         <div class="note warn"><b>Minimum Availability = Released</b> — иначе
           Radarr начнёт искать фильм, которого ещё нет в природе, и будет
@@ -1941,34 +1905,9 @@ sudo docker compose restart prowlarr</code></pre></div>
     <li class="step" data-key="m8-5">
       <label class="step-check"><input type="checkbox"><span class="box"></span></label>
       <div class="step-body">
-        <h3><span class="num">8.5</span> Уведомления в Пачку</h3>
-        <p>
-          Заведите бота <b>Seerr</b> в чате Кинозал, шаблон —
-          <code>pachca/seerr.liquid</code>. Затем в Seerr:
-          <b>Settings → Notifications → Webhook</b>.
-        </p>
-        <div class="tablewrap">
-          <table>
-            <tbody>
-              <tr><td>Webhook URL</td><td>вебхук бота Seerr</td></tr>
-              <tr><td>JSON Payload</td><td>содержимое <code>pachca/payloads/seerr.json</code></td></tr>
-              <tr><td>События</td><td>Request Pending, Request Automatically Approved,
-                Media Available, Request Failed</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="note why"><b>У Seerr payload задаёте вы сами</b> — в отличие от
-          Radarr, где JSON фиксирован. Поэтому здесь два файла, которые
-          правятся вместе: <code>payloads/seerr.json</code> определяет, что
-          Seerr отправит, а <code>seerr.liquid</code> — как Пачка это покажет.
-          Если поменяете поле в одном, поменяйте и во втором.</div>
-        <div class="note warn"><b>Самое важное событие — Request Failed.</b>
-          Остальные приятны, но не срочны. Это означает, что запрос завис
-          и без вас не поедет: обычно нет раздач или кончилось место на томе.</div>
-        <p>
-          Jellyfin настраивается похоже, но требует плагина Webhook:
-          подробности и точные поля — в <a href="pachca.html">справочнике по Пачке</a>.
-        </p>
+        <h3><span class="num">8.5</span> Уведомления в Slack</h3>
+        <p>В Seerr → Settings → Notifications → Webhook укажите локальный URL с ключом Seerr и JSON из <code>slack/payloads/seerr.json</code>. Нажмите Test.</p>
+        <p>Для Jellyfin установите официальный плагин Webhook и настройте его по <a href="slack.html">инструкции</a>.</p>
       </div>
     </li>
   </ol>
@@ -2262,10 +2201,7 @@ sudo docker compose config &gt;/dev/null &amp;&amp; sudo docker compose up -d</c
 sudo cp media/.env.example media/.env
 sudo cp homeassistant/.env.example homeassistant/.env</code></pre></div>
         <div class="note why"><b>Что <code>git pull</code> не обновляет.</b>
-          Шаблоны уведомлений живут на стороне Пачки, а не на NAS: файлы
-          <code>pachca/*.liquid</code> — это исходники, которые вы один раз
-          вставили в настройки бота. Поправили шаблон в репозитории —
-          вставьте заново, иначе в чат по-прежнему будет уходить старый текст.
+          После изменения кода перезапустите slack-notifier. Обновлённые шаблоны из slack/payloads перенесите в Jellyfin и Seerr вручную.
           То же с дашбордом
           (<code class="path">dashboard-infrastructure.yaml</code>)
           и с настройками внутри самих приложений: их состояние —
@@ -2279,7 +2215,7 @@ sudo cp homeassistant/.env.example homeassistant/.env</code></pre></div>
       <div class="step-body">
         <h3><span class="num">10.4</span> Следить за местом</h3>
         <p>
-          Home Assistant уже присылает в Пачку предупреждение при 85 %
+          Home Assistant уже присылает в Slack предупреждение при 85 %
           и тревогу при 93 % заполнения тома. Когда придёт первое — самое
           время пройтись по завершённым раздачам.
         </p>
@@ -2397,7 +2333,7 @@ sudo cp homeassistant/.env.example homeassistant/.env</code></pre></div>
   <p>
     Всё состояние лежит в <code class="path">media/config/seerr</code>, и оно
     неоднородно. В <code>settings.json</code> — настройки сервера: подключения
-    к Jellyfin и Radarr, вебхук в Пачку, глобальные фильтры витрины.
+    к Jellyfin и Radarr, вебхук в Slack, глобальные фильтры витрины.
     В базе — пользователи, их права, квоты, история запросов
     и <b>персональные</b> настройки из профилей.
   </p>
@@ -2473,7 +2409,7 @@ sudo docker compose up -d seerr</code></pre></div>
     живут в <code class="path">config/packages/monitoring.yaml</code>
     и обращаются к <code>http://127.0.0.1:&lt;порт хоста&gt;</code>. Поправить
     порт только в <code class="path">.env</code> — значит получить сенсор
-    в состоянии «не отвечает» и тревогу в Пачке про контейнер, который жив
+    в состоянии «не отвечает» и тревогу в Slack про контейнер, который жив
     и прекрасно себя чувствует. Расхождение ловит
     <code>test_env_example.py</code>, но лучше не доводить.
   </div>

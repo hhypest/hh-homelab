@@ -45,7 +45,7 @@ jobs:
             constraints.txt
       - run: pip install -r requirements-dev.txt -c constraints.txt
       - name: yamllint
-        run: yamllint -c .yamllint media homeassistant pachca .github
+        run: yamllint -c .yamllint media homeassistant slack .github
 
   config:
     name: Конфигурация · YAML, Jinja, секреты
@@ -113,8 +113,8 @@ jobs:
       - name: pytest
         run: python3 -m pytest
 
-  pachca:
-    name: Пачка · Liquid-шаблоны
+  slack:
+    name: Slack · карточки событий
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
@@ -130,7 +130,7 @@ jobs:
             constraints.txt
       - run: pip install -r requirements-dev.txt -c constraints.txt
       - name: Рендер шаблонов на примерах payload
-        run: python3 scripts/render_pachca.py --check
+        run: python3 scripts/render_slack.py --check
 
   docs:
     name: Документация · страницы, ссылки, обезличивание

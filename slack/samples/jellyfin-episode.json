@@ -10,7 +10,7 @@
   "user": "guest",
   "client": "Jellyfin Web",
   "device": "Chrome",
-  "address": "192.168.3.50",
+  "address": "192.0.2.10",
   "playMethod": "DirectPlay",
   "playedToCompletion": "",
   "position": "",

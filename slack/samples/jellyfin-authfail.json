@@ -3,7 +3,7 @@
   "item": "", "itemType": "", "year": "",
   "series": "", "season": "", "episode": "",
   "user": "admin", "client": "Jellyfin Web", "device": "Chrome",
-  "address": "10.0.50.7", "playMethod": "",
+  "address": "192.0.2.10", "playMethod": "",
   "playedToCompletion": "", "position": "",
   "width": "", "height": "", "videoCodec": "",
   "server": "NAS"

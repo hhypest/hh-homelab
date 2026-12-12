@@ -6,8 +6,8 @@ import pytest
 import yaml
 from conftest import ROOT
 from test_ha_audit import automation, package, render, sensor, variables
-from test_pachca_templates import PACHCA
-from test_pachca_templates import render as liquid_render
+from test_slack_templates import SLACK
+from test_slack_templates import render as slack_render
 
 
 def test_sonarr_shares_the_download_filesystem_and_is_a_seerr_dependency():
@@ -36,7 +36,7 @@ def test_sonarr_has_http_supervision_and_dashboard_metrics():
 
 @pytest.mark.parametrize("total,healthy", [(6, False), (7, True)])
 def test_report_requires_all_seven_services(total, healthy):
-    verdict = variables("pachca.yaml", "pachca_report")["verdict"]
+    verdict = variables("slack.yaml", "slack_report")["verdict"]
     text = render(verdict, nas_ok=True, docker_ok=True, cont_down=0, svc_down=[],
                   svc_unknown=[], svc_total=total, disks=[], disks_ok=True,
                   svc_down_min=0, cont_down_min=0, vol_used=40, nas_temp=38)
@@ -50,21 +50,21 @@ def test_multi_episode_notification_keeps_series_and_each_episode(router):
                "episodes": [{"seasonNumber": 2, "episodeNumber": 3, "title": "Начало"},
                             {"seasonNumber": 2, "episodeNumber": 4, "title": "Продолжение"}],
                "episodeFile": {"quality": "WEBDL-1080p", "size": 1610612736}, "isUpgrade": False}
-    template = PACHCA / ("media-router.liquid" if router else "sonarr.liquid")
-    assert template.exists()
-    text = liquid_render(template, payload)
+    from notifier.cards import card
+
+    text = (json.dumps(card("sonarr", payload), ensure_ascii=False) if router
+            else slack_render("sonarr", payload))
     for token in ("Пример сериала", "S02E03", "S02E04", "1.5 ГБ"):
         assert token in text
     assert "Неопознанный" not in text
 
 
 def test_sonarr_health_uses_the_root_message_and_has_a_sample():
-    path = PACHCA / "samples/sonarr-health.json"
+    path = SLACK / "samples/sonarr-health.json"
     assert path.exists()
     payload = json.loads(path.read_text(encoding="utf-8"))
     assert payload["eventType"] == "Health"
-    for template in (PACHCA / "sonarr.liquid", PACHCA / "media-router.liquid"):
-        assert payload["message"] in liquid_render(template, payload)
+    assert payload["message"] in slack_render("sonarr", payload)
 
 
 @pytest.mark.parametrize("sonarr_state,healthy", [("on", True), ("off", False), ("unavailable", False)])
@@ -98,7 +98,7 @@ def test_every_http_check_is_covered_by_outage_and_recovery_alerts(ident):
 def test_seerr_guidance_names_the_actual_request_manager(media_type, manager, event, message):
     payload = {"service": "seerr", "type": event, "mediaType": media_type,
                "subject": "Проверочный запрос", "requestedBy": "Тест", "message": message}
-    text = liquid_render(PACHCA / "seerr.liquid", payload)
+    text = slack_render("seerr", payload)
     assert manager in text
     assert ("Radarr" if manager == "Sonarr" else "Sonarr") not in text
     if event == "MEDIA_FAILED":
