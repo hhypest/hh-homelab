@@ -227,8 +227,12 @@ automation:
                  and (state_attr('sensor.docker_down', 'error') | default('', true)) == '' }}
             timeout: "00:05:00"
             continue_on_timeout: true
-          - condition: template
-            value_template: "{{ not wait.completed }}"
+      # Условие внутри then остановило бы только ветку. Перед отправкой
+      # проверяем текущее состояние для обоих триггеров.
+      - condition: template
+        value_template: >-
+          {{ states('sensor.docker_down') in ['unknown', 'unavailable']
+             or (state_attr('sensor.docker_down', 'error') | default('', true)) != '' }}
       - action: script.slack_notify
         data:
           title: "Не вижу состояние контейнеров"

@@ -215,16 +215,21 @@ def test_docker_failure_already_present_at_start():
     entry = automation("docker.yaml", "docker_proxy_unreachable")
     startup = next(t for t in entry["triggers"] if t["trigger"] == "homeassistant")
     assert startup["event"] == "start"
-    branch = entry["actions"][0]
+    branch, guard, notify = entry["actions"]
     assert render(branch["if"][0]["value_template"], trigger=startup) == "True"
     assert render(branch["if"][0]["value_template"], trigger={"id": "0"}) == "False"
-    wait, guard = branch["then"]
+    # Условие внутри then останавливает только эту ветку. Проверяем, что
+    # от отправки в Slack защищает условие в основной последовательности.
+    assert guard["condition"] == "template"
+    assert notify["action"] == "script.slack_notify"
+    wait, = branch["then"]
     assert wait["timeout"] == "00:05:00" and wait["continue_on_timeout"] is True
     for state, error, recovered in [("unknown", None, False), ("0", "TimeoutError", False),
                                     ("0", "", True), ("2", "", True)]:
         assert render(wait["wait_template"], {"sensor.docker_down": state},
                       {("sensor.docker_down", "error"): error}) == str(recovered)
-        assert render(guard["value_template"], wait={"completed": recovered}) == str(not recovered)
+        assert render(guard["value_template"], {"sensor.docker_down": state},
+                      {("sensor.docker_down", "error"): error}) == str(not recovered)
 
 
 def test_no_night_pause_when_screen_is_off():
