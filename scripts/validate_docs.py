@@ -45,6 +45,7 @@ PERSONAL = [
     (re.compile(r"\bRed Shield\b"), "название VPN-провайдера"),
     (re.compile(r"\b10\.254\.254\.254\b"), "адрес DNS-сервера туннеля"),
     (re.compile(r"api\.pachca\.com/webhooks/[A-Za-z0-9_-]{8,}"), "боевой вебхук Пачки"),
+    (re.compile(r"hooks\.slack\.com/services/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/[A-Za-z0-9_-]{16,}"), "вебхук Slack"),
     (re.compile(r'MediaBrowser Token="[0-9a-f]{16,}"'), "боевой ключ Jellyfin"),
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----"), "приватный ключ"),
     # Конфигурация sing-box — файл с учётными данными, а не с настройками:

@@ -24,7 +24,7 @@ python3 scripts/validate_entities.py
 python3 scripts/validate_docs.py
 python3 scripts/check_files.py
 python3 scripts/check_ports.py media/compose.yaml homeassistant/compose.yaml
-yamllint -c .yamllint media homeassistant pachca .github
+yamllint -c .yamllint media homeassistant slack .github
 ```
 
 Тот же набор гоняет `.github/workflows/validate.yml`. Падение любой

@@ -33,7 +33,7 @@ PACKAGES = sorted((ROOT / "homeassistant" / "config" / "packages").glob("*.yaml"
 @pytest.mark.parametrize(
     ("key", "value"),
     [
-        ("action", "script.pachca_notify"),
+        ("action", "script.slack_notify"),
         ("action", "script.tv_off"),
         ("service", "script.tv_jellyfin"),
         ("entity_id", "sensor.docker_down"),
@@ -71,14 +71,14 @@ def test_script_call_is_visible_to_the_walk() -> None:
             {
                 "id": "demo",
                 "actions": [
-                    {"action": "script.pachca_notify", "data": {"title": "тест"}},
+                    {"action": "script.slack_notify", "data": {"title": "тест"}},
                     {"action": "input_boolean.turn_off", "target": {"entity_id": "input_boolean.flag"}},
                 ],
             }
         ]
     }
     found = set(ve.walk_strings(chunk))
-    assert "script.pachca_notify" in found
+    assert "script.slack_notify" in found
     assert "input_boolean.turn_off" not in found
     assert "input_boolean.flag" in found
 

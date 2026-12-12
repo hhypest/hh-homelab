@@ -112,7 +112,7 @@ def test_example_is_not_ignored_but_env_is(project: str) -> None:
 # --- связка с Home Assistant -------------------------------------------------
 # HA опрашивает сервисы медиа-стека по адресу 127.0.0.1:<порт хоста>, а порты
 # хоста теперь задаются в media/.env. Разъедутся — сенсор молча уйдёт
-# в «не отвечает», Пачка пришлёт тревогу, и искать причину будут в контейнере,
+# в «не отвечает», Slack пришлёт тревогу, и искать причину будут в контейнере,
 # который на самом деле жив.
 
 HA_PACKAGES = "homeassistant/config/packages"
@@ -188,7 +188,7 @@ def media_ports() -> set[str]:
     сузьте BIND_ADDR — его опрос по 127.0.0.1 продолжит отвечать.
     """
     ports = set()
-    own_addresses = set()
+    own_addresses = {"SLACK"}  # Публикуется только на 127.0.0.1.
     lines = [
         line.split("=", 1)
         for line in (ROOT / "media" / ".env.example").read_text(encoding="utf-8").splitlines()
