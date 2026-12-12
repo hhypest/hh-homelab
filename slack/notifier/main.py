@@ -147,8 +147,13 @@ class Queue:
         ident, channel, body, total, tries = row
         if total > 1:
             msg = json.loads(body)
-            section = msg["blocks"][1]["text"]
-            section["text"] = section["text"].splitlines()[0][:240] + f"\nСобытий импорта в группе: {total}"
+            blocks = msg["blocks"]
+            summary = f"Событий импорта в группе: {total}"
+            if len(blocks) > 1 and blocks[1]["type"] == "section":
+                text = blocks[1]["text"]
+                text["text"] = text["text"].split("\n", 1)[0][:240] + "\n" + summary
+            else:
+                blocks.insert(1, {"type": "section", "text": {"type": "plain_text", "text": summary}})
             body = json.dumps(msg, ensure_ascii=False)
         try:
             status, wait = send(self.cfg["hooks"][channel], body)

@@ -163,3 +163,25 @@ def test_authenticated_source_and_health(settings):
             assert server.queue.db.execute("SELECT channel FROM jobs").fetchall() == [("security",)]
         finally:
             server.shutdown()
+
+
+def test_partial_batch_with_link(settings):
+    settings["links"] = {"sonarr": "http://sonarr:8989"}
+    q = Queue(":memory:", settings)
+    for ident in (1, 2):
+        q.add(
+            "sonarr",
+            {
+                "eventType": "Download",
+                "downloadId": "A",
+                "series": {"tvdbId": 1},
+                "episodeFile": {"id": ident},
+            },
+        )
+    q.db.execute("UPDATE jobs SET due=0")
+    sent = []
+    q.step(lambda _, data: (sent.append(json.loads(data)) or 200, 0))
+    header, section, actions = sent[0]["blocks"]
+    assert header["type"] == "header" and actions["type"] == "actions"
+    assert section["text"]["text"] == "Событий импорта в группе: 2"
+    assert "Автоматическая заявка" in card("seerr", {"type": "MEDIA_AUTO_REQUESTED"})["text"]

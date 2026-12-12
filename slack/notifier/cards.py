@@ -21,6 +21,7 @@ EVENTS = {
     "ApplicationUpdate": "📦 Приложение обновлено",
     "Test": "🧪 Проверка связи",
     "MEDIA_PENDING": "📩 Новая заявка",
+    "MEDIA_AUTO_REQUESTED": "📩 Автоматическая заявка",
     "MEDIA_AUTO_APPROVED": "✅ Заявка одобрена автоматически",
     "MEDIA_APPROVED": "✅ Заявка одобрена",
     "MEDIA_DECLINED": "⛔ Заявка отклонена",
