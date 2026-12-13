@@ -12,7 +12,11 @@ fi
 compose build adb-server
 trap 'compose down --volumes' EXIT
 check() {
-    compose up -d --no-build --force-recreate --wait --wait-timeout 80 adb-server
+    if ! compose up -d --no-build --force-recreate --wait --wait-timeout 80 adb-server; then
+        docker inspect --format '{{.State.Status}} {{.State.ExitCode}} {{json .State.Health}}' adb-server
+        compose logs --tail 30 adb-server | sed -E 's/[A-Za-z0-9+\/=]{40,}/[hidden]/g'
+        return 1
+    fi
     compose exec -T adb-server python -IB /probe.py --empty
 }
 key_hash() {
