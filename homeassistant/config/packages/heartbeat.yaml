@@ -1,0 +1,10 @@
+# Подключается только после создания проверки и файла /config/healthchecks.token.
+# Состояние показывает подтверждение последнего сигнала, а не доступность самого NAS.
+command_line:
+  - binary_sensor:
+      name: "Healthchecks heartbeat"
+      unique_id: healthchecks_heartbeat
+      command: "python3 /config/bin/heartbeat.py"
+      device_class: connectivity
+      scan_interval: 300
+      command_timeout: 30
