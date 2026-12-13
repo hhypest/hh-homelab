@@ -205,3 +205,40 @@ def test_panel_tracks_configured_services_and_containers():
             assert service["tap_action"]["action"] == "more-info"
         else:
             assert service["variables"]["port"] == address.port
+
+
+def test_container_label_and_icon_follow_minute_poll():
+    """Исполняем шаблоны карточки при расхождении минутной и часовой проверок."""
+    template = dashboard()["button_card_templates"]["container"]
+    program = """
+        const card = JSON.parse(require("fs").readFileSync(0, "utf8"));
+        function check(name, hourly, down, error = '') {
+          const entity = {entity_id: 'sensor.docker_' + name + '_state', state: hourly};
+          const states = {
+            'sensor.docker_down': {state: String(down.length), attributes: {
+              down_names: down, running: 10 - down.length, total: 10, error
+            }},
+            ['sensor.docker_' + name + '_memory']: {state: '45'}
+          };
+          const variables = {};
+          const run = text => Function('entity','states','variables',text.trim().slice(3,-3))(entity,states,variables);
+          for (const [k,v] of Object.entries(card.variables || {})) variables[k] = run(v);
+          return [run(card.label), run(card.styles.icon[0].color)];
+        }
+        console.log(JSON.stringify([
+          check('seerr', 'exited', []),
+          check('seerr', 'running', ['seerr']),
+          check('slack_notifier', 'running', ['slack-notifier']),
+          check('seerr', 'running', [], 'TimeoutError'),
+          check('seerr', 'running', ['radarr'])
+        ]));
+    """
+    result = subprocess.run(
+        ["node", "-e", program], input=json.dumps(template), capture_output=True,
+        encoding="utf-8", check=True, timeout=10,
+    )
+    recovered, stopped, notifier, lost, running = json.loads(result.stdout)
+    assert recovered == ["Работает · ожидание метрик", "var(--primary-color)"]
+    assert stopped == notifier == ["Контейнер недоступен", "var(--error-color)"]
+    assert lost == ["Нет связи с Docker", "var(--warning-color)"]
+    assert "45 МиБ" in running[0] and running[1] == "var(--primary-color)"

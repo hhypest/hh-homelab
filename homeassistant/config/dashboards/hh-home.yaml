@@ -214,24 +214,32 @@ button_card_templates:
     template: base
     update_timer: 1min
     icon: mdi:docker
+    # Минутный опрос задаёт статус и цвет. Почасовой Monitor Docker даёт только метрики.
+    variables:
+      availability: |
+        [[[
+          const live = states['sensor.docker_down'];
+          const a = live?.attributes;
+          if (!entity || !a || a.error || !Array.isArray(a.down_names)
+              || !Number.isInteger(a.running) || !(a.total > 0)
+              || a.running + a.down_names.length !== a.total
+              || Number(live.state) !== a.down_names.length) return 'unknown';
+          const key = entity.entity_id.slice('sensor.docker_'.length, -6).replaceAll('_','-');
+          return a.down_names.includes(key) ? 'down' : 'up';
+        ]]]
     label: |
       [[[
-        if (!entity) return "Нет данных";
+        if (variables.availability === 'unknown') return 'Нет связи с Docker';
+        if (variables.availability === 'down') return 'Контейнер недоступен';
+        if (entity.state !== 'running') return 'Работает · ожидание метрик';
         const id = entity.entity_id.replace(/_state$/, '');
         const cpu = states[id + '_cpu']?.state;
         const ram = states[id + '_memory']?.state;
         const start = Date.parse(states[id + '_up_time']?.state);
-        const running = entity.state === 'running';
         const uptime = Math.max(0, Math.floor((Date.now() - start) / 60000));
         const elapsed = uptime >= 1440 ? Math.floor(uptime/1440) + ' д ' + Math.floor(uptime%1440/60) + ' ч'
           : Math.floor(uptime/60) + ' ч ' + uptime%60 + ' мин';
-        const live = states['sensor.docker_down'];
-        const a = live?.attributes;
-        const key = id.slice('sensor.docker_'.length).replaceAll('_','-');
-        if (a?.down_names?.includes(key)) return 'Контейнер недоступен';
-        if (!running) return ['unknown','unavailable'].includes(entity.state) ? 'Нет данных' : 'Остановлен';
-        const status = a?.error || !Number.isFinite(+live?.state) ? 'Нет связи с Docker' :
-          Number.isFinite(start) ? elapsed : 'Время запуска неизвестно';
+        const status = Number.isFinite(start) ? elapsed : 'Время запуска неизвестно';
         return 'CPU ' + (Number.isFinite(+cpu) ? cpu.replace('.', ',') + ' %' : '—') + ' · '
           + (Number.isFinite(+ram) ? Math.round(ram) + ' МиБ' : 'RAM —') + ' · ' + status;
       ]]]
@@ -241,12 +249,8 @@ button_card_templates:
       icon:
         - color: |
             [[[
-              const a = states['sensor.docker_down']?.attributes;
-              if (!entity) return 'var(--warning-color)';
-              const key = entity.entity_id.slice(14,-6).replaceAll('_','-');
-              if (!a || a.error) return 'var(--warning-color)';
-              return entity.state === 'running' && !a.down_names?.includes(key)
-                ? 'var(--primary-color)' : 'var(--error-color)';
+              if (variables.availability === 'unknown') return 'var(--warning-color)';
+              return variables.availability === 'up' ? 'var(--primary-color)' : 'var(--error-color)';
             ]]]
     tap_action:
       action: more-info
