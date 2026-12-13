@@ -4,7 +4,7 @@
 Он запускается раз в минуту семью command_line-сенсорами Home Assistant.
 Требования к нему жёстче, чем к обычному скрипту:
 
-  * всегда печатать ровно ON или OFF — иначе сенсор уйдёт в unknown,
+  * без --json печатать ровно ON или OFF — иначе сенсор уйдёт в unknown,
     и автоматизация «сервис не отвечает» просто не сработает;
   * всегда завершаться с кодом 0, даже когда всё сломалось;
   * считать успехом коды 401 и 403 — qBittorrent отвечает формой логина,
@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import http.server
+import json
 import socket
 import subprocess
 import sys
@@ -117,7 +118,7 @@ def test_sensors_pass_no_redundant_codes() -> None:
     assert len(commands) == 7
     for command in commands:
         tail = command.split("http_check.py", 1)[1].strip().rstrip('"')
-        assert len(tail.split()) == 1, f"лишний аргумент в команде: {command.strip()}"
+        assert tail.split()[1:] == ["--json"], f"лишний аргумент в команде: {command.strip()}"
 
 
 def test_connection_refused_reports_off() -> None:
@@ -146,3 +147,14 @@ def test_prints_exactly_one_word(server: str) -> None:
     """
     out = run(f"{server}/200").stdout
     assert out.splitlines() == ["ON"]
+
+
+def test_latency_uses_the_same_http_result(server: str) -> None:
+    for code, state in ((200, "ON"), (401, "ON"), (500, "OFF")):
+        data = json.loads(run(f"{server}/{code}", "--json").stdout)
+        assert data["status"] == state
+        assert data["http_code"] == code
+        assert isinstance(data["response_ms"], int) and data["response_ms"] >= 0
+    assert json.loads(run("bad-url", "--json").stdout) == {
+        "status": "OFF", "response_ms": None, "http_code": None,
+    }

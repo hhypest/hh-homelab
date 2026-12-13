@@ -7,3 +7,5 @@ docker_metrics: !include ../packages/docker_metrics.yaml
 # Для режима мониторинга Synology DSM без двух старых действий питания:
 # dsm_monitor:
 #   hh_dsm_monitor: {}
+# После установки Bubble Card, button-card и ApexCharts Card включите панель:
+# infrastructure_ui: !include ../dashboards/profile.yaml

@@ -36,7 +36,13 @@ def test_polls_match_media_bindings():
     for file in ("monitoring.yaml", "slack.yaml"):
         for row in package(file)["command_line"]:
             item = row["binary_sensor"]
-            python, script, url = shlex.split(item["command"])
+            python, script, url, *options = shlex.split(item["command"])
+            if file == "monitoring.yaml":
+                assert options == ["--json"]
+                assert item["value_template"] == "{{ value_json.status }}"
+                assert set(item["json_attributes"]) == {"response_ms", "http_code"}
+            else:
+                assert not options
             assert (python, script) == ("python3", "/config/bin/http_check.py")
             assert item["unique_id"] not in checks
             checks[item["unique_id"]] = url
@@ -133,3 +139,67 @@ def test_dsm_monitor_loads_after_synology_and_checks_real_actions():
     assert "async_setup_services(hass)" in script
     assert "await hh_dsm_monitor.async_setup(hass, {})" in script
     assert 'assert not hass.services.has_service("synology_dsm", action)' in script
+
+
+def dashboard():
+    return yaml.safe_load((CONFIG / "dashboards/hh-home.yaml").read_text(encoding="utf-8"))
+
+
+def test_panel_navigation_and_read_only_actions():
+    panel = dashboard()
+    views = panel["views"]
+    assert [v["path"] for v in views] == ["overview", "server", "containers", "media"]
+    assert all(v["theme"] == "HH Home" for v in views)
+    resources = set()
+    for view in views:
+        hashes = set()
+        targets = set()
+
+        def walk(node, hashes=hashes, targets=targets):
+            if isinstance(node, dict):
+                if str(node.get("type")).startswith("custom:"):
+                    resources.add(node["type"])
+                if "action" in node:
+                    assert node["action"] in {"none", "more-info", "navigate", "url"}
+                if "hash" in node:
+                    assert node["hash"] not in hashes
+                    hashes.add(node["hash"])
+                if "navigation_path" in node:
+                    targets.add(node["navigation_path"])
+                for value in node.values():
+                    walk(value)
+            if isinstance(node, list):
+                for value in node:
+                    walk(value)
+
+        walk([view, panel["button_card_templates"]])
+        assert all(t in hashes or t in {"/hh-home/" + v["path"] for v in views} for t in targets)
+        assert hashes <= targets
+    assert resources == {"custom:button-card", "custom:bubble-card", "custom:apexcharts-card"}
+
+
+def test_panel_tracks_configured_services_and_containers():
+    panel = dashboard()
+
+    def cards(path):
+        view = next(v for v in panel["views"] if v["path"] == path)
+        return [c for section in view["sections"] for c in section["cards"]]
+
+    containers = package("docker_metrics.yaml")["monitor_docker"][0]["containers"]
+    rows = [c for c in cards("containers") if c.get("template") == "container"]
+    assert sorted(c["entity"] for c in rows) == sorted(
+        f"sensor.docker_{name.replace('-', '_')}_state" for name in containers
+    )
+    services = [c for c in cards("media") if c.get("template") == "service"]
+    commands = package("monitoring.yaml")["command_line"]
+    checks = {"binary_sensor." + c["binary_sensor"]["name"].lower().replace(" ", "_"):
+              urlsplit(shlex.split(c["binary_sensor"]["command"])[2]) for c in commands}
+    assert len(services) == len(checks) == 7
+    assert {c["entity"] for c in services} == set(checks)
+    for service in services:
+        address = checks[service["entity"]]
+        if address.hostname == "127.0.0.1":
+            assert "port" not in service["variables"]
+            assert service["tap_action"]["action"] == "more-info"
+        else:
+            assert service["variables"]["port"] == address.port

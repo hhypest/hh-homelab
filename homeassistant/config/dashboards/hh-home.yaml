@@ -1,0 +1,683 @@
+title: Инфраструктура
+button_card_templates:
+  base:
+    show_state: false
+    tap_action: {action: more-info}
+    hold_action: {action: none}
+    double_tap_action: {action: none}
+    styles:
+      card:
+        - padding: 18px
+        - text-align: left
+        - font-variant-numeric: tabular-nums
+        - transition: "background 160ms ease, border-color 160ms ease"
+      grid:
+        - grid-template-areas: '"i n" "i l"'
+        - grid-template-columns: 44px minmax(0, 1fr)
+        - column-gap: 12px
+      img_cell:
+        - width: 44px
+        - height: 44px
+        - border-radius: 50%
+        - background: color-mix(in srgb, currentColor 7%, transparent)
+      icon:
+        - width: 23px
+        - color: var(--primary-color)
+      name:
+        - font-size: 15px
+        - font-weight: 600
+        - justify-self: start
+        - max-width: 100%
+      label:
+        - font-size: 13px
+        - margin-top: 5px
+        - color: var(--secondary-text-color)
+        - justify-self: start
+        - max-width: 100%
+    show_label: true
+
+  metric:
+    template: base
+    label: |
+      [[[
+        const n = entity?.state;
+        return n && Number.isFinite(+n)
+          ? Number(n).toLocaleString('ru-RU', {maximumFractionDigits: 1}) + ' ' + entity.attributes.unit_of_measurement
+          : '—';
+      ]]]
+    styles:
+      card:
+        - padding: 16px 13px
+      grid:
+        - grid-template-columns: 28px minmax(0, 1fr)
+        - column-gap: 8px
+      img_cell:
+        - width: 28px
+        - height: 35px
+        - background: none
+      icon:
+        - color: '[[[ return variables.blue ? "var(--hh-blue)" : "var(--primary-color)"; ]]]'
+      name:
+        - font-size: 13px
+        - font-weight: 400
+        - color: var(--secondary-text-color)
+      label:
+        - font-size: clamp(18px, 2.2vw, 25px)
+        - font-weight: 600
+        - color: var(--primary-text-color)
+        - line-height: 1.15
+    extra_styles: |
+      @media (max-width: 420px) {
+        #container { grid-template-columns: 0 minmax(0,1fr) !important; column-gap: 0 !important; }
+        #img-cell { display:none !important; }
+      }
+
+  hero:
+    template: base
+    show_icon: false
+    variables:
+      summary: |
+        [[[
+          const health = states['sensor.docker_down'];
+          const a = health?.attributes;
+          const services = ['jellyfin','radarr','sonarr','prowlarr','qbittorrent','seerr','flaresolverr'];
+          const issues = [], missing = [];
+          const running = a?.running;
+          const dockerOk = !a?.error && Number.isInteger(running) && a.total > 0
+            && Number.isFinite(Number(health?.state));
+          if (!dockerOk) missing.push('Docker');
+          else if (Number(health.state) > 0 || running !== a.total) issues.push('Есть остановленные контейнеры');
+          const checks = services.map(id => states['binary_sensor.svc_' + id]?.state);
+          const online = checks.filter(v => v === 'on').length;
+          if (checks.includes('off')) issues.push('Сервис недоступен');
+          if (checks.some(v => !['on','off'].includes(v))) missing.push('HTTP');
+          const alarms = {
+            nas_hot: 'Перегрев NAS', nas_cpu_busy: 'Высокая нагрузка',
+            nas_volume_critical: 'Том почти заполнен', nas_volume_filling: 'Мало места',
+            docker_restarting: 'Перезапуски Docker'
+          };
+          for (const [key, title] of Object.entries(alarms)) {
+            const status = states['binary_sensor.' + key]?.state;
+            if (status === 'on') issues.push(title);
+            else if (status !== 'off') missing.push(title);
+          }
+          for (const id of ['volume_1_status','drive_1_status','drive_2_status',
+                            'drive_1_smart_status','drive_2_smart_status']) {
+            const v = states['sensor.ds725_' + id]?.state;
+            if (!v || ['unknown','unavailable'].includes(v)) missing.push('DSM');
+            else if (v !== 'normal') issues.push('Проверьте диски и том');
+          }
+          for (const id of ['cpu_utilization_total','temperature','memory_usage_real','volume_1_volume_used']) {
+            if (!Number.isFinite(Number(states['sensor.ds725_' + id]?.state))) missing.push('DSM');
+          }
+          const slack = states['binary_sensor.slack_notifier']?.state;
+          if (slack === 'off') issues.push('Slack недоступен');
+          else if (slack !== 'on') missing.push('Slack');
+          const count = dockerOk ? running + ' из ' + a.total : 'нет данных';
+          return {
+            title: issues[0] || (missing.length ? 'Неполные данные' : 'Всё работает'),
+            text: 'Контейнеры · ' + count + '　 /　 Сервисы · ' + online + ' из ' + services.length,
+            tone: issues.length ? 'error' : missing.length ? 'warning' : 'primary',
+            detail: [...new Set(issues.slice(1).filter(x => x !== issues[0]))].join(' · ')
+              || (missing.length ? 'Нет данных · ' + [...new Set(missing)].join(', ') : '')
+          };
+        ]]]
+    name: '[[[ return variables.summary.title; ]]]'
+    label: '[[[ return variables.summary.text; ]]]'
+    custom_fields:
+      eyebrow: HH HOME　 /　 DS725+
+      detail: |
+        [[[
+          if (variables.summary.detail) return variables.summary.detail;
+          const times = ['docker','stack'].map(k => states['sensor.' + k + '_downtime_24h']?.state);
+          return times.every(v => Number.isFinite(Number(v)))
+            ? 'Простой за сутки · Docker ' + Math.round(60 * times[0]) + ' мин · Сервисы '
+                + Math.round(60 * times[1]) + ' мин' : 'Простой за сутки · нет данных';
+        ]]]
+    styles:
+      card:
+        - padding: clamp(20px, 4vw, 34px)
+        - background: var(--hh-hero)
+        - min-height: 198px
+        - background-image: url(/local/hh-home/nas.svg), var(--hh-hero)
+        - background-position: right 6% center, center
+        - background-repeat: no-repeat
+        - background-size: auto 84%, cover
+      grid:
+        - grid-template-columns: minmax(0, 1fr)
+        - grid-template-areas: '"eyebrow" "n" "l" "detail"'
+        - justify-items: start
+        - justify-self: stretch
+        - grid-template-rows: auto auto auto auto
+        - align-content: center
+        - width: 100%
+        - margin-right: auto
+      name:
+        - font-size: clamp(23px, 3.5vw, 38px)
+        - letter-spacing: "-0.03em"
+        - margin: 14px 0 7px
+        - white-space: normal
+        - color: '[[[ return "var(--" + variables.summary.tone + "-color)"; ]]]'
+      label:
+        - font-size: clamp(13px, 1.7vw, 16px)
+        - color: var(--primary-text-color)
+        - white-space: normal
+      custom_fields:
+        eyebrow:
+          - font-size: 12px
+          - letter-spacing: 2px
+          - font-weight: 600
+        detail:
+          - white-space: normal
+          - margin-top: 9px
+          - font-size: 13px
+          - color: var(--secondary-text-color)
+    extra_styles: |
+      :host { container-type: inline-size; }
+      @container (min-width: 620px) { #container { max-width: 69%; } }
+      @container (max-width: 619px) { ha-card { background-image: var(--hh-hero) !important; } }
+
+  service:
+    template: base
+    variables:
+      port: null
+    tap_action:
+      action: url
+      url_path: |
+        [[[
+          return 'http://' + window.location.hostname + ':' + variables.port + '/';
+        ]]]
+    hold_action: {action: more-info}
+    label: |
+      [[[
+        if (!['on','off'].includes(entity?.state)) return 'Нет данных';
+        const {response_ms: ms, http_code: code} = entity.attributes;
+        const text = entity.state === 'on' ? 'Доступен' : 'Недоступен';
+        return text + (Number.isFinite(ms) ? ' · ' + ms + ' мс' : '')
+          + (entity.state === 'off' && code ? ' · HTTP ' + code : '');
+      ]]]
+    styles:
+      icon:
+        - color: |
+            [[[
+              return entity?.state === 'on' ? 'var(--primary-color)' :
+                entity?.state === 'off' ? 'var(--error-color)' : 'var(--warning-color)';
+            ]]]
+      label:
+        - white-space: normal
+      card:
+        - min-height: 84px
+
+  container:
+    template: base
+    update_timer: 1min
+    icon: mdi:docker
+    label: |
+      [[[
+        if (!entity) return "Нет данных";
+        const id = entity.entity_id.replace(/_state$/, '');
+        const cpu = states[id + '_cpu']?.state;
+        const ram = states[id + '_memory']?.state;
+        const start = Date.parse(states[id + '_up_time']?.state);
+        const running = entity.state === 'running';
+        const uptime = Math.max(0, Math.floor((Date.now() - start) / 60000));
+        const elapsed = uptime >= 1440 ? Math.floor(uptime/1440) + ' д ' + Math.floor(uptime%1440/60) + ' ч'
+          : Math.floor(uptime/60) + ' ч ' + uptime%60 + ' мин';
+        const live = states['sensor.docker_down'];
+        const a = live?.attributes;
+        const key = id.slice('sensor.docker_'.length).replaceAll('_','-');
+        if (a?.down_names?.includes(key)) return 'Контейнер недоступен';
+        if (!running) return ['unknown','unavailable'].includes(entity.state) ? 'Нет данных' : 'Остановлен';
+        const status = a?.error || !Number.isFinite(+live?.state) ? 'Нет связи с Docker' :
+          Number.isFinite(start) ? elapsed : 'Время запуска неизвестно';
+        return 'CPU ' + (Number.isFinite(+cpu) ? cpu.replace('.', ',') + ' %' : '—') + ' · '
+          + (Number.isFinite(+ram) ? Math.round(ram) + ' МиБ' : 'RAM —') + ' · ' + status;
+      ]]]
+    styles:
+      label:
+        - white-space: normal
+      icon:
+        - color: |
+            [[[
+              const a = states['sensor.docker_down']?.attributes;
+              if (!entity) return 'var(--warning-color)';
+              const key = entity.entity_id.slice(14,-6).replaceAll('_','-');
+              if (!a || a.error) return 'var(--warning-color)';
+              return entity.state === 'running' && !a.down_names?.includes(key)
+                ? 'var(--primary-color)' : 'var(--error-color)';
+            ]]]
+    tap_action:
+      action: more-info
+      entity: '[[[ return entity?.entity_id.replace(/_state$/, "_memory"); ]]]'
+    hold_action:
+      action: more-info
+      entity: '[[[ return entity?.entity_id.replace(/_state$/, "_cpu"); ]]]'
+
+  disk:
+    template: base
+    icon: mdi:harddisk
+    label: |
+      [[[
+        if (!entity) return "Нет данных";
+        const id = entity.entity_id.replace(/_status$/, '');
+        const temp = states[id + '_temperature']?.state;
+        const smart = states[id + '_smart_status']?.state;
+        const format = v => !v || ['unknown','unavailable'].includes(v) ? '—' :
+          v === 'normal' ? 'норма' : 'проверить';
+        return 'Диск · ' + format(entity.state) + '　 SMART · ' + format(smart)
+          + '　 ' + (Number.isFinite(+temp) ? temp + ' °C' : '—');
+      ]]]
+    styles:
+      label:
+        - white-space: normal
+      icon:
+        - color: |
+            [[[
+              if (!entity) return 'var(--warning-color)';
+              const smart = states[entity.entity_id.replace(/_status$/, '_smart_status')]?.state;
+              return entity.state === 'normal' && smart === 'normal' ? 'var(--primary-color)' : 'var(--warning-color)';
+            ]]]
+
+  leader:
+    template: base
+    label: |
+      [[[
+        const value = entity?.state;
+        return Number.isFinite(+value) && entity.attributes.container
+          ? entity.attributes.container + ' · ' + value.replace('.', ',') + ' ' + entity.attributes.unit_of_measurement
+          : 'Ожидание замера';
+      ]]]
+    styles:
+      label:
+        - color: var(--primary-text-color)
+        - font-size: 16px
+        - white-space: normal
+      name:
+        - color: var(--secondary-text-color)
+        - font-size: 13px
+
+apexcharts_card_templates:
+  history:
+    graph_span: 24h
+    update_interval: 5min
+    header:
+      show: true
+      show_states: true
+      colorize_states: false
+    all_series_config:
+      type: area
+      stroke_width: 2
+      opacity: 0.13
+      extend_to: now
+      fill_raw: "null"
+    apex_config:
+      chart:
+        height: 198
+        toolbar: {show: false}
+        animations: {enabled: false}
+      dataLabels: {enabled: false}
+      grid: {strokeDashArray: 4}
+      legend: {show: false}
+      xaxis:
+        labels:
+          datetimeUTC: false
+      tooltip:
+        x: {format: "dd.MM HH:mm"}
+views:
+  - title: Обзор
+    path: overview
+    theme: HH Home
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        column_span: 2
+        cards:
+          - type: custom:button-card
+            template: hero
+            grid_options: {columns: full, rows: auto}
+            tap_action: {action: navigate, navigation_path: "#health"}
+          - type: custom:button-card
+            template: metric
+            entity: sensor.ds725_cpu_utilization_total
+            name: Процессор
+            icon: mdi:cpu-64-bit
+            grid_options: &half {columns: 6, rows: auto}
+          - type: custom:button-card
+            template: metric
+            entity: sensor.ds725_memory_usage_real
+            name: Память
+            icon: mdi:memory
+            variables: {blue: true}
+            grid_options: *half
+          - type: custom:button-card
+            template: metric
+            entity: sensor.ds725_temperature
+            name: Температура
+            icon: mdi:thermometer
+            grid_options: *half
+          - type: custom:button-card
+            template: metric
+            entity: sensor.ds725_volume_1_volume_used
+            name: Том занят
+            icon: mdi:harddisk
+            variables: {blue: true}
+            grid_options: *half
+      - type: grid
+        cards:
+          - type: custom:bubble-card
+            card_type: separator
+            name: Контейнеры
+            icon: mdi:docker
+          - &cpu
+            type: custom:button-card
+            template: leader
+            entity: sensor.docker_top_cpu
+            icon: mdi:chip
+            name: Максимум CPU за интервал
+            grid_options: &wide {columns: 12, rows: auto}
+          - &ram
+            type: custom:button-card
+            template: leader
+            entity: sensor.docker_top_ram
+            icon: mdi:memory
+            name: Максимум памяти
+            grid_options: *wide
+          - type: custom:button-card
+            template: base
+            name: Все контейнеры
+            icon: mdi:arrow-right
+            label: Расход ресурсов и время работы
+            tap_action: {action: navigate, navigation_path: /hh-home/containers}
+            grid_options: *wide
+      - type: grid
+        cards:
+          - type: custom:bubble-card
+            card_type: separator
+            name: Медиасервисы
+            icon: mdi:play-box-multiple-outline
+          - type: custom:button-card
+            template: base
+            name: Медиастек
+            icon: mdi:television-play
+            entity: binary_sensor.stack_problem
+            label: |
+              [[[
+                const keys = ['jellyfin','radarr','sonarr','prowlarr','qbittorrent','seerr','flaresolverr'];
+                const bad = keys.filter(k => states['binary_sensor.svc_' + k]?.state !== 'on');
+                return bad.length ? 'Проверить · ' + bad.join(', ') : 'Все 7 сервисов отвечают';
+              ]]]
+            styles:
+              label:
+                - white-space: normal
+            tap_action: {action: navigate, navigation_path: /hh-home/media}
+            grid_options: *wide
+          - type: custom:apexcharts-card
+            config_templates: history
+            header: {title: "NAS · 24 часа"}
+            series:
+              - {entity: sensor.ds725_cpu_utilization_total, name: CPU, color: "#2bb590"}
+              - {entity: sensor.ds725_memory_usage_real, name: Память, color: "#719fe8"}
+            grid_options: {columns: 12, rows: 5}
+      - type: grid
+        cards:
+          - type: custom:bubble-card
+            card_type: pop-up
+            hash: "#health"
+            name: Состояние системы
+            icon: mdi:shield-check-outline
+            cards:
+              - type: entities
+                show_header_toggle: false
+                entities:
+                  - {entity: binary_sensor.nas_hot, name: Перегрев}
+                  - {entity: binary_sensor.nas_cpu_busy, name: Высокая нагрузка}
+                  - {entity: binary_sensor.nas_volume_filling, name: Заполнение тома}
+                  - {entity: binary_sensor.nas_volume_critical, name: Критический уровень}
+                  - {entity: sensor.ds725_volume_1_status, name: Том}
+                  - {entity: sensor.ds725_drive_1_smart_status, name: SMART · 1}
+                  - {entity: sensor.ds725_drive_2_smart_status, name: SMART · 2}
+                  - {entity: binary_sensor.slack_notifier, name: Slack Notifier}
+                  - {entity: binary_sensor.docker_problem, name: Сбой Docker}
+                  - {entity: binary_sensor.docker_restarting, name: Перезапуски контейнеров}
+                  - {entity: binary_sensor.stack_problem, name: Сбой медиасервисов}
+
+  - title: Сервер
+    path: server
+    theme: HH Home
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: custom:bubble-card
+            card_type: separator
+            name: Synology DS725+
+            icon: mdi:nas
+          - type: custom:button-card
+            template: base
+            entity: sensor.ds725_last_boot
+            icon: mdi:clock-outline
+            name: Последний запуск · МСК
+            label: |
+              [[[
+                const date = new Date(entity?.state);
+                return Number.isFinite(date.getTime()) ? date.toLocaleString('ru-RU', {
+                  timeZone: 'Europe/Moscow', dateStyle: 'long', timeStyle: 'short'
+                }) : 'Нет данных';
+              ]]]
+            grid_options: *wide
+          - type: custom:apexcharts-card
+            config_templates: history
+            header: {title: "Ресурсы · 24 часа"}
+            series:
+              - {entity: sensor.ds725_cpu_utilization_total, name: CPU, color: "#2bb590"}
+              - {entity: sensor.ds725_memory_usage_real, name: Память, color: "#719fe8"}
+          - type: custom:apexcharts-card
+            config_templates: history
+            header: {title: "Сеть · 24 часа"}
+            series:
+              - {entity: sensor.ds725_network_down, name: Приём, color: "#2bb590"}
+              - {entity: sensor.ds725_network_up, name: Передача, color: "#719fe8"}
+      - type: grid
+        cards:
+          - type: custom:bubble-card
+            card_type: separator
+            name: Хранилище
+            icon: mdi:database-outline
+          - type: custom:button-card
+            template: metric
+            entity: sensor.ds725_volume_1_volume_used
+            name: Занято на томе 1
+            icon: mdi:database
+            grid_options: *wide
+          - type: custom:button-card
+            template: disk
+            name: Диск 1
+            entity: sensor.ds725_drive_1_status
+            grid_options: *wide
+          - type: custom:button-card
+            template: disk
+            name: Диск 2
+            entity: sensor.ds725_drive_2_status
+            grid_options: *wide
+          - type: custom:apexcharts-card
+            config_templates: history
+            header: {title: "Температура · 24 часа"}
+            series:
+              - {entity: sensor.ds725_temperature, name: NAS, color: "#db9243"}
+              - {entity: sensor.ds725_drive_1_temperature, name: Диск 1, color: "#2bb590"}
+              - {entity: sensor.ds725_drive_2_temperature, name: Диск 2, color: "#719fe8"}
+          - type: entities
+            show_header_toggle: false
+            entities:
+              - {entity: sensor.ds725_volume_1_status, name: Состояние тома}
+
+  - title: Контейнеры
+    path: containers
+    theme: HH Home
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        column_span: 2
+        cards:
+          - type: custom:bubble-card
+            card_type: separator
+            name: Docker · ресурсы за последний час
+            icon: mdi:docker
+            grid_options: {columns: full, rows: auto}
+          - *cpu
+          - *ram
+          - type: markdown
+            content: >-
+              Нажатие открывает историю памяти, удержание — CPU. После запуска первый расчёт CPU занимает около часа.
+            grid_options: {columns: full, rows: auto}
+          - type: custom:button-card
+            template: container
+            entity: sensor.docker_homeassistant_state
+            name: Home Assistant
+            icon: mdi:home-assistant
+            grid_options: *wide
+          - type: custom:button-card
+            template: container
+            entity: sensor.docker_dockerproxy_state
+            name: Docker Proxy
+            icon: mdi:shield-lock-outline
+            grid_options: *wide
+          - type: custom:button-card
+            template: container
+            entity: sensor.docker_jellyfin_state
+            name: Jellyfin
+            icon: mdi:play-circle-outline
+            grid_options: *wide
+          - type: custom:button-card
+            template: container
+            entity: sensor.docker_seerr_state
+            name: Seerr
+            icon: mdi:ticket-confirmation-outline
+            grid_options: *wide
+          - type: custom:button-card
+            template: container
+            entity: sensor.docker_radarr_state
+            name: Radarr
+            icon: mdi:movie-open-outline
+            grid_options: *wide
+          - type: custom:button-card
+            template: container
+            entity: sensor.docker_sonarr_state
+            name: Sonarr
+            icon: mdi:television-classic
+            grid_options: *wide
+          - type: custom:button-card
+            template: container
+            entity: sensor.docker_qbittorrent_state
+            name: qBittorrent
+            icon: mdi:download-network-outline
+            grid_options: *wide
+          - type: custom:button-card
+            template: container
+            entity: sensor.docker_prowlarr_state
+            name: Prowlarr
+            icon: mdi:magnify
+            grid_options: *wide
+          - type: custom:button-card
+            template: container
+            entity: sensor.docker_flaresolverr_state
+            name: FlareSolverr
+            icon: mdi:cloud-outline
+            grid_options: *wide
+          - type: custom:button-card
+            template: container
+            entity: sensor.docker_slack_notifier_state
+            name: Slack Notifier
+            icon: mdi:message-processing-outline
+            grid_options: *wide
+          - type: custom:apexcharts-card
+            config_templates: history
+            header: {title: "Максимум CPU · 24 часа"}
+            series:
+              - {entity: sensor.docker_top_cpu, name: CPU, color: "#2bb590", curve: stepline}
+          - type: custom:apexcharts-card
+            config_templates: history
+            header: {title: "Максимум памяти · 24 часа"}
+            series:
+              - {entity: sensor.docker_top_ram, name: Память, color: "#719fe8", curve: stepline}
+
+  - title: Медиастек
+    path: media
+    theme: HH Home
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        column_span: 2
+        cards:
+          - type: custom:bubble-card
+            card_type: separator
+            name: HTTP · время ответа
+            icon: mdi:lan-connect
+            grid_options: {columns: full, rows: auto}
+          - type: custom:button-card
+            template: service
+            entity: binary_sensor.svc_jellyfin
+            name: Jellyfin
+            icon: mdi:play-circle-outline
+            variables: {port: 8096}
+            grid_options: *wide
+          - type: custom:button-card
+            template: service
+            entity: binary_sensor.svc_seerr
+            name: Seerr
+            icon: mdi:ticket-confirmation-outline
+            variables: {port: 5055}
+            grid_options: *wide
+          - type: custom:button-card
+            template: service
+            entity: binary_sensor.svc_radarr
+            name: Radarr
+            icon: mdi:movie-open-outline
+            variables: {port: 7878}
+            grid_options: *wide
+          - type: custom:button-card
+            template: service
+            entity: binary_sensor.svc_sonarr
+            name: Sonarr
+            icon: mdi:television-classic
+            variables: {port: 8989}
+            grid_options: *wide
+          - type: custom:button-card
+            template: service
+            entity: binary_sensor.svc_qbittorrent
+            name: qBittorrent
+            icon: mdi:download-network-outline
+            variables: {port: 9080}
+            grid_options: *wide
+          - type: custom:button-card
+            template: service
+            entity: binary_sensor.svc_prowlarr
+            name: Prowlarr
+            icon: mdi:magnify
+            variables: {port: 9696}
+            grid_options: *wide
+          - type: custom:button-card
+            template: service
+            entity: binary_sensor.svc_flaresolverr
+            name: FlareSolverr
+            icon: mdi:cloud-outline
+            variables: {}
+            tap_action: {action: more-info}
+            grid_options: *wide
+          - type: custom:button-card
+            template: base
+            entity: sensor.stack_downtime_24h
+            name: Простой за сутки
+            icon: mdi:timer-outline
+            label: |
+              [[[ return Number.isFinite(+entity?.state) ? Math.round(60 * entity.state) + " мин" : "Нет данных"; ]]]
+            grid_options: *wide
+          - type: markdown
+            content: >-
+              Нажмите для перехода в сервис, удерживайте для просмотра истории доступности.
+              FlareSolverr работает только внутри NAS. Время ответа измеряется с сервера до получения заголовков HTTP.
+            grid_options: {columns: full, rows: auto}
