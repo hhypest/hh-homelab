@@ -1025,6 +1025,46 @@ curl -m 3 http://192.168.3.53:2375/version
           <b>Инструментах разработчика → Состояния</b> отфильтруйте по
           <code>sensor.docker_</code>: должно быть около полусотни сущностей.
         </p>
+        <details>
+          <summary>Если Marketplace скачал компонент, но в журнале есть «Unable to install package aiodocker»</summary>
+          <p>Проверьте журнал после запуска. Успешная проверка YAML и работающий
+            <code>sensor.docker_down</code> ещё не означают, что загрузился Monitor Docker.
+            Для тега 1.20 нужны <code>aiodocker==0.25.0</code> и
+            <code>python-dateutil==2.9.0.post0</code>.</p>
+          <p>Если индекс PyPI недоступен, скачайте с
+            <a href="https://pypi.org/project/aiodocker/0.25.0/#files">официальной страницы релиза</a>
+            файл <code>aiodocker-0.25.0-py3-none-any.whl</code>. Сверьте SHA-256 и
+            поместите файл в <code>homeassistant/config/deps/hh-wheels/</code> на NAS.
+            Каталог исключён из Git. Для повторной установки из этого каталога в образе
+            HA 2026.12.2 выполните на NAS следующие команды.</p>
+          <div class="code"><button class="copy" type="button">копировать</button><pre><code>sudo docker exec -i homeassistant python3 - &lt;&lt;'PY'
+from hashlib import sha256
+from importlib.metadata import version
+from importlib.util import find_spec
+from pathlib import Path
+import os
+from homeassistant.util import package
+from packaging.version import Version
+
+wheel = Path("/config/deps/hh-wheels/aiodocker-0.25.0-py3-none-any.whl")
+digest = "0e11f39360cc69dd0a27621f15ffbf42010fb146628920e9aa8de449a9fcb0c5"
+if sha256(wheel.read_bytes()).hexdigest() != digest:
+    raise SystemExit("SHA-256 не совпадает")
+if find_spec("aiodocker") is not None:
+    raise SystemExit("aiodocker уже установлен, проверьте версию")
+if (version("python-dateutil") != "2.9.0.post0"
+        or Version(version("aiohttp")) &lt; Version("3.10")
+        or Version(version("six")) &lt; Version("1.5")):
+    raise SystemExit("Сначала проверьте зависимости")
+os.environ.update(UV_OFFLINE="1", UV_NO_INDEX="1", UV_NO_DEPS="1")
+constraints = Path(package.__file__).parents[1] / "package_constraints.txt"
+if not package.install_package(str(wheel), upgrade=False, constraints=str(constraints)):
+    raise SystemExit("Ошибка установки")
+PY</code></pre></div>
+          <p>После успешной установки проверьте импорт и конфигурацию, затем перезапустите
+            только Home Assistant. При пересоздании контейнера пакет может потребоваться
+            установить повторно. При обновлении компонента заново сверьте зависимости.</p>
+        </details>
         <div class="tablewrap">
           <table>
             <thead><tr><th>Сенсор</th><th>Что показывает</th></tr></thead>
