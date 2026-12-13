@@ -93,3 +93,9 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .venv/
+
+# Ключи и доверенные устройства Android Debug Bridge
+.android/
+adbkey
+adbkey.pub
+adb_known_hosts.pb

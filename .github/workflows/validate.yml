@@ -187,3 +187,9 @@ jobs:
       - name: Проверить базовый профиль в контейнере Home Assistant
         timeout-minutes: 10
         run: bash scripts/check_ha.sh
+
+      - name: Проверить изоляцию ADB и сохранность ключа после пересоздания
+        timeout-minutes: 8
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: bash scripts/check_adb.sh

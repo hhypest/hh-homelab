@@ -1,0 +1,44 @@
+---
+name: hh-adb
+services:
+  adb-server:
+    container_name: adb-server
+    build:
+      context: .
+      args:
+        # yamllint disable-line rule:line-length
+        BASE_IMAGE: docker.io/library/python:3.13-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+    platform: linux/amd64
+    network_mode: host
+    user: "65532:65532"
+    command: ["/bin/sh", "-ec", "umask 077; exec adb -L tcp:127.0.0.1:5037 server nodaemon"]
+    environment:
+      HOME: /home/adb
+      ADB_MDNS: "0"
+      ADB_MDNS_AUTO_CONNECT: "0"
+      ADB_USB: "0"
+      ADB_EMU: "0"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m,mode=1777
+    volumes:
+      - keys:/home/adb/.android
+    mem_limit: 128m
+    pids_limit: 64
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-IB", "/probe.py"]
+      interval: 30s
+      timeout: 8s
+      start_period: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "2m"
+        max-file: "2"
+
+volumes:
+  keys:

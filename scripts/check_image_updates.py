@@ -61,7 +61,7 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-COMPOSE = ["media/compose.yaml", "homeassistant/compose.yaml"]
+COMPOSE = ["media/compose.yaml", "homeassistant/compose.yaml", "homeassistant/adb/compose.yaml"]
 
 # Ссылки на образы прячутся не только в ключе image: у linuxserver-образов
 # есть DOCKER_MODS, и эти образы init скачивает при каждом старте контейнера.
@@ -94,6 +94,9 @@ def images(path: str) -> dict[str, str]:
     data = yaml.safe_load((ROOT / path).read_text(encoding="utf-8"))
     found: dict[str, str] = {}
     for name, service in (data.get("services") or {}).items():
+        build = service.get("build")
+        if isinstance(build, dict) and "BASE_IMAGE" in (build.get("args") or {}):
+            found[f"{name} · BASE_IMAGE"] = build["args"]["BASE_IMAGE"]
         if "image" in service:
             found[name] = service["image"]
         for entry in service.get("environment") or []:

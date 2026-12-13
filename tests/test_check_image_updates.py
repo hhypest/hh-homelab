@@ -167,10 +167,11 @@ def test_finds_all_images_of_both_stacks():
     found = {}
     for path in ci.COMPOSE:
         found.update(ci.images(path))
-    assert len(found) == 11, f"ожидалось одиннадцать образов, найдено {len(found)}: {found}"
+    assert len(found) == 12, f"ожидалось двенадцать образов, найдено {len(found)}: {found}"
     assert any("DOCKER_MODS" in name for name in found), (
         "образ из DOCKER_MODS потерялся — ровно его Dependabot и не видит"
     )
+    assert "docker.io/library/python:" in found["adb-server · BASE_IMAGE"]
     for link in found.values():
         ci.parse(link)  # каждая ссылка разбирается без исключений
 
