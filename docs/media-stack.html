@@ -1484,7 +1484,7 @@ sudo docker compose restart prowlarr</code></pre></div>
     <li class="step" data-key="m6-14">
       <label class="step-check"><input type="checkbox"><span class="box"></span></label>
       <div class="step-body"><h3><span class="num">6.14</span> Sonarr: проверить надзор и журнал</h3>
-        <p>После обновления HA проверьте <code>binary_sensor.svc_sonarr=on</code>, наличие Sonarr в Monitor Docker, графики CPU/RAM и сводку: <b>9 контейнеров и 7 HTTP-проверок</b>. CPU Monitor Docker после холодного старта может потребовать следующего часового измерения.</p><p>Журнал: <code>sudo docker logs --tail 100 sonarr</code>. Отдельное уведомление об отказе Sonarr приходит после пяти минут off, о восстановлении — после минуты on, если отказ длился не менее пяти минут. Проверка отвечает на HTTP /ping; она не доказывает работу индексаторов или импорта — это подтверждают шаги 6.10–6.13.</p>
+        <p>После обновления HA проверьте <code>binary_sensor.svc_sonarr=on</code>, наличие Sonarr в Monitor Docker, графики CPU/RAM и сводку. В полном стеке с профилем Slack ожидаются <b>10 контейнеров и 7 HTTP-проверок</b>. CPU Monitor Docker после холодного старта может потребовать следующего часового измерения.</p><p>Журнал: <code>sudo docker logs --tail 100 sonarr</code>. Отдельное уведомление об отказе Sonarr приходит после пяти минут off, о восстановлении — после минуты on, если отказ длился не менее пяти минут. Проверка отвечает на HTTP /ping; она не доказывает работу индексаторов или импорта — это подтверждают шаги 6.10–6.13.</p>
       </div>
     </li>
   </ol>

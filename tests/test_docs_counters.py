@@ -146,6 +146,40 @@ class _Loader(yaml.SafeLoader):
 _Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
 
 
+@pytest.mark.parametrize("page", ["index.html", "media-stack.html"])
+def test_monitoring_checklist_counts(page):
+    """В приёмке полного стека учитывается и контейнер уведомлений Slack."""
+    containers = sum(
+        len(yaml.safe_load((ROOT / stack / "compose.yaml").read_text(encoding="utf-8"))["services"])
+        for stack in ("media", "homeassistant")
+    )
+    path = ROOT / "homeassistant/config/packages/monitoring.yaml"
+    probes = yaml.load(path.read_text(encoding="utf-8"), _Loader)["command_line"]
+    services = sum(
+        probe.get("binary_sensor", {}).get("name", "").startswith("svc ") for probe in probes
+    )
+    assert containers > 0 and services > 0
+    text = (ROOT / "docs" / page).read_text(encoding="utf-8")
+    counts = re.findall(r"(\d+) контейнеров и (\d+) HTTP-проверок", text)
+    assert counts, f"Нет контрольных чисел мониторинга в {page}"
+    for pair in counts:
+        assert tuple(map(int, pair)) == (containers, services)
+
+
+def test_automation_registry_in_checklist():
+    """Реестр для приёмки перечисляет каждую автоматизацию ровно один раз."""
+    packages = ROOT / "homeassistant/config/packages"
+    expected = []
+    for path in packages.glob("*.yaml"):
+        package = yaml.load(path.read_text(encoding="utf-8"), _Loader) or {}
+        expected.extend(item["id"] for item in package.get("automation", []))
+    assert expected and len(set(expected)) == len(expected)
+    text = (ROOT / "docs/index.html").read_text(encoding="utf-8")
+    registry = text.split("Реестр всех автоматизаций</h3>", 1)[1].split("</table>", 1)[0]
+    actual = re.findall(r"<tr><td><code>(\w+)</code></td>", registry)
+    assert sorted(actual) == sorted(expected)
+
+
 def automations_in_package(name: str) -> int:
     path = ROOT / "homeassistant" / "config" / "packages" / name
     data = yaml.load(path.read_text(encoding="utf-8"), _Loader) or {}
