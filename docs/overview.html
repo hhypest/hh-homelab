@@ -959,16 +959,16 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
     <table>
       <thead><tr><th>Проверка</th><th>Что проверяет</th><th class="num-col">Время</th></tr></thead>
       <tbody>
-        <tr><td><code>yamllint</code></td><td>4 каталога YAML</td><td class="num-col">0,43 с</td></tr>
-        <tr><td><code>render_slack.py --check</code></td><td>25 примеров карточек</td><td class="num-col">0,07 с</td></tr>
-        <tr><td><code>validate_config.py</code></td><td>18 файлов, шаблоны и секреты</td><td class="num-col">0,44 с</td></tr>
-        <tr><td><code>validate_entities.py</code></td><td>Ссылки на сущности</td><td class="num-col">0,14 с</td></tr>
-        <tr><td><code>validate_docs.py</code></td><td>Страницы и ссылки, проверка обезличивания</td><td class="num-col">0,34 с</td></tr>
-        <tr><td><code>check_files.py</code></td><td>125 файлов под версией</td><td class="num-col">0,11 с</td></tr>
-        <tr><td><code>check_ports.py</code></td><td>12 опубликованных портов</td><td class="num-col">0,49 с</td></tr>
-        <tr><td><code>ruff check .</code></td><td>Стиль Python</td><td class="num-col">0,08 с</td></tr>
-        <tr><td><code>pytest</code></td><td>681 тест</td><td class="num-col">28,75 с</td></tr>
-        <tr><td><b>Всего последовательно</b></td><td></td><td class="num-col"><b>30,85 с</b></td></tr>
+        <tr><td><code>yamllint</code></td><td>4 каталога YAML</td><td class="num-col">0,90 с</td></tr>
+        <tr><td><code>render_slack.py --check</code></td><td>25 примеров карточек</td><td class="num-col">0,08 с</td></tr>
+        <tr><td><code>validate_config.py</code></td><td>18 файлов, шаблоны и секреты</td><td class="num-col">0,77 с</td></tr>
+        <tr><td><code>validate_entities.py</code></td><td>Ссылки на сущности</td><td class="num-col">0,18 с</td></tr>
+        <tr><td><code>validate_docs.py</code></td><td>Страницы и ссылки, проверка обезличивания</td><td class="num-col">0,49 с</td></tr>
+        <tr><td><code>check_files.py</code></td><td>125 файлов под версией</td><td class="num-col">0,15 с</td></tr>
+        <tr><td><code>check_ports.py</code></td><td>12 опубликованных портов</td><td class="num-col">0,61 с</td></tr>
+        <tr><td><code>ruff check .</code></td><td>Стиль Python</td><td class="num-col">0,12 с</td></tr>
+        <tr><td><code>pytest</code></td><td>681 тест</td><td class="num-col">36,73 с</td></tr>
+        <tr><td><b>Всего последовательно</b></td><td></td><td class="num-col"><b>40,02 с</b></td></tr>
       </tbody>
     </table>
   </div>
@@ -978,98 +978,98 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
       <text x="0" y="18" fill="currentColor" font-size="12">Миллисекунд на один тест</text>
       <g fill="currentColor" font-family="IBM Plex Sans, sans-serif" font-size="12">
         <text x="214" y="48" text-anchor="end">test_docker_state</text>
-        <rect x="226" y="32" width="578" height="22" rx="3" fill="var(--home)"><title>test_docker_state.py · 21 шт. · 14,72 с</title></rect>
-        <text x="812" y="48">700,90 мс</text>
+        <rect x="226" y="32" width="578" height="22" rx="3" fill="var(--home)"><title>test_docker_state.py · 21 шт. · 15,73 с</title></rect>
+        <text x="812" y="48">748,86 мс</text>
         <text x="214" y="86" text-anchor="end">test_http_check</text>
-        <rect x="226" y="70" width="291" height="22" rx="3" fill="var(--home)"><title>test_http_check.py · 12 шт. · 4,23 с</title></rect>
-        <text x="525" y="86">352,58 мс</text>
+        <rect x="226" y="70" width="309" height="22" rx="3" fill="var(--home)"><title>test_http_check.py · 12 шт. · 4,80 с</title></rect>
+        <text x="543" y="86">399,83 мс</text>
         <text x="214" y="124" text-anchor="end">test_docs_counters</text>
-        <rect x="226" y="108" width="93" height="22" rx="3" fill="var(--home)"><title>test_docs_counters.py · 9 шт. · 1,02 с</title></rect>
-        <text x="327" y="124">112,89 мс</text>
+        <rect x="226" y="108" width="124" height="22" rx="3" fill="var(--home)"><title>test_docs_counters.py · 9 шт. · 1,45 с</title></rect>
+        <text x="358" y="124">160,89 мс</text>
         <text x="214" y="162" text-anchor="end">test_checks_fail_loudly</text>
-        <rect x="226" y="146" width="67" height="22" rx="3" fill="var(--home)"><title>test_checks_fail_loudly.py · 12 шт. · 0,98 с</title></rect>
-        <text x="301" y="162">81,50 мс</text>
-        <text x="214" y="200" text-anchor="end">test_release_images</text>
-        <rect x="226" y="184" width="60" height="22" rx="3" fill="var(--home)"><title>test_release_images.py · 9 шт. · 0,65 с</title></rect>
-        <text x="294" y="200">72,67 мс</text>
-        <text x="214" y="238" text-anchor="end">test_json_attributes</text>
-        <rect x="226" y="222" width="46" height="22" rx="3" fill="var(--home)"><title>test_json_attributes.py · 3 шт. · 0,17 с</title></rect>
-        <text x="280" y="238">56,33 мс</text>
-        <text x="214" y="276" text-anchor="end">test_tv_idle</text>
-        <rect x="226" y="260" width="40" height="22" rx="3" fill="var(--home)"><title>test_tv_idle.py · 27 шт. · 1,30 с</title></rect>
-        <text x="274" y="276">48,11 мс</text>
-        <text x="214" y="314" text-anchor="end">test_slack_delivery</text>
-        <rect x="226" y="298" width="29" height="22" rx="3" fill="var(--home)"><title>test_slack_delivery.py · 17 шт. · 0,60 с</title></rect>
-        <text x="263" y="314">35,06 мс</text>
-        <text x="214" y="352" text-anchor="end">test_gitignore</text>
-        <rect x="226" y="336" width="25" height="22" rx="3" fill="var(--home)"><title>test_gitignore.py · 22 шт. · 0,67 с</title></rect>
-        <text x="259" y="352">30,32 мс</text>
-        <text x="214" y="390" text-anchor="end">test_restore_boundary</text>
-        <rect x="226" y="374" width="23" height="22" rx="3" fill="var(--home)"><title>test_restore_boundary.py · 22 шт. · 0,62 с</title></rect>
-        <text x="257" y="390">28,36 мс</text>
-        <text x="214" y="428" text-anchor="end">test_tv_launch</text>
-        <rect x="226" y="412" width="17" height="22" rx="3" fill="var(--home)"><title>test_tv_launch.py · 11 шт. · 0,23 с</title></rect>
-        <text x="251" y="428">21,18 мс</text>
-        <text x="214" y="466" text-anchor="end">test_ha_bootstrap</text>
-        <rect x="226" y="450" width="16" height="22" rx="3" fill="var(--home)"><title>test_ha_bootstrap.py · 9 шт. · 0,18 с</title></rect>
-        <text x="250" y="466">19,56 мс</text>
-        <text x="214" y="504" text-anchor="end">test_validate_config</text>
-        <rect x="226" y="488" width="16" height="22" rx="3" fill="var(--home)"><title>test_validate_config.py · 15 шт. · 0,29 с</title></rect>
-        <text x="250" y="504">19,33 мс</text>
-        <text x="214" y="542" text-anchor="end">test_thresholds</text>
-        <rect x="226" y="526" width="14" height="22" rx="3" fill="var(--home)"><title>test_thresholds.py · 22 шт. · 0,36 с</title></rect>
-        <text x="248" y="542">16,55 мс</text>
+        <rect x="226" y="146" width="96" height="22" rx="3" fill="var(--home)"><title>test_checks_fail_loudly.py · 12 шт. · 1,50 с</title></rect>
+        <text x="330" y="162">124,83 мс</text>
+        <text x="214" y="200" text-anchor="end">test_json_attributes</text>
+        <rect x="226" y="184" width="89" height="22" rx="3" fill="var(--home)"><title>test_json_attributes.py · 3 шт. · 0,34 с</title></rect>
+        <text x="323" y="200">115,00 мс</text>
+        <text x="214" y="238" text-anchor="end">test_tv_idle</text>
+        <rect x="226" y="222" width="77" height="22" rx="3" fill="var(--home)"><title>test_tv_idle.py · 27 шт. · 2,69 с</title></rect>
+        <text x="311" y="238">99,48 мс</text>
+        <text x="214" y="276" text-anchor="end">test_release_images</text>
+        <rect x="226" y="260" width="73" height="22" rx="3" fill="var(--home)"><title>test_release_images.py · 9 шт. · 0,85 с</title></rect>
+        <text x="307" y="276">94,33 мс</text>
+        <text x="214" y="314" text-anchor="end">test_tv_launch</text>
+        <rect x="226" y="298" width="32" height="22" rx="3" fill="var(--home)"><title>test_tv_launch.py · 11 шт. · 0,46 с</title></rect>
+        <text x="266" y="314">41,64 мс</text>
+        <text x="214" y="352" text-anchor="end">test_validate_config</text>
+        <rect x="226" y="336" width="30" height="22" rx="3" fill="var(--home)"><title>test_validate_config.py · 15 шт. · 0,59 с</title></rect>
+        <text x="264" y="352">39,33 мс</text>
+        <text x="214" y="390" text-anchor="end">test_gitignore</text>
+        <rect x="226" y="374" width="30" height="22" rx="3" fill="var(--home)"><title>test_gitignore.py · 22 шт. · 0,84 с</title></rect>
+        <text x="264" y="390">38,36 мс</text>
+        <text x="214" y="428" text-anchor="end">test_slack_delivery</text>
+        <rect x="226" y="412" width="28" height="22" rx="3" fill="var(--home)"><title>test_slack_delivery.py · 17 шт. · 0,61 с</title></rect>
+        <text x="262" y="428">35,71 мс</text>
+        <text x="214" y="466" text-anchor="end">test_thresholds</text>
+        <rect x="226" y="450" width="27" height="22" rx="3" fill="var(--home)"><title>test_thresholds.py · 22 шт. · 0,78 с</title></rect>
+        <text x="261" y="466">35,23 мс</text>
+        <text x="214" y="504" text-anchor="end">test_restore_boundary</text>
+        <rect x="226" y="488" width="26" height="22" rx="3" fill="var(--home)"><title>test_restore_boundary.py · 22 шт. · 0,75 с</title></rect>
+        <text x="260" y="504">34,09 мс</text>
+        <text x="214" y="542" text-anchor="end">test_ha_bootstrap</text>
+        <rect x="226" y="526" width="23" height="22" rx="3" fill="var(--home)"><title>test_ha_bootstrap.py · 9 шт. · 0,27 с</title></rect>
+        <text x="257" y="542">30,44 мс</text>
         <text x="214" y="580" text-anchor="end">test_ha_audit</text>
-        <rect x="226" y="564" width="12" height="22" rx="3" fill="var(--home)"><title>test_ha_audit.py · 47 шт. · 0,69 с</title></rect>
-        <text x="246" y="580">14,74 мс</text>
+        <rect x="226" y="564" width="23" height="22" rx="3" fill="var(--home)"><title>test_ha_audit.py · 47 шт. · 1,38 с</title></rect>
+        <text x="257" y="580">29,38 мс</text>
         <text x="214" y="618" text-anchor="end">test_ha_messages</text>
-        <rect x="226" y="602" width="12" height="22" rx="3" fill="var(--home)"><title>test_ha_messages.py · 25 шт. · 0,36 с</title></rect>
-        <text x="246" y="618">14,60 мс</text>
+        <rect x="226" y="602" width="22" height="22" rx="3" fill="var(--home)"><title>test_ha_messages.py · 25 шт. · 0,72 с</title></rect>
+        <text x="256" y="618">28,80 мс</text>
         <text x="214" y="656" text-anchor="end">test_compose_images</text>
-        <rect x="226" y="640" width="12" height="22" rx="3" fill="var(--home)"><title>test_compose_images.py · 4 шт. · 0,06 с</title></rect>
-        <text x="246" y="656">14,50 мс</text>
-        <text x="214" y="694" text-anchor="end">test_docker_top</text>
-        <rect x="226" y="678" width="6" height="22" rx="3" fill="var(--home)"><title>test_docker_top.py · 8 шт. · 0,06 с</title></rect>
-        <text x="240" y="694">7,12 мс</text>
-        <text x="214" y="732" text-anchor="end">test_sonarr_integration</text>
-        <rect x="226" y="716" width="6" height="22" rx="3" fill="var(--home)"><title>test_sonarr_integration.py · 18 шт. · 0,12 с</title></rect>
-        <text x="240" y="732">6,89 мс</text>
+        <rect x="226" y="640" width="15" height="22" rx="3" fill="var(--home)"><title>test_compose_images.py · 4 шт. · 0,08 с</title></rect>
+        <text x="249" y="656">19,50 мс</text>
+        <text x="214" y="694" text-anchor="end">test_sonarr_integration</text>
+        <rect x="226" y="678" width="11" height="22" rx="3" fill="var(--home)"><title>test_sonarr_integration.py · 18 шт. · 0,26 с</title></rect>
+        <text x="245" y="694">14,33 мс</text>
+        <text x="214" y="732" text-anchor="end">test_docker_top</text>
+        <rect x="226" y="716" width="10" height="22" rx="3" fill="var(--home)"><title>test_docker_top.py · 8 шт. · 0,10 с</title></rect>
+        <text x="244" y="732">13,00 мс</text>
         <text x="214" y="770" text-anchor="end">test_workflow</text>
-        <rect x="226" y="754" width="4" height="22" rx="3" fill="var(--home)"><title>test_workflow.py · 23 шт. · 0,12 с</title></rect>
-        <text x="238" y="770">5,09 мс</text>
-        <text x="214" y="808" text-anchor="end">test_license</text>
-        <rect x="226" y="792" width="3" height="22" rx="3" fill="var(--home)"><title>test_license.py · 10 шт. · 0,04 с</title></rect>
-        <text x="237" y="808">4,00 мс</text>
+        <rect x="226" y="754" width="8" height="22" rx="3" fill="var(--home)"><title>test_workflow.py · 23 шт. · 0,24 с</title></rect>
+        <text x="242" y="770">10,52 мс</text>
+        <text x="214" y="808" text-anchor="end">test_validate_entities</text>
+        <rect x="226" y="792" width="6" height="22" rx="3" fill="var(--home)"><title>test_validate_entities.py · 19 шт. · 0,14 с</title></rect>
+        <text x="240" y="808">7,16 мс</text>
         <text x="214" y="846" text-anchor="end">test_code_style</text>
-        <rect x="226" y="830" width="3" height="22" rx="3" fill="var(--home)"><title>test_code_style.py · 52 шт. · 0,19 с</title></rect>
-        <text x="237" y="846">3,73 мс</text>
+        <rect x="226" y="830" width="5" height="22" rx="3" fill="var(--home)"><title>test_code_style.py · 52 шт. · 0,33 с</title></rect>
+        <text x="239" y="846">6,42 мс</text>
         <text x="214" y="884" text-anchor="end">test_env_example</text>
-        <rect x="226" y="868" width="3" height="22" rx="3" fill="var(--home)"><title>test_env_example.py · 21 шт. · 0,07 с</title></rect>
-        <text x="237" y="884">3,48 мс</text>
-        <text x="214" y="922" text-anchor="end">test_docs_toc</text>
-        <rect x="226" y="906" width="2" height="22" rx="3" fill="var(--home)"><title>test_docs_toc.py · 2 шт. · 0,01 с</title></rect>
-        <text x="236" y="922">3,00 мс</text>
-        <text x="214" y="960" text-anchor="end">test_validate_entities</text>
-        <rect x="226" y="944" width="2" height="22" rx="3" fill="var(--home)"><title>test_validate_entities.py · 19 шт. · 0,05 с</title></rect>
-        <text x="236" y="960">2,84 мс</text>
+        <rect x="226" y="868" width="4" height="22" rx="3" fill="var(--home)"><title>test_env_example.py · 21 шт. · 0,10 с</title></rect>
+        <text x="238" y="884">4,62 мс</text>
+        <text x="214" y="922" text-anchor="end">test_license</text>
+        <rect x="226" y="906" width="3" height="22" rx="3" fill="var(--home)"><title>test_license.py · 10 шт. · 0,04 с</title></rect>
+        <text x="237" y="922">4,40 мс</text>
+        <text x="214" y="960" text-anchor="end">test_docs_toc</text>
+        <rect x="226" y="944" width="2" height="22" rx="3" fill="var(--home)"><title>test_docs_toc.py · 2 шт. · 0,01 с</title></rect>
+        <text x="236" y="960">3,00 мс</text>
         <text x="214" y="998" text-anchor="end">test_check_image_updates</text>
-        <rect x="226" y="982" width="1" height="22" rx="3" fill="var(--home)"><title>test_check_image_updates.py · 36 шт. · 0,04 с</title></rect>
-        <text x="235" y="998">1,08 мс</text>
-        <text x="214" y="1036" text-anchor="end">test_dts_docs</text>
-        <rect x="226" y="1020" width="1" height="22" rx="3" fill="var(--home)"><title>test_dts_docs.py · 5 шт. · 0,01 с</title></rect>
-        <text x="235" y="1036">1,00 мс</text>
-        <text x="214" y="1074" text-anchor="end">test_readme_diagram</text>
-        <rect x="226" y="1058" width="1" height="22" rx="3" fill="var(--home)"><title>test_readme_diagram.py · 5 шт. · 0,01 с</title></rect>
-        <text x="235" y="1074">1,00 мс</text>
-        <text x="214" y="1112" text-anchor="end">test_slack_templates</text>
-        <rect x="226" y="1096" width="1" height="22" rx="3" fill="var(--home)"><title>test_slack_templates.py · 169 шт. · 0,11 с</title></rect>
-        <text x="235" y="1112">0,67 мс</text>
-        <text x="214" y="1150" text-anchor="end">test_check_ports</text>
-        <rect x="226" y="1134" width="1" height="22" rx="3" fill="var(--home)"><title>test_check_ports.py · 20 шт. · 0,00 с</title></rect>
-        <text x="235" y="1150">0,00 мс</text>
+        <rect x="226" y="982" width="2" height="22" rx="3" fill="var(--home)"><title>test_check_image_updates.py · 36 шт. · 0,10 с</title></rect>
+        <text x="236" y="998">2,78 мс</text>
+        <text x="214" y="1036" text-anchor="end">test_readme_diagram</text>
+        <rect x="226" y="1020" width="1" height="22" rx="3" fill="var(--home)"><title>test_readme_diagram.py · 5 шт. · 0,01 с</title></rect>
+        <text x="235" y="1036">1,20 мс</text>
+        <text x="214" y="1074" text-anchor="end">test_slack_templates</text>
+        <rect x="226" y="1058" width="1" height="22" rx="3" fill="var(--home)"><title>test_slack_templates.py · 169 шт. · 0,18 с</title></rect>
+        <text x="235" y="1074">1,08 мс</text>
+        <text x="214" y="1112" text-anchor="end">test_check_ports</text>
+        <rect x="226" y="1096" width="1" height="22" rx="3" fill="var(--home)"><title>test_check_ports.py · 20 шт. · 0,02 с</title></rect>
+        <text x="235" y="1112">1,00 мс</text>
+        <text x="214" y="1150" text-anchor="end">test_dts_docs</text>
+        <rect x="226" y="1134" width="1" height="22" rx="3" fill="var(--home)"><title>test_dts_docs.py · 5 шт. · 0,01 с</title></rect>
+        <text x="235" y="1150">1,00 мс</text>
         <text x="214" y="1188" text-anchor="end">test_validate_docs</text>
-        <rect x="226" y="1172" width="1" height="22" rx="3" fill="var(--home)"><title>test_validate_docs.py · 6 шт. · 0,00 с</title></rect>
-        <text x="235" y="1188">0,00 мс</text>
+        <rect x="226" y="1172" width="1" height="22" rx="3" fill="var(--home)"><title>test_validate_docs.py · 6 шт. · 0,01 с</title></rect>
+        <text x="235" y="1188">1,00 мс</text>
       </g>
     </svg>
     <figcaption>

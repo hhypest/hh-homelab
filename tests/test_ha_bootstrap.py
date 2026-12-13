@@ -186,6 +186,8 @@ def test_panel_tracks_configured_services_and_containers():
         return [c for section in view["sections"] for c in section["cards"]]
 
     containers = package("docker_metrics.yaml")["monitor_docker"][0]["containers"]
+    ranking = panel["button_card_templates"]["memory_rank"]
+    assert sorted(ranking["variables"]["names"]) == sorted(name.replace("-", "_") for name in containers)
     rows = [c for c in cards("containers") if c.get("template") == "container"]
     assert sorted(c["entity"] for c in rows) == sorted(
         f"sensor.docker_{name.replace('-', '_')}_state" for name in containers

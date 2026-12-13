@@ -175,7 +175,9 @@ button_card_templates:
     extra_styles: |
       :host { container-type: inline-size; }
       @container (min-width: 620px) { #container { max-width: 69%; } }
-      @container (max-width: 619px) { ha-card { background-image: var(--hh-hero) !important; } }
+      @container (max-width: 619px) {
+        ha-card { background-image: var(--hh-hero) !important; background-size: cover !important; }
+      }
 
   service:
     template: base
@@ -278,6 +280,60 @@ button_card_templates:
               return entity.state === 'normal' && smart === 'normal' ? 'var(--primary-color)' : 'var(--warning-color)';
             ]]]
 
+  memory_rank:
+    template: base
+    name: Память · лидеры
+    show_icon: false
+    show_label: false
+    tap_action: {action: navigate, navigation_path: /hh-home/containers}
+    variables:
+      names:
+        homeassistant: Home Assistant
+        dockerproxy: Docker Proxy
+        slack_notifier: Slack Notifier
+        qbittorrent: qBittorrent
+        jellyfin: Jellyfin
+        flaresolverr: FlareSolverr
+        seerr: Seerr
+        sonarr: Sonarr
+        radarr: Radarr
+        prowlarr: Prowlarr
+    custom_fields:
+      ranking: |
+        [[[
+          const rows = Object.entries(variables.names).map(([id, name]) => {
+            const raw = states['sensor.docker_' + id + '_memory']?.state;
+            return {name, mb: raw ? Number(raw) : NaN};
+          }).filter(row => Number.isFinite(row.mb) && row.mb >= 0);
+          rows.sort((a, b) => b.mb - a.mb);
+          if (!rows.length) return 'Нет данных';
+          const peak = Math.max(1, rows[0].mb);
+          return rows.slice(0, 4).map(({name, mb}) => {
+            const width = Math.round(mb / peak * 100);
+            return '<div class="usage"><span>' + name + '</span><b>' + Math.round(mb)
+              + ' МиБ</b></div><div class="track"><div style="width:' + width + '%"></div></div>';
+          }).join('');
+        ]]]
+    styles:
+      grid:
+        - grid-template-areas: '"n" "ranking"'
+        - grid-template-columns: minmax(0, 1fr)
+        - grid-template-rows: auto auto
+      name:
+        - font-size: 13px
+        - color: var(--secondary-text-color)
+        - margin-bottom: 4px
+      custom_fields:
+        ranking:
+          - width: 100%
+          - font-size: 14px
+          - text-align: left
+    extra_styles: |
+      .usage { display:flex; align-items:center; justify-content:space-between; margin:11px 0 6px; }
+      .usage b { font-size:13px; font-weight:600; }
+      .track { height:4px; background:var(--divider-color); border-radius:4px; overflow:hidden; }
+      .track div { height:100%; background:var(--primary-color); border-radius:4px; transition:width 180ms; }
+
   leader:
     template: base
     label: |
@@ -376,12 +432,8 @@ views:
             icon: mdi:chip
             name: Максимум CPU за интервал
             grid_options: &wide {columns: 12, rows: auto}
-          - &ram
-            type: custom:button-card
-            template: leader
-            entity: sensor.docker_top_ram
-            icon: mdi:memory
-            name: Максимум памяти
+          - type: custom:button-card
+            template: memory_rank
             grid_options: *wide
           - type: custom:button-card
             template: base
@@ -528,7 +580,12 @@ views:
             icon: mdi:docker
             grid_options: {columns: full, rows: auto}
           - *cpu
-          - *ram
+          - type: custom:button-card
+            template: leader
+            entity: sensor.docker_top_ram
+            icon: mdi:memory
+            name: Максимум памяти
+            grid_options: *wide
           - type: markdown
             content: >-
               Нажатие открывает историю памяти, удержание — CPU. После запуска первый расчёт CPU занимает около часа.
