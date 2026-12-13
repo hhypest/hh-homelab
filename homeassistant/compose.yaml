@@ -10,9 +10,8 @@
 #  ВАЖНО: это ОТДЕЛЬНЫЙ compose-проект, не смешивайте его с медиа-стеком.
 #  Home Assistant запускается в network_mode: host — это обязательное условие
 #  для автообнаружения LG TV (SSDP), Android TV (mDNS) и работы Wake-on-LAN.
-#  Контейнер в host-режиме не может состоять в bridge-сети `media`, поэтому
-#  до остальных сервисов он ходит по 127.0.0.1:<порт> — они и так опубликованы
-#  на хосте.
+#  Адрес media-nas внутри HA указывает на NAS_HOST. На этот адрес
+#  опубликованы шесть приложений. FlareSolverr и Slack доступны через 127.0.0.1.
 #
 #  Занимаемые порты хоста: 8123 (HA) и 127.0.0.1:2375 (docker-socket-proxy —
 #  только петля, наружу не смотрит).
@@ -51,11 +50,15 @@ services:
     # Без неё не работают: SSDP-обнаружение LG TV, mDNS/zeroconf Android TV,
     # Wake-on-LAN (magic packet должен уйти в бродкаст 192.168.3.255).
     network_mode: host
+    extra_hosts:
+      - "media-nas:${NAS_HOST:?см. .env.example}"
 
     environment:
       - TZ=${TZ:?см. .env.example}
       # Вывод Python сразу попадает в журнал контейнера.
       - PYTHONUNBUFFERED=1
+      - HA_NAME=${HA_NAME:?см. .env.example}
+      - HA_INTERNAL_URL=http://${NAS_HOST}:8123
       # Один адрес для Monitor Docker и минутной проверки контейнеров.
       - DOCKER_PROXY_URL=http://127.0.0.1:${DOCKERPROXY_PORT:?см. .env.example}
 
@@ -112,7 +115,7 @@ services:
       - VERSION=1
       # POST=0 — прокси работает только на чтение. Чтобы получить в Home
       # Assistant кнопки «перезапустить контейнер», поставьте POST=1 и
-      # включите switchenabled/buttonenabled в packages/docker.yaml.
+      # включите switchenabled/buttonenabled в packages/docker_metrics.yaml.
       - POST=0
 
     volumes:
@@ -121,7 +124,7 @@ services:
     ports:
       # Строго петлевой адрес: снаружи NAS порт недоступен.
       # Home Assistant в host-сети достаёт его как http://127.0.0.1:2375
-      - "${DOCKERPROXY_BIND:?см. .env.example}:${DOCKERPROXY_PORT:?см. .env.example}:2375"
+      - "127.0.0.1:${DOCKERPROXY_PORT:?см. .env.example}:2375"
 
     mem_limit: 64m
 

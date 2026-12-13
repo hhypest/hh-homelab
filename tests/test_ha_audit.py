@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import datetime as dt
 import re
 from types import SimpleNamespace
@@ -147,6 +148,43 @@ def test_both_disks_can_report_together():
     assert entry["max"] >= 2
 
 
+@pytest.mark.parametrize("drive", [1, 2])
+def test_smart_alerts_without_a_change_in_general_status(drive):
+    entry = automation("monitoring.yaml", "mon_disk_health")
+    key = f"sensor.ds725_drive_{drive}_smart_status"
+    trigger = next(t for t in entry["triggers"] if key in t["entity_id"])
+    assert trigger["for"] == "00:05:00"
+    assert {"normal", "unknown", "unavailable"} <= set(trigger["not_to"])
+    assert "critical" not in trigger["not_to"]
+    assert entry["max"] >= 4
+    step = entry["actions"][0]
+    assert step["action"] == "script.slack_notify" and step["data"]["level"] == "crit"
+    event = SimpleNamespace(entity_id=key, to_state=SimpleNamespace(name=f"Диск {drive}", state="critical"))
+    message = render(step["data"]["title"] + " " + step["data"]["text"], trigger=event)
+    assert f"SMART · диск {drive}" in message and "critical" in message
+
+
+@pytest.mark.parametrize("drive", [1, 2])
+@pytest.mark.parametrize("value", ["critical", "unknown", "unavailable"])
+def test_smart_affects_daily_summary(drive, value):
+    data = variables("slack.yaml", "slack_report")
+    states = {f"sensor.ds725_drive_{i}_{key}": "normal" for i in [1, 2] for key in ["status", "smart_status"]}
+    assert render(data["disks_ok"], states) == "True"
+    assert ast.literal_eval(render(data["disks"], states)) == []
+    states[f"sensor.ds725_drive_{drive}_smart_status"] = value
+    disks = ast.literal_eval(render(data["disks"], states))
+    ok = render(data["disks_ok"], states)
+    verdict = render(data["verdict"], disks=disks, disks_ok=ok, nas_ok=True, docker_ok=True,
+                     cont_down=0, svc_down=[], svc_unknown=[], svc_total=7, svc_down_min=0,
+                     cont_down_min=0, vol_used=40, nas_temp=38)
+    if value == "critical":
+        assert disks == [f"SMART · диск {drive} — critical"]
+        assert "Есть проблемы" in verdict
+    else:
+        assert not disks and ok == "False"
+        assert "Не все данные" in verdict
+
+
 def test_night_conditions_are_checked_again_before_pause():
     steps = automation("media_tv.yaml", "tv_night_sleep_check")["actions"]
     delay = next(i for i, step in enumerate(steps) if step.get("delay") == "00:03:00")
@@ -198,7 +236,7 @@ def test_proxy_port_is_shared_by_fast_checks_and_monitor_docker():
     compose = yaml.safe_load((ROOT / "homeassistant/compose.yaml").read_text(encoding="utf-8"))
     env = compose["services"]["homeassistant"]["environment"]
     assert any(v.startswith("DOCKER_PROXY_URL=http://127.0.0.1:${DOCKERPROXY_PORT:") for v in env)
-    assert "DOCKER_PROXY_URL" in package("docker.yaml")["monitor_docker"][0]["url"]
+    assert "DOCKER_PROXY_URL" in package("docker_metrics.yaml")["monitor_docker"][0]["url"]
 
 
 def test_docker_recovery_rechecks_current_snapshot():
@@ -215,16 +253,21 @@ def test_docker_failure_already_present_at_start():
     entry = automation("docker.yaml", "docker_proxy_unreachable")
     startup = next(t for t in entry["triggers"] if t["trigger"] == "homeassistant")
     assert startup["event"] == "start"
-    branch = entry["actions"][0]
+    branch, guard, notify = entry["actions"]
     assert render(branch["if"][0]["value_template"], trigger=startup) == "True"
     assert render(branch["if"][0]["value_template"], trigger={"id": "0"}) == "False"
-    wait, guard = branch["then"]
+    # Условие внутри then останавливает только эту ветку. Проверяем, что
+    # от отправки в Slack защищает условие в основной последовательности.
+    assert guard["condition"] == "template"
+    assert notify["action"] == "script.slack_notify"
+    wait, = branch["then"]
     assert wait["timeout"] == "00:05:00" and wait["continue_on_timeout"] is True
     for state, error, recovered in [("unknown", None, False), ("0", "TimeoutError", False),
                                     ("0", "", True), ("2", "", True)]:
         assert render(wait["wait_template"], {"sensor.docker_down": state},
                       {("sensor.docker_down", "error"): error}) == str(recovered)
-        assert render(guard["value_template"], wait={"completed": recovered}) == str(not recovered)
+        assert render(guard["value_template"], {"sensor.docker_down": state},
+                      {("sensor.docker_down", "error"): error}) == str(not recovered)
 
 
 def test_no_night_pause_when_screen_is_off():
@@ -237,7 +280,7 @@ def test_no_night_pause_when_screen_is_off():
 
 def test_alice_does_not_read_invalid_metrics_as_zero():
     for ident in ("alice_server_temperature", "alice_server_cpu", "alice_server_ram"):
-        entry = sensor("alice.yaml", ident)
+        entry = sensor("infrastructure.yaml", ident)
         source = re.search(r"sensor\.ds725_\w+", entry["state"])[0]
         for value in ("", "None", "ошибка", "nan", "0", "31.6"):
             assert render(entry["availability"], {source: value}) == str(number(value))

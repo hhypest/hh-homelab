@@ -502,8 +502,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
       и так нужно писать адреса в их настройках.
     </p>
     <p>
-      Из Home Assistant — по <code>127.0.0.1:7878</code>: он работает в сети
-      хоста, где опубликованы все порты.
+      Из Home Assistant — по <code>media-nas:7878</code>: это имя задано внутри контейнера через extra_hosts.
     </p>
     <p>
       Из браузера — по <code>192.168.3.53:7878</code>. Путаница между этими
@@ -694,21 +693,9 @@ sudo vi .env</code></pre></div>
           </table>
         </div>
         <div class="note why"><b>Две политики публикации.</b> BIND_ADDR=0.0.0.0 публикует шесть приложений с аутентификацией на интерфейсах NAS, включая Sonarr. Границу внешнего доступа задаёт роутер. FlareSolverr без аутентификации публикуется отдельно на FLARESOLVERR_BIND_ADDR=127.0.0.1 и доступен Prowlarr по внутренней сети Docker.</div>
-        <div class="note warn"><b>Сузить адрес до адреса NAS можно, но не
-          в одиночку.</b> Сокет, привязанный к <code>192.168.3.53</code>,
-          на <code>127.0.0.1</code> не отвечает вовсе — соединение получает
-          <code>connection refused</code>. А Home Assistant опрашивает этот
-          стек именно по петле: он работает в host-сети на том же NAS.
-          Сузите <code>BIND_ADDR</code> и не тронете опросы —
-          и шесть сервисов разом уйдут в «не отвечает», Slack пришлёт тревогу,
-          а контейнеры будут живы. Менять нужно одновременно: адрес в
-          <code class="path">media/.env</code> и адреса в
-          <code class="path">packages/monitoring.yaml</code> и
-          <code class="path">packages/media_tv.yaml</code>. Расхождение ловит
-          <code class="path">tests/test_env_example.py</code>.
-          Порт раздачи qBittorrent сужению не мешает: входящие приходят
-          не с петли, а с роутера, и после проброса адрес назначения
-          у пакета — уже адрес NAS.</div>
+        <div class="note warn"><b>Проверки Home Assistant.</b> Если BIND_ADDR указывает на адрес NAS,
+          этот же адрес задайте в NAS_HOST обоих проектов. Внутри HA его использует имя media-nas.
+          FlareSolverr и Slack остаются на 127.0.0.1.</div>
         <div class="note why"><b>Почему без умолчаний.</b> Забытый
           <code class="path">.env</code> должен ронять запуск, а не подставлять
           пустые строки. Поэтому каждая переменная записана как
@@ -1497,7 +1484,7 @@ sudo docker compose restart prowlarr</code></pre></div>
     <li class="step" data-key="m6-14">
       <label class="step-check"><input type="checkbox"><span class="box"></span></label>
       <div class="step-body"><h3><span class="num">6.14</span> Sonarr: проверить надзор и журнал</h3>
-        <p>После обновления HA проверьте <code>binary_sensor.svc_sonarr=on</code>, наличие Sonarr в Monitor Docker, графики CPU/RAM и сводку: <b>9 контейнеров и 7 HTTP-проверок</b>. CPU Monitor Docker после холодного старта может потребовать следующего часового измерения.</p><p>Журнал: <code>sudo docker logs --tail 100 sonarr</code>. Отдельное уведомление об отказе Sonarr приходит после пяти минут off, о восстановлении — после минуты on, если отказ длился не менее пяти минут. Проверка отвечает на HTTP /ping; она не доказывает работу индексаторов или импорта — это подтверждают шаги 6.10–6.13.</p>
+        <p>После обновления HA проверьте <code>binary_sensor.svc_sonarr=on</code>, наличие Sonarr в Monitor Docker, графики CPU/RAM и сводку. В полном стеке с профилем Slack ожидаются <b>10 контейнеров и 7 HTTP-проверок</b>. CPU Monitor Docker после холодного старта может потребовать следующего часового измерения.</p><p>Журнал: <code>sudo docker logs --tail 100 sonarr</code>. Отдельное уведомление об отказе Sonarr приходит после пяти минут off, о восстановлении — после минуты on, если отказ длился не менее пяти минут. Проверка отвечает на HTTP /ping; она не доказывает работу индексаторов или импорта — это подтверждают шаги 6.10–6.13.</p>
       </div>
     </li>
   </ol>
@@ -2383,12 +2370,13 @@ sudo docker compose up -d seerr</code></pre></div>
         </tr>
       </thead>
       <tbody>
-        <tr><td>qBittorrent</td><td><code>qbittorrent:9080</code></td><td><code>127.0.0.1:9080</code></td><td><code>192.168.3.53:9080</code></td></tr>
-        <tr><td>Prowlarr</td><td><code>prowlarr:9696</code></td><td><code>127.0.0.1:9696</code></td><td><code>192.168.3.53:9696</code></td></tr>
-        <tr><td>Radarr</td><td><code>radarr:7878</code></td><td><code>127.0.0.1:7878</code></td><td><code>192.168.3.53:7878</code></td></tr>
+        <tr><td>qBittorrent</td><td><code>qbittorrent:9080</code></td><td><code>media-nas:9080</code></td><td><code>192.168.3.53:9080</code></td></tr>
+        <tr><td>Prowlarr</td><td><code>prowlarr:9696</code></td><td><code>media-nas:9696</code></td><td><code>192.168.3.53:9696</code></td></tr>
+        <tr><td>Sonarr</td><td><code>sonarr:8989</code></td><td><code>media-nas:8989</code></td><td><code>192.168.3.53:8989</code></td></tr>
+        <tr><td>Radarr</td><td><code>radarr:7878</code></td><td><code>media-nas:7878</code></td><td><code>192.168.3.53:7878</code></td></tr>
         <tr><td>FlareSolverr</td><td><code>flaresolverr:8191</code></td><td><code>127.0.0.1:8191</code></td><td>—&nbsp;не публикуется</td></tr>
-        <tr><td>Jellyfin</td><td><code>jellyfin:8096</code></td><td><code>127.0.0.1:8096</code></td><td><code>192.168.3.53:8096</code></td></tr>
-        <tr><td>Seerr</td><td><code>seerr:5055</code></td><td><code>127.0.0.1:5055</code></td><td><code>192.168.3.53:5055</code></td></tr>
+        <tr><td>Jellyfin</td><td><code>jellyfin:8096</code></td><td><code>media-nas:8096</code></td><td><code>192.168.3.53:8096</code></td></tr>
+        <tr><td>Seerr</td><td><code>seerr:5055</code></td><td><code>media-nas:5055</code></td><td><code>192.168.3.53:5055</code></td></tr>
       </tbody>
     </table>
   </div>

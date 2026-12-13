@@ -110,12 +110,13 @@ def test_example_is_not_ignored_but_env_is(project: str) -> None:
 
 
 # --- связка с Home Assistant -------------------------------------------------
-# HA опрашивает сервисы медиа-стека по адресу 127.0.0.1:<порт хоста>, а порты
+# HA опрашивает сервисы по их адресам и портам хоста, а порты
 # хоста теперь задаются в media/.env. Разъедутся — сенсор молча уйдёт
 # в «не отвечает», Slack пришлёт тревогу, и искать причину будут в контейнере,
 # который на самом деле жив.
 
 HA_PACKAGES = "homeassistant/config/packages"
+POLL = re.compile(r"https?://(?:media-nas|127\.0\.0\.1):(\d+)")
 LOOPBACK = re.compile(r"https?://127\.0\.0\.1:(\d+)")
 
 # 8123 — порт самого Home Assistant, он в host-сети и в .env не выносится.
@@ -137,16 +138,16 @@ def ports_from_examples() -> set[str]:
 
 def test_home_assistant_polls_ports_that_exist_in_env() -> None:
     """
-    Каждый порт, по которому Home Assistant стучится на петлю, должен быть
+    Каждый порт, по которому Home Assistant проверяет доступность, должен быть
     в одном из .env.example. Поменяли порт в .env и забыли про monitoring.yaml —
     падает здесь, а не ложной тревогой в три часа ночи.
     """
     known = ports_from_examples() | HA_OWN_PORTS
     strays: list[str] = []
     for path in sorted((ROOT / HA_PACKAGES).glob("*.yaml")):
-        for port in set(LOOPBACK.findall(path.read_text(encoding="utf-8"))):
+        for port in set(POLL.findall(path.read_text(encoding="utf-8"))):
             if port not in known:
-                strays.append(f"{path.name}: 127.0.0.1:{port}")
+                strays.append(f"{path.name}: порт {port}")
     assert not strays, (
         "Home Assistant опрашивает порты, которых нет ни в одном .env.example: "
         + "; ".join(strays)
@@ -163,7 +164,7 @@ def test_home_assistant_polls_ports_that_exist_in_env() -> None:
 # Но у сужения адреса есть последствие, которое не видно из media/: публикация
 # на конкретном адресе убирает петлевой путь. Сокет, привязанный к 192.168.3.53,
 # на 127.0.0.1 не отвечает вовсе — connection refused. А Home Assistant
-# опрашивает медиа-стек именно по петле: он работает в host-сети на том же NAS.
+# использует media-nas для адреса из NAS_HOST.
 #
 # То есть BIND_ADDR и адреса опросов связаны и обязаны меняться вместе.
 # Сужение только здесь выглядит как отказ шести сервисов сразу, причём
@@ -205,7 +206,7 @@ def media_ports() -> set[str]:
     return ports
 
 
-def polls_broken_by(address: str) -> list[str]:
+def polls_broken_by(address: str, paths=None) -> list[str]:
     """
     Опросы Home Assistant, которые перестанут отвечать при такой привязке.
 
@@ -216,7 +217,7 @@ def polls_broken_by(address: str) -> list[str]:
         return []
     ours = media_ports()
     broken: list[str] = []
-    for path in sorted((ROOT / HA_PACKAGES).glob("*.yaml")):
+    for path in paths if paths is not None else sorted((ROOT / HA_PACKAGES).glob("*.yaml")):
         for port in sorted(set(LOOPBACK.findall(path.read_text(encoding="utf-8")))):
             if port in ours:
                 broken.append(f"{path.name}: 127.0.0.1:{port}")
@@ -236,20 +237,12 @@ def test_narrowing_bind_addr_moves_home_assistant_polls() -> None:
     )
 
 
-def test_the_check_above_actually_finds_something() -> None:
-    """
-    Проверка выше при нынешнем BIND_ADDR=0.0.0.0 не находит ничего — и не должна.
-    Но тест, который молчит всегда, молчал бы и на поломке. Поэтому здесь тот же
-    поиск запускается с суженным адресом: связка обязана обнаружиться.
-    """
-    broken = polls_broken_by("192.168.3.53")
-    assert broken, (
-        "поиск ничего не нашёл даже с суженным адресом — значит, он смотрит "
-        "не туда: проверьте HA_PACKAGES, LOOPBACK и имена портов в media/.env.example"
-    )
-    assert any("monitoring.yaml" in item for item in broken), (
-        f"ожидались опросы из monitoring.yaml, а найдено: {broken}"
-    )
+def test_narrowed_binding_and_regression(tmp_path) -> None:
+    address = variable_value("NAS_HOST")
+    assert not polls_broken_by(address)
+    path = tmp_path / "monitoring.yaml"
+    path.write_text("command: http://127.0.0.1:8096/health", encoding="utf-8")
+    assert polls_broken_by(address, [path]) == ["monitoring.yaml: 127.0.0.1:8096"]
 
 
 # ---------------------------------------------------------------------------

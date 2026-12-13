@@ -502,7 +502,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
         <tr><td>Уведомления в Slack</td><td>Входящий вебхук бота + <code>rest_command</code></td><td>штатная</td></tr>
         <tr><td>Управление телевизором</td><td>LG webOS Smart TV + Wake&nbsp;on&nbsp;LAN</td><td>штатная</td></tr>
         <tr><td>Управление приставкой RockTek GX1 (192.168.3.54)</td><td>Android TV Remote</td><td>штатная</td></tr>
-        <tr><td>Голос через Алису</td><td>HACS → Yandex Smart Home (Yaha Cloud)</td><td>сторонняя</td></tr>
+        <tr><td>Голос через Алису</td><td>Marketplace → Yandex Smart Home (Yaha Cloud)</td><td>сторонняя</td></tr>
       </tbody>
     </table>
   </div>
@@ -512,16 +512,16 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
     <p>
       <b>Метрики по каждому контейнеру.</b> Ни одна штатная интеграция не отдаёт
       отдельные сенсоры CPU и памяти на Jellyfin, Radarr и остальных. Это делает
-      компонент <code>monitor_docker</code> — он ставится через HACS.
+      компонент <code>monitor_docker</code> — он ставится через Marketplace.
     </p>
     <p>
       <b>Алиса.</b> Официальной интеграции Home Assistant с Умным домом Яндекса не
       существует — ни у Nabu Casa, ни у Яндекса. Рабочий путь один: компонент
-      <code>yandex_smart_home</code>, тоже из HACS.
+      <code>yandex_smart_home</code>, тоже из Marketplace.
     </p>
     <p>
-      Поэтому HACS ставится один раз в разделе 3, а не в конце. Всё остальное —
-      метрики NAS, HTTP-проверки, уведомления, телевизор, приставка — работает на
+      Каталог проверяем в разделе 3. Остальные функции —
+      метрики NAS, HTTP-проверки, уведомления, телевизор, приставка — работают на
       штатных интеграциях.
     </p>
   </div>
@@ -607,16 +607,14 @@ sudo chmod -R 755 homeassistant</code></pre></div>
         <ul>
           <li>группа <b>administrators</b> — обязательно;</li>
           <li>доступ к общим папкам — <b>запретить все</b>;</li>
-          <li>приложения — <b>запретить все</b>, оставив только <b>DSM</b>;</li>
+          <li>приложения — <b>запретить все</b>, включая DSM и File Station;</li>
           <li>квота — не задавать.</li>
         </ul>
         <div class="note why"><b>Зачем именно администратор.</b> API DSM устроен так, что метрики
           системы (<code>core.system</code>, <code>storage</code>, SMART) отдаются только
-          администраторам. Запрет на папки и приложения превращает такого администратора
-          в аккаунт, который умеет ровно одно: отвечать на запросы статистики.</div>
+          администраторам. Ограничения на папки и приложения сохраняют административные права учётной записи. Защитите её пароль и включите 2FA.</div>
         <div class="note crit"><b>Двухфакторная аутентификация.</b> Если в DSM включено
-          обязательное 2FA для administrators, для <code>hass</code> его нужно либо отключить
-          индивидуально, либо приготовить OTP-код: интеграция спросит его один раз при
+          обязательное 2FA для administrators, подготовьте одноразовый код для служебной записи при
           подключении.</div>
       </div>
     </li>
@@ -657,20 +655,23 @@ sudo chmod -R 755 homeassistant</code></pre></div>
         <div class="code"><button class="copy" type="button">копировать</button><pre><code>cd /volume1/docker/hh-homelab/homeassistant &amp;&amp; ls -R</code></pre></div>
         <div class="code"><pre><code>/volume1/docker/hh-homelab/homeassistant/
 ├── compose.yaml
-├── .env.example                   <span class="c">← переименовать в шаге 2.2</span>
+├── .env.example                   <span class="c">← скопировать в шаге 2.2</span>
 ├── dashboard-infrastructure.yaml  <span class="c">вставляется через интерфейс, раздел 10</span>
 └── config/
     ├── configuration.yaml
-    ├── secrets.yaml.example       <span class="c">← переименовать в шаге 2.3</span>
+    ├── secrets.yaml.example       <span class="c">← скопировать в шаге 2.3</span>
     ├── automations.yaml
     ├── scripts.yaml
     ├── scenes.yaml
     ├── bin/
     │   ├── http_check.py          <span class="c">жив ли сервис по HTTP</span>
     │   └── docker_state.py        <span class="c">жив ли контейнер</span>
+    ├── profiles/                   <span class="c">base.yaml и local.yaml.example</span>
     └── packages/
         ├── slack.yaml
         ├── monitoring.yaml
+        ├── infrastructure.yaml
+        ├── docker_metrics.yaml
         ├── docker.yaml
         ├── media_tv.yaml
         └── alice.yaml</code></pre></div>
@@ -688,8 +689,8 @@ sudo chmod -R 755 homeassistant</code></pre></div>
       <div class="step-body">
         <h3><span class="num">2.2</span> Заполнить <code>.env</code><span class="tag key">суть</span></h3>
         <p>
-          В <code>compose.yaml</code> нет значений по умолчанию: часовой пояс
-          и адрес docker-socket-proxy берутся из <code class="path">.env</code>
+          В <code>compose.yaml</code> нет значений по умолчанию: часовой пояс, имя дома, IP сервера
+          и порт docker-socket-proxy берутся из <code class="path">.env</code>
           рядом с ним. В репозитории лежит только образец.
         </p>
         <div class="code"><button class="copy" type="button">копировать</button><pre><code>cd /volume1/docker/hh-homelab/homeassistant
@@ -705,10 +706,9 @@ sudo vi .env</code></pre></div>
           в базовой DSM нет: <code>nano</code> приезжает только
           из сторонних репозиториев.</div>
         <p>
-          Выправить нужно ровно одно: <code>TZ</code> под свой часовой пояс.
-          <code>DOCKERPROXY_BIND=127.0.0.1</code> оставьте как есть —
-          это адрес, на котором прокси слушает Docker API, и открывать
-          его дальше петли нельзя.
+          Задайте <code>TZ</code>, <code>HA_NAME</code> и <code>NAS_HOST</code>.
+          Укажите LAN-адрес NAS, даже если в media/.env указано BIND_ADDR=0.0.0.0.
+          Docker Proxy привязан к 127.0.0.1 в Compose. Его порт задаёт DOCKERPROXY_PORT.
         </p>
         <div class="note why"><b>Почему без умолчаний.</b> Забытый
           <code class="path">.env</code> должен ронять запуск, а не подставлять
@@ -735,10 +735,10 @@ sudo vi .env</code></pre></div>
       <div class="step-body">
         <h3><span class="num">2.3</span> Заполнить <code>secrets.yaml</code></h3>
         <p>
-          Переименуйте <code>secrets.yaml.example</code> в <code>secrets.yaml</code>.
-          Сейчас достаточно координат дома и MAC телевизора — он уже подставлен из вашего
-          конфига Keenetic (<code>AA:BB:CC:DD:EE:FF</code>). Вебхук Slack добавим в разделе 5,
-          пока оставьте строку-заглушку.
+          Скопируйте <code>config/secrets.yaml.example</code> в <code>config/secrets.yaml</code>.
+          Заполните координаты, высоту и два URL по <a href="slack.html">инструкции Slack</a>.
+          Для базового профиля больше ничего не требуется. Пакеты из <code>profiles/base.yaml</code>
+          работают без Marketplace, ТВ и Алисы. Встроенный опрос Docker использует локальный прокси.
         </p>
         <div class="code"><button class="copy" type="button">копировать</button><pre><code>sudo chmod 600 /volume1/docker/hh-homelab/homeassistant/config/secrets.yaml</code></pre></div>
       </div>
@@ -856,8 +856,7 @@ curl -m 3 http://192.168.3.53:2375/version
       <div class="step-body">
         <h3><span class="num">3.1</span> Создать владельца</h3>
         <p>
-          Имя, логин, длинный пароль. Название дома — <b>Home</b>, чтобы совпадало
-          с именем вашей Wi-Fi сети и не путаться потом. Местоположение можно указать
+          Имя, логин, длинный пароль. Название дома берётся из <code>HA_NAME</code>. Местоположение можно указать
           мышкой на карте, координаты подставятся в профиль.
         </p>
         <div class="note warn"><b>На экране «Найденные устройства»</b> Home Assistant, скорее
@@ -903,23 +902,14 @@ curl -m 3 http://192.168.3.53:2375/version
     <li class="step" data-key="s3-hacs">
       <label class="step-check"><input type="checkbox"><span class="box"></span></label>
       <div class="step-body">
-        <h3><span class="num">3.4</span> Установить HACS<span class="tag key">нужен дважды</span></h3>
-        <p>
-          HACS — каталог сторонних компонентов. Он понадобится в двух местах:
-          для <b>Monitor Docker</b> (метрики по каждому контейнеру, раздел 4) и для
-          <b>Yandex Smart Home</b> (Алиса, раздел 8). Ставим сразу, чтобы не
-          возвращаться.
-        </p>
-        <div class="code"><button class="copy" type="button">копировать</button><pre><code>sudo docker exec -it homeassistant bash -c "wget -O - https://get.hacs.xyz | bash -"
-sudo docker restart homeassistant</code></pre></div>
-        <p>
-          После перезапуска: <b>Настройки → Устройства и службы → Добавить интеграцию
-          → HACS</b>. Мастер попросит открыть <code>github.com/login/device</code>
-          и ввести код — HACS ходит в GitHub за репозиториями от вашего имени.
-        </p>
-        <div class="note crit"><b>Если код не принимается или страница не открывается</b> —
-          трафик NAS может уходить в туннель, и GitHub тогда отвечает не так, как
-          вы привыкли. Диагностика — раздел 9.1.</div>
+        <h3><span class="num">3.4</span> Проверить Marketplace</h3>
+        <p>Откройте <b>Настройки → Marketplace</b> под учётной записью администратора.
+          В Home Assistant 2026.12 каталог встроен и работает в Container.
+          С версии 2026.11 Home Assistant блокирует отдельную установку HACS.</p>
+        <p>Для чтения списка компонентов учётная запись GitHub не требуется.
+          Перед установкой проверьте автора и версию в
+          <a href="https://www.home-assistant.io/integrations/marketplace/">Marketplace</a>.
+          Сторонний код запускается с правами Home Assistant.</p>
       </div>
     </li>
 
@@ -954,23 +944,35 @@ sudo docker restart homeassistant</code></pre></div>
         <h3><span class="num">4.1</span> Подключить Synology DSM<span class="tag key">основа</span></h3>
         <p><b>Настройки → Устройства и службы → Добавить интеграцию → Synology DSM</b>:</p>
         <ul>
-          <li>хост: <code>192.168.3.53</code>, порт: <code>5001</code>;</li>
-          <li>SSL — <b>включить</b>, «Проверять сертификат» — <b>выключить</b>
-            (у DSM самоподписанный сертификат);</li>
-          <li>пользователь <code>hass</code> и его пароль; при запросе — код OTP.</li>
+          <li>Для контейнера в host-сети на том же NAS задайте <code>localhost</code>
+            и порт <code>5001</code>. Проверьте, что адрес ведёт на петлевой интерфейс NAS.</li>
+          <li>Включите SSL. Для проверки сертификата нужен доверенный издатель и совпадение имени.
+            Для локального подключения по петлевому интерфейсу с неподходящим сертификатом
+            можно отключить проверку только в этой интеграции.</li>
+          <li>Укажите служебного пользователя из шага 1.4 и его пароль. При запросе введите код OTP.</li>
         </ul>
-        <p>На следующем экране выберите тома и диски для мониторинга — берите все.</p>
-        <p>Появятся около сорока сущностей: загрузка CPU по составляющим, память,
-          температура NAS и каждого диска, статус SMART, оставшийся ресурс дисков,
-          занятое место на томах, скорость сети, аптайм, статус безопасности,
-          а также кнопки перезагрузки и выключения.</p>
-        <div class="note crit"><b>Обязательный шаг после подключения.</b> Имена сущностей
-          Synology строятся из имени NAS в DSM, а оно у вас может отличаться от
-          <code>ds725</code>. Откройте <b>Инструменты разработчика → Состояния</b>, отфильтруйте
-          по <code>temperature</code>, <code>volume</code>, <code>cpu</code> и подставьте
-          реальные <code>entity_id</code> в <code>packages/monitoring.yaml</code> —
-          там они помечены комментариями в автоматизациях 3.3–3.6, и в
-          <code>script.slack_report</code>.</div>
+        <p>Оставьте включёнными датчики. Включите также время последней загрузки и SMART обоих дисков,
+          если они доступны. Отключите кнопки, выбор режима вентилятора, переключатели и сущности обновлений DSM.
+          Проверьте новые сущности после обновлений интеграции.</p>
+        <div class="note crit"><b>Управление питанием.</b>
+          В версии 2026.12.2 даже после отключения кнопок у администраторов остаются действия
+          <code>synology_dsm.reboot</code> и <code>synology_dsm.shutdown</code>.
+          Чтобы убрать их для всех подключённых NAS, в каталоге <code>homeassistant/config</code>
+          выполните <code>mkdir -p custom_components</code> и
+          <code>ln -s ../local_integrations/hh_dsm_monitor custom_components/hh_dsm_monitor</code>.
+          При переносе из Git создайте ссылку повторно. Включите блок <code>dsm_monitor</code>
+          из <code>profiles/local.yaml.example</code> в <code>profiles/local.yaml</code>
+          и перезапустите HA. В разделе действий инструментов разработчика убедитесь, что обе команды отсутствуют.
+          Локальное дополнение <code>hh_dsm_monitor</code> удаляет их из реестра HA при запуске.
+          Права самой учётной записи в DSM сохраняются. После обновления HA повторите проверку.</div>
+        <p>В реестре сущностей приведите идентификаторы к именам из пакетов
+          <code>infrastructure.yaml</code>, <code>monitoring.yaml</code> и <code>slack.yaml</code>.
+          Сверьте номер диска и тома. Используйте статус диска для <code>sensor.ds725_drive_1_status</code>
+          и <code>sensor.ds725_drive_2_status</code>. Статус SMART доступен отдельно.
+          Проверьте также время загрузки <code>sensor.ds725_last_boot</code>.</p>
+        <p>Пока датчик температуры отвечает, автоматизация запрашивает общие показатели
+          DSM каждые пять минут. Это даёт повторное измерение до тревоги о десятиминутном перегреве.
+          При недоступности датчика продолжает работать штатный опрос интеграции.</p>
       </div>
     </li>
 
@@ -1005,50 +1007,96 @@ sudo docker restart homeassistant</code></pre></div>
       <div class="step-body">
         <h3><span class="num">4.3</span> Установить Monitor Docker<span class="tag key">метрики контейнеров</span></h3>
         <p>
-          <b>HACS → Интеграции → «⋮» → Пользовательские репозитории</b>, добавить
-          <code>ualex73/monitor_docker</code> с категорией Integration. Затем найти
-          «Monitor Docker» в списке, скачать и перезапустить Home Assistant.
+          В <b>Marketplace</b> найдите <b>Monitor Docker</b> из
+          <code>ualex73/monitor_docker</code>. Если он отсутствует, добавьте
+          <code>https://github.com/ualex73/monitor_docker</code> как пользовательский
+          репозиторий интеграций. Для добавления вручную нужен подключённый GitHub. Выберите
+          <a href="https://github.com/ualex73/monitor_docker/releases/tag/1.20">релиз 1.20</a>.
+          В манифесте этого тега указана версия <code>1.20b3</code>.
+          Оставьте <code>switchenabled</code> и <code>buttonenabled</code> выключенными.
+          Используйте только прокси <code>http://127.0.0.1:2375</code> с запретом POST.
         </p>
         <p>
-          Настройка уже лежит в <code>packages/docker.yaml</code> — компонент
-          конфигурируется через YAML, а не через интерфейс. После перезапуска в
+          После установки скопируйте <code>config/profiles/local.yaml.example</code>
+          в <code>config/profiles/local.yaml</code>. Если файл уже есть, добавьте только строку
+          <code>docker_metrics: !include ../packages/docker_metrics.yaml</code>.
+          Для ТВ и Алисы включайте строки <code>media_tv</code> и <code>alice</code>
+          по мере настройки. Проверьте конфигурацию и перезапустите HA. В
           <b>Инструментах разработчика → Состояния</b> отфильтруйте по
           <code>sensor.docker_</code>: должно быть около полусотни сущностей.
         </p>
+        <details>
+          <summary>Если Marketplace скачал компонент, но в журнале есть «Unable to install package aiodocker»</summary>
+          <p>Проверьте журнал после запуска. Успешная проверка YAML и работающий
+            <code>sensor.docker_down</code> ещё не означают, что загрузился Monitor Docker.
+            Для тега 1.20 нужны <code>aiodocker==0.25.0</code> и
+            <code>python-dateutil==2.9.0.post0</code>.</p>
+          <p>Если индекс PyPI недоступен, скачайте с
+            <a href="https://pypi.org/project/aiodocker/0.25.0/#files">официальной страницы релиза</a>
+            файл <code>aiodocker-0.25.0-py3-none-any.whl</code>. Сверьте SHA-256 и
+            поместите файл в <code>homeassistant/config/deps/hh-wheels/</code> на NAS.
+            Каталог исключён из Git. Для повторной установки из этого каталога в образе
+            HA 2026.12.2 выполните на NAS следующие команды.</p>
+          <div class="code"><button class="copy" type="button">копировать</button><pre><code>sudo docker exec -i homeassistant python3 - &lt;&lt;'PY'
+from hashlib import sha256
+from importlib.metadata import version
+from importlib.util import find_spec
+from pathlib import Path
+import os
+from homeassistant.util import package
+from packaging.version import Version
+
+wheel = Path("/config/deps/hh-wheels/aiodocker-0.25.0-py3-none-any.whl")
+digest = "0e11f39360cc69dd0a27621f15ffbf42010fb146628920e9aa8de449a9fcb0c5"
+if sha256(wheel.read_bytes()).hexdigest() != digest:
+    raise SystemExit("SHA-256 не совпадает")
+if find_spec("aiodocker") is not None:
+    raise SystemExit("aiodocker уже установлен, проверьте версию")
+if (version("python-dateutil") != "2.9.0.post0"
+        or Version(version("aiohttp")) &lt; Version("3.10")
+        or Version(version("six")) &lt; Version("1.5")):
+    raise SystemExit("Сначала проверьте зависимости")
+os.environ.update(UV_OFFLINE="1", UV_NO_INDEX="1", UV_NO_DEPS="1")
+constraints = Path(package.__file__).parents[1] / "package_constraints.txt"
+if not package.install_package(str(wheel), upgrade=False, constraints=str(constraints)):
+    raise SystemExit("Ошибка установки")
+PY</code></pre></div>
+          <p>После успешной установки проверьте импорт и конфигурацию, затем перезапустите
+            только Home Assistant. При пересоздании контейнера пакет может потребоваться
+            установить повторно. При обновлении компонента заново сверьте зависимости.</p>
+        </details>
         <div class="tablewrap">
           <table>
             <thead><tr><th>Сенсор</th><th>Что показывает</th></tr></thead>
             <tbody>
               <tr><td><code>sensor.docker_jellyfin_cpu</code></td><td>загрузка CPU этим контейнером, % (100 % = одно ядро)</td></tr>
               <tr><td><code>sensor.docker_jellyfin_memory</code></td><td>занятая память, МБ</td></tr>
-              <tr><td><code>sensor.docker_jellyfin_memory_percentage</code></td><td>она же в процентах</td></tr>
+              <tr><td><code>sensor.docker_jellyfin_memory_percent</code></td><td>она же в процентах</td></tr>
               <tr><td><code>sensor.docker_jellyfin_state</code></td><td><code>running</code> / <code>exited</code> / <code>paused</code></td></tr>
-              <tr><td><code>sensor.docker_jellyfin_uptime</code></td><td>когда контейнер стартовал</td></tr>
-              <tr><td><code>sensor.docker_containers_running</code></td><td>сколько из восьми работает</td></tr>
-              <tr><td><code>sensor.docker_top_cpu</code></td><td>самый прожорливый прямо сейчас, с именем в атрибуте</td></tr>
-              <tr><td><code>sensor.docker_top_ram</code></td><td>самый прожорливый по памяти, с именем в атрибуте</td></tr>
+              <tr><td><code>sensor.docker_jellyfin_up_time</code></td><td>когда контейнер стартовал</td></tr>
+              <tr><td><code>sensor.docker_containers_running</code></td><td>сколько контейнеров запущено</td></tr>
+              <tr><td><code>sensor.docker_top_cpu</code></td><td>лидер по CPU в последнем замере, с именем в атрибуте</td></tr>
+              <tr><td><code>sensor.docker_top_ram</code></td><td>лидер по памяти в последнем замере, с именем в атрибуте</td></tr>
               <tr><td><code>sensor.docker_down</code><span class="tag key">раз в минуту</span></td><td>сколько контейнеров лежит; в атрибутах — имена, причина остановки и признак нехватки памяти</td></tr>
             </tbody>
           </table>
         </div>
         <div class="note warn"><b>Сверьте суффиксы один раз.</b> Точные окончания
-          <code>_cpu</code>, <code>_memory</code>, <code>_memory_percentage</code>
+          <code>_cpu</code>, <code>_memory</code>, <code>_memory_percent</code>
           зависят от версии компонента. Сводные <code>sensor.docker_top_cpu</code> и
           <code>sensor.docker_top_ram</code> ищут сущности по маскам
           <code>_cpu$</code> и <code>_memory$</code> — если в вашей версии окончания
-          другие, поправьте маски в <code>packages/docker.yaml</code>, и всё
+          другие, поправьте маски в <code>packages/docker_metrics.yaml</code>, и всё
           остальное подхватится само.</div>
         <div class="code"><button class="copy" type="button">копировать</button><pre><code><span class="c"># Проверить быстрый сенсор состояния прямо в контейнере HA:</span>
 sudo docker exec homeassistant python3 /config/bin/docker_state.py
-<span class="c"># Ожидается строка JSON: {"down": 0, "running": 8, "total": 8, ...}</span></code></pre></div>
+<span class="c"># Ожидается строка JSON: {"down": 0, "running": 10, "total": 10, ...}</span></code></pre></div>
         <div class="note why"><b>Метрики снимаются раз в час.</b> В конфиге стоит
-          <code>scan_interval: 3600</code>. Статистика Docker — самая дорогая часть
-          опроса: демон открывает поток на каждый контейнер. Час вместо десяти секунд
-          убирает постоянную нагрузку с двухъядерного R1600 и уменьшает поток записей
-          в базу истории примерно в триста раз.
-          <p>Обратная сторона: у графиков CPU и памяти теперь 24 точки в сутки. Это
-          отвечает на вопрос «сколько контейнер ест обычно», но не на «что было
-          в 21:47». Нужна детализация — поставьте <code>scan_interval: 300</code>.</p></div>
+          <code>scan_interval: 3600</code>. Monitor Docker 1.20 запрашивает статистику
+          отдельно для каждого контейнера. Память видна сразу. CPU рассчитывается по разнице счётчиков между двумя опросами.
+          После перезапуска на первый результат отведите чуть больше часа.
+          Короткие пики между опросами можно пропустить. Если нужна детализация,
+          задайте <code>scan_interval: 300</code>.</div>
         <div class="note crit"><b>Падения при этом ловятся за минуту, а не за час.</b>
           Состояние контейнеров проверяет отдельный лёгкий скрипт
           <code>bin/docker_state.py</code>: один запрос
@@ -1065,13 +1113,13 @@ sudo docker exec homeassistant python3 /config/bin/docker_state.py
       <div class="step-body">
         <h3><span class="num">4.4</span> Свериться с HTTP-проверками</h3>
         <p>
-          Сравните <code>sensor.docker_containers_running</code> (должно быть 9)
+          Сравните <code>sensor.docker_containers_running</code> (10 для двух проектов с профилем Slack)
           с семью <code>binary_sensor.svc_*</code>. Расхождение — как раз тот случай,
           ради которого держим оба слоя: контейнер запущен, приложение внутри висит.
         </p>
         <p>Если какая-то из проверок в <code>off</code>, а сервис заведомо работает,
           подберите путь вручную:</p>
-        <div class="code"><button class="copy" type="button">копировать</button><pre><code>sudo docker exec homeassistant python3 /config/bin/http_check.py http://127.0.0.1:9696/ping
+        <div class="code"><button class="copy" type="button">копировать</button><pre><code>sudo docker exec homeassistant python3 /config/bin/http_check.py http://media-nas:9696/ping
 <span class="c"># ON — путь верный, OFF — попробуйте корневой /</span></code></pre></div>
       </div>
     </li>
@@ -1098,7 +1146,7 @@ sudo docker exec homeassistant python3 /config/bin/docker_state.py
               </tr>
               <tr>
                 <td><b>Sonarr</b></td>
-                <td>URL <code>http://127.0.0.1:8989</code>, API-ключ из Settings → General → Security</td>
+                <td>URL <code>http://192.168.3.53:8989</code>, API-ключ из Settings → General → Security</td>
                 <td>календарь будущих эпизодов; счётчики очереди и сериалов по необходимости. <a href="https://www.home-assistant.io/integrations/sonarr/">Настройка в UI</a>; HTTP-надзор работает независимо.</td>
               </tr>
               <tr>
@@ -1256,13 +1304,13 @@ data:
 • Процессор 11 % · память 47 % · 41 °C
 • Том volume1 занят на 63 %
 • Диски: норма
-• Работает с 2026-08-24T03:11:00
+• Работает с 24.08.2026 06:11 МСК
 
-<b>Контейнеры</b> — 9 из 9
+<b>Контейнеры</b> — 10 из 10
 • Все запущены
 • Простой за сутки: 0 мин
-• Больше всех процессора: Jellyfin (7.2 %)
-• Больше всех памяти: Radarr (312 MiB)
+• Максимум CPU: Jellyfin (7.2 %)
+• Максимум памяти: Radarr (312 MiB)
 
 <b>Сервисы</b> — 7 из 7 отвечают
 • Все отвечают
@@ -1276,7 +1324,9 @@ data:
           не отвечают на главный вопрос утренней сводки: а как всё работало ночью,
           пока вы спали. Сбой, который случился в три часа и починился сам к пяти,
           иначе остался бы незамеченным. Эти две строки считает интеграция
-          <code>history_stats</code> по журналу состояний.</div>
+          <code>history_stats</code> по журналу состояний. Если хотя бы одно значение
+          после округления превышает пять минут, сводка предупредит даже после
+          восстановления. Один сбой может попасть в обе строки. Складывать их нельзя.</div>
       </div>
     </li>
   </ol>
@@ -1598,7 +1648,7 @@ jellyfin_user_id: "a1b2c3d4e5f6..."</code></pre></div>
   | python3 -m json.tool | head -20</code></pre></div>
         <div class="note warn"><b>Если пришла ошибка 404</b>, у вас Jellyfin старше 10.10.
           Тогда в <code>packages/media_tv.yaml</code> замените <code>resource</code> на
-          <code>http://127.0.0.1:8096/Users/ВАШ_ID/Items/Resume</code> и уберите
+          <code>http://media-nas:8096/Users/ВАШ_ID/Items/Resume</code> и уберите
           параметр <code>userId</code> из секции <code>params</code>.</div>
         <p>После перезагрузки YAML сенсор <code>sensor.jellyfin_resume</code> должен
           показывать название серии или фильма — например,
@@ -1755,12 +1805,9 @@ jellyfin_user_id: "a1b2c3d4e5f6..."</code></pre></div>
     <li class="step" data-key="s8-1">
       <label class="step-check"><input type="checkbox"><span class="box"></span></label>
       <div class="step-body">
-        <h3><span class="num">8.1</span> Убедиться, что HACS на месте</h3>
-        <p>
-          HACS вы поставили на шаге 3.4 — он же принёс Monitor Docker в разделе 4.
-          Проверьте, что интеграция жива: <b>Настройки → Устройства и службы → HACS</b>,
-          ошибок быть не должно.
-        </p>
+        <h3><span class="num">8.1</span> Проверить доступ к Marketplace</h3>
+        <p>Откройте каталог из шага 3.4 и убедитесь, что поиск работает.
+          Для мониторинга NAS компоненты Яндекса не требуются.</p>
       </div>
     </li>
 
@@ -1769,7 +1816,7 @@ jellyfin_user_id: "a1b2c3d4e5f6..."</code></pre></div>
       <div class="step-body">
         <h3><span class="num">8.2</span> Поставить Yandex Smart Home</h3>
         <p>
-          <b>HACS → Интеграции → Поиск «Yandex Smart Home»</b> → Скачать → перезапустить
+          <b>Marketplace → Интеграции → Поиск «Yandex Smart Home»</b> → Скачать → перезапустить
           Home Assistant.
         </p>
         <p>Если в каталоге не нашлось — добавьте репозиторий вручную:
@@ -1875,7 +1922,7 @@ jellyfin_user_id: "a1b2c3d4e5f6..."</code></pre></div>
       <div class="step-body">
         <h3><span class="num">8.7</span> Спросить у Алисы температуру<span class="tag key">без доп. компонентов</span></h3>
         <p>
-          Пакет <code>packages/alice.yaml</code> создаёт три псевдонима с
+          Пакет <code>packages/infrastructure.yaml</code> создаёт три псевдонима с
           предсказуемыми именами: <code>sensor.server_temperature</code>,
           <code>sensor.server_cpu_load</code>, <code>sensor.server_ram_load</code>.
           Подставьте в них свои сенсоры Synology — там три строки в самом начале файла.
@@ -1903,7 +1950,7 @@ jellyfin_user_id: "a1b2c3d4e5f6..."</code></pre></div>
           без локального доступа к колонке. Изоляция сегментов остаётся нетронутой.
         </p>
         <ul>
-          <li><b>HACS → Интеграции</b>, найти «Yandex Station», скачать, перезапустить HA;</li>
+          <li><b>Marketplace → Интеграции</b>, найти «Yandex Station», скачать, перезапустить HA;</li>
           <li><b>Добавить интеграцию → Yandex Station</b>, вход по QR-коду — пароль
             компоненту не передаётся;</li>
           <li>появится <code>media_player</code> для Мини 3.</li>
@@ -1963,7 +2010,7 @@ jellyfin_user_id: "a1b2c3d4e5f6..."</code></pre></div>
         <p>
           Какая из них действует прямо сейчас, надёжнее не вспоминать, а спросить
           у сети. Это касается трёх вещей из этого чек-листа: Slack (раздел 5),
-          GitHub для HACS (раздел 8) и облака Yaha (раздел 8). По SSH на NAS:
+          GitHub для Marketplace (раздел 8) и облака Yaha (раздел 8). По SSH на NAS:
         </p>
         <div class="code"><button class="copy" type="button">копировать</button><pre><code>curl -s https://api.ipify.org; echo
 curl -sS -o /dev/null -w 'slack: %{http_code}\n' https://hooks.slack.com/
@@ -2185,7 +2232,7 @@ system configuration save</code></pre></div>
           <td><code class="path">home-assistant_v2.db</code></td><td>шаг 11.1</td></tr>
         <tr><td>сторонние компоненты</td>
           <td><code class="path">config/custom_components/</code></td>
-          <td>ставит заново HACS</td></tr>
+          <td>повторная установка через Marketplace</td></tr>
         <tr><td>настройки qBittorrent, базы Radarr и Prowlarr, метаданные
           и история просмотров Jellyfin</td>
           <td><code class="path">media/config/</code></td>
@@ -2385,7 +2432,7 @@ sudo docker compose config &gt;/dev/null &amp;&amp; sudo docker compose up -d</c
         <tr>
           <td>Сводные <code>docker_top_cpu</code> и <code>docker_top_ram</code> всегда 0</td>
           <td>в вашей версии компонента другие суффиксы entity_id</td>
-          <td>поправить маски <code>_cpu$</code> и <code>_memory$</code> в <code>packages/docker.yaml</code></td>
+          <td>поправить маски <code>_cpu$</code> и <code>_memory$</code> в <code>packages/docker_metrics.yaml</code></td>
         </tr>
         <tr>
           <td>Приставка включается, телевизор нет</td>
@@ -2468,7 +2515,7 @@ sudo docker compose config &gt;/dev/null &amp;&amp; sudo docker compose up -d</c
       Чтобы получить в интерфейсе переключатели «остановить» и кнопки «перезапустить»,
       поставьте <code>POST=1</code> у <code>dockerproxy</code> в <code>compose.yaml</code>
       и <code>switchenabled: true</code>, <code>buttonenabled: true</code> в
-      <code>packages/docker.yaml</code>. Взвесьте: всё, что сможет достучаться до
+      <code>packages/docker_metrics.yaml</code>. Взвесьте: всё, что сможет достучаться до
       <code>127.0.0.1:2375</code>, получит право останавливать ваши сервисы.
     </p>
     <p>
@@ -2560,19 +2607,27 @@ sudo docker compose config &gt;/dev/null &amp;&amp; sudo docker compose up -d</c
           <td><code class="path">config/packages/</code></td>
           <td>семь HTTP-проверок, сводные сенсоры, четыре пороговых признака
             (перегрев, процессор, место на томе — предупреждение и критика),
-            статистика простоя за сутки, шесть автоматизаций-сторожей</td>
+            статистика простоя за сутки, семь автоматизаций, включая опрос DSM</td>
         </tr>
         <tr>
           <td><code>packages/docker.yaml</code></td>
           <td><code class="path">config/packages/</code></td>
-          <td>Monitor Docker: по 5 сенсоров на контейнер раз в час, быстрая проверка
-            состояния раз в минуту, сводные «кто ест процессор и память»,
-            пять автоматизаций</td>
+          <td>Проверка состояния раз в минуту, четыре автоматизации</td>
+        </tr>
+        <tr>
+          <td><code>packages/docker_metrics.yaml</code></td>
+          <td><code class="path">config/packages/</code></td>
+          <td>Дополнительно через Monitor Docker, метрики ресурсов и одна автоматизация</td>
+        </tr>
+        <tr>
+          <td><code>packages/infrastructure.yaml</code></td>
+          <td><code class="path">config/packages/</code></td>
+          <td>Общие датчики температуры, CPU и памяти сервера</td>
         </tr>
         <tr>
           <td><code>packages/alice.yaml</code></td>
           <td><code class="path">config/packages/</code></td>
-          <td>псевдонимы метрик с предсказуемыми именами, фраза для колонки
+          <td>Фраза для колонки
             и скрипт голосового отчёта</td>
         </tr>
         <tr>
@@ -2629,7 +2684,7 @@ sudo docker compose config &gt;/dev/null &amp;&amp; sudo docker compose up -d</c
     при исправной системе, потере Docker, HTTP-сервиса и статуса диска. Схема
     Monitor Docker сверена с тегом <code>1.20</code>.
     <p>Доступа к работающему HA во время аудита не было: настройки интеграций,
-      фактические версии HACS, токены, доставка вебхуков и реакция устройств
+      фактические версии компонентов, токены, доставка вебхуков и реакция устройств
       требуют проверки на NAS. Соответствие YAML ветке main этого не подтверждает.</p></div>
   <h3 class="sub">Что исправлено</h3>
   <ul>
@@ -2664,21 +2719,26 @@ sudo docker compose config &gt;/dev/null &amp;&amp; sudo docker compose up -d</c
       текст CPU-уведомления и правило в проверке сущностей.</li>
   </ul>
   <h3 class="sub">Реестр всех автоматизаций</h3>
+  <p>Реестр и порядок приёмки ниже обновлены для 1.5.0. В базовом профиле
+    работают 14 автоматизаций. Пакет <code>docker_metrics</code> добавляет
+    контроль CPU контейнеров, а <code>media_tv</code> — четыре сценария ТВ.</p>
   <div class="tablewrap"><table>
     <thead><tr><th>Идентификатор</th><th>Условие и ожидаемое поведение</th></tr></thead>
     <tbody>
       <tr><td><code>mon_service_down</code></td><td>HTTP off 5 минут; отдельное критическое сообщение для каждого сервиса</td></tr>
       <tr><td><code>mon_service_up</code></td><td>HTTP on 1 минуту после off не короче 5 минут; короткие рестарты молчат</td></tr>
+      <tr><td><code>mon_dsm_refresh</code></td><td>Каждые 5 минут обновляет группу показателей DSM, пока доступна температура NAS</td></tr>
       <tr><td><code>mon_nas_temperature</code></td><td>Температура &gt;60 °C 10 минут; повтор в 10:00, пока признак on</td></tr>
       <tr><td><code>mon_nas_cpu</code></td><td>CPU NAS &gt;90 % 20 минут; повтор в 10:00</td></tr>
       <tr><td><code>mon_volume_space</code></td><td>Том &gt;85 % предупреждение, &gt;93 % критический уровень; повтор в 10:00</td></tr>
-      <tr><td><code>mon_disk_health</code></td><td>Любой известный статус кроме normal 5 минут; параллельно для двух дисков</td></tr>
+      <tr><td><code>mon_disk_health</code></td><td>Общий статус или SMART любого из двух дисков отклоняется от normal 5 минут. Недоступные показания отмечаются в сводке</td></tr>
       <tr><td><code>docker_container_down</code></td><td>Список остановленных изменился и стабилен 2 минуты; учитывает повторное падение другого контейнера</td></tr>
       <tr><td><code>docker_container_restarting</code></td><td>Хотя бы один restarting наблюдается 3 минуты; короткие промежутки между минутными опросами не видны</td></tr>
       <tr><td><code>docker_container_recovered</code></td><td>Признак проблемы on→off плюс 1 минута; проверяется доступность прокси и ненулевое число наблюдаемых контейнеров</td></tr>
       <tr><td><code>docker_proxy_unreachable</code></td><td>Атрибут error непустой или сенсор unknown/unavailable 5 минут; отдельное предупреждение о потере наблюдения</td></tr>
       <tr><td><code>docker_container_cpu_hog</code></td><td>Максимум CPU контейнеров &gt;150 % 65 минут; значение на часовых измерениях, после перехода через порог</td></tr>
       <tr><td><code>slack_ha_started</code></td><td>Старт HA, задержка 2 минуты; подтверждает запуск HA, не здоровье всего стека</td></tr>
+      <tr><td><code>slack_notifier_failed</code></td><td>При недоступности очереди 3 минуты отправляет тревогу напрямую в Slack</td></tr>
       <tr><td><code>slack_daily_report</code></td><td>Сводка в 09:00 по Europe/Moscow; неизвестные данные перечисляются отдельно</td></tr>
       <tr><td><code>tv_lg_wol</code></td><td>webostv.turn_on для LG; два magic-пакета с интервалом 2 секунды</td></tr>
       <tr><td><code>tv_night_idle_off</code></td><td>Каждые 15 минут в интервале 00:30–06:00: 20 минут простоя, защита off, просмотр подтверждённо off</td></tr>
@@ -2692,25 +2752,28 @@ sudo docker compose config &gt;/dev/null &amp;&amp; sudo docker compose up -d</c
       <code>sudo docker compose up -d</code> в каталоге homeassistant:
       новое окружение требует пересоздания контейнера. Если на NAS есть местные
       изменения вне git, предварительно сохраните их.</li>
-    <li>В HA проверьте YAML, список ремонтов и журнал. Включены все 17 автоматизаций;
-      есть действия <code>script.slack_notify</code>, <code>webostv.command</code>
-      и <code>wake_on_lan.send_magic_packet</code>.</li>
-    <li>Сверьте имена DSM и пяти сущностей ТВ с состояниями HA. В Monitor Docker
+    <li>В HA проверьте YAML, список ремонтов и журнал. Сверьте включённые
+      автоматизации с профилем и проверьте наличие <code>script.slack_notify</code>.
+      Действия <code>webostv.command</code> и <code>wake_on_lan.send_magic_packet</code>
+      нужны только при подключении ТВ.</li>
+    <li>Сверьте имена датчиков DSM, включая SMART обоих дисков.
+      Если подключён Monitor Docker,
       ожидаются <code>sensor.docker_cpu</code>, <code>sensor.docker_memory</code>,
       <code>sensor.docker_homeassistant_*</code> и <code>sensor.docker_dockerproxy_*</code>.
       Уже переименованные в интерфейсе сущности могут отличаться — это нужно
       согласовать с YAML. CPU Monitor Docker после запуска может появиться
       только после следующего часового измерения: для расчёта нужны две точки.</li>
-    <li>Обновите дашборд вставкой исправленного YAML через интерфейс:
-      <code>git pull</code> не меняет сохранённую в UI панель.</li>
+    <li>Если подключена панель «Инфраструктура», проверьте четыре вкладки
+      и актуальность статуса контейнеров после минутного опроса. Панели,
+      созданные вручную в интерфейсе, обновляются отдельно.</li>
     <li>Запустите тестовое уведомление Slack и <code>script.slack_report</code>.
-      При исправной системе должно быть 9 контейнеров и 7 HTTP-проверок;
+      В полном стеке с профилем Slack должно быть 10 контейнеров и 7 HTTP-проверок;
       пустые данные должны быть явно обозначены.</li>
-    <li>Проверьте Jellyfin и YouTube по очереди: при просмотре
+    <li>Если подключён ТВ, проверьте Jellyfin и YouTube по очереди: при просмотре
       <code>tv_watching=on</code>, при подтверждённой паузе — off.
       Если сессия Jellyfin пропадает при открытом клиенте, сначала исправьте
       интеграцию; автоматическое выключение в этом случае блокируется.</li>
-    <li>Продолжите заранее приостановленный фильм и сравните позицию.
+    <li>Для проверки ТВ продолжите заранее приостановленный фильм и сравните позицию.
       Проверьте трассировку: свежий REST, сессия GX1, правильный ID, затем seek.
       Для ночного сценария проверьте три исхода: возобновление play, включение
       защиты за время предупреждения и проигнорированная приложением пауза.</li>
@@ -2723,8 +2786,9 @@ sudo docker compose config &gt;/dev/null &amp;&amp; sudo docker compose up -d</c
     не наблюдается. HTTP 401/403 означает доступный HTTP-сервер, но не подтверждает
     прикладную работу. Ночные сценарии рассчитаны на Jellyfin и YouTube через GX1;
     для игр, эфира и приложений без достоверного состояния используйте защиту.
-    Если остановлен сам HA, сообщения из него не придут: внешний пульс остаётся
-    отдельной задачей из <a href="roadmap.html">дорожной карты</a>.</div>
+    При остановке HA локальные сообщения прекратятся. Если подключён
+    <a href="roadmap.html#внешний-пульс">внешний контроль</a>, о потере сигнала
+    сообщит Healthchecks.io.</div>
   <p>Основания:
     <a href="https://www.home-assistant.io/docs/automation/trigger/">семантика триггеров и перезапусков HA</a>,
     <a href="https://github.com/home-assistant/core/blob/2026.10.0/homeassistant/components/jellyfin/media_player.py">play_media и seek в Jellyfin HA 2026.10.0</a>,

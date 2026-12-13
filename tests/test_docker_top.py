@@ -87,7 +87,7 @@ RAM_ROWS = [
 
 def test_winner_is_a_real_container_not_the_aggregate() -> None:
     """Ровно тот случай, что уехал в сводку 20 сентября."""
-    template = sensor("docker.yaml", "docker_top_cpu")["attributes"]["container"]
+    template = sensor("docker_metrics.yaml", "docker_top_cpu")["attributes"]["container"]
     assert render(template, CPU_ROWS) == "jellyfin"
 
 
@@ -96,12 +96,12 @@ def test_aggregate_name_never_leaks_into_the_summary() -> None:
     Отдельно от предыдущего: там проверено, кто победил, здесь — что
     в сообщение не попадёт слово, которое человек прочитает как контейнер.
     """
-    template = sensor("docker.yaml", "docker_top_cpu")["attributes"]["container"]
+    template = sensor("docker_metrics.yaml", "docker_top_cpu")["attributes"]["container"]
     assert render(template, CPU_ROWS) not in ("top", "top CPU", "Docker top CPU", "—")
 
 
 def test_state_counts_containers_only() -> None:
-    template = sensor("docker.yaml", "docker_top_cpu")["state"]
+    template = sensor("docker_metrics.yaml", "docker_top_cpu")["state"]
     assert render(template, CPU_ROWS) == "3.0", "максимум берётся не у контейнеров"
 
 
@@ -111,7 +111,7 @@ def test_memory_aggregate_is_guarded_too() -> None:
     '_memory$'. Проверка держит замысел, а не совпадение — строка
     с явным исключением должна остаться и после любого переименования.
     """
-    template = sensor("docker.yaml", "docker_top_ram")["attributes"]["container"]
+    template = sensor("docker_metrics.yaml", "docker_top_ram")["attributes"]["container"]
     assert render(template, RAM_ROWS) == "jellyfin"
     assert "sensor.docker_top_ram" in template, (
         "исключение агрегата пропало — переименование сенсора вернёт ошибку CPU"
@@ -121,13 +121,13 @@ def test_memory_aggregate_is_guarded_too() -> None:
 @pytest.mark.parametrize("unique_id", ["docker_top_cpu", "docker_top_ram"])
 def test_no_sensor_at_all_does_not_break_the_template(unique_id: str) -> None:
     """Пустой список — не повод уронить сводку: должно получиться «—»."""
-    template = sensor("docker.yaml", unique_id)["attributes"]["container"]
+    template = sensor("docker_metrics.yaml", unique_id)["attributes"]["container"]
     assert render(template, []) == "—"
 
 
 @pytest.mark.parametrize("unique_id", ["docker_top_cpu", "docker_top_ram"])
 def test_no_metrics_means_unavailable_not_zero(unique_id: str) -> None:
-    template = sensor("docker.yaml", unique_id)["availability"]
+    template = sensor("docker_metrics.yaml", unique_id)["availability"]
     assert render(template, []) == "False"
     rows = CPU_ROWS if unique_id == "docker_top_cpu" else RAM_ROWS
     assert render(template, rows) == "True"

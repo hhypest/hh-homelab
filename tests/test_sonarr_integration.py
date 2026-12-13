@@ -27,8 +27,8 @@ def test_sonarr_has_http_supervision_and_dashboard_metrics():
     checks = [row["binary_sensor"] for row in monitoring["command_line"] if "binary_sensor" in row]
     sonarr = [row for row in checks if row["unique_id"] == "svc_sonarr_http"]
     assert len(sonarr) == 1
-    assert "127.0.0.1:8989/ping" in sonarr[0]["command"]
-    assert "sonarr" in package("docker.yaml")["monitor_docker"][0]["containers"]
+    assert "media-nas:8989/ping" in sonarr[0]["command"]
+    assert "sonarr" in package("docker_metrics.yaml")["monitor_docker"][0]["containers"]
     dashboard = (ROOT / "homeassistant/dashboard-infrastructure.yaml").read_text(encoding="utf-8")
     for entity in ("binary_sensor.svc_sonarr", "sensor.docker_sonarr_cpu", "sensor.docker_sonarr_memory"):
         assert entity in dashboard

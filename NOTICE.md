@@ -63,7 +63,7 @@ CC BY 4.0 разрешает копировать, переделывать и �
 | FlareSolverr | MIT | [FlareSolverr/FlareSolverr](https://github.com/FlareSolverr/FlareSolverr) |
 | docker-socket-proxy | Apache-2.0 | [Tecnativa/docker-socket-proxy](https://github.com/Tecnativa/docker-socket-proxy) |
 
-Компоненты, которые ставит HACS, — они не в этом репозитории, но без них
+Компоненты из Marketplace, — они не в этом репозитории, но без них
 часть конфигурации не работает:
 
 | Компонент | Лицензия | Где лежит |
@@ -84,7 +84,7 @@ GPL-3.0. Сборки: [linuxserver](https://github.com/linuxserver).
 
 Сами образы в репозитории не хранятся — они подтягиваются из публичных
 реестров по тегам, закреплённым в `compose.yaml`. Исходники компонентов
-HACS тоже не хранятся: их ставит и обновляет сам HACS.
+Marketplace тоже не хранятся. Их устанавливают и обновляют отдельно.
 
 ---
 

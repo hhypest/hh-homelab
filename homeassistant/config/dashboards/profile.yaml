@@ -1,0 +1,48 @@
+# Подключается только из profiles/local.yaml. Ресурсы остаются в ведении Marketplace.
+lovelace:
+  dashboards:
+    hh-home:
+      mode: yaml
+      title: Инфраструктура
+      icon: mdi:server-network
+      show_in_sidebar: true
+      filename: dashboards/hh-home.yaml
+
+frontend:
+  themes:
+    HH Home:
+      ha-card-border-radius: 22px
+      ha-card-border-width: 1px
+      ha-card-box-shadow: none
+      ha-card-background: var(--card-background-color)
+      ha-card-border-color: var(--divider-color)
+      ha-card-header-font-size: 18px
+      state-icon-color: var(--primary-color)
+      bubble-border-radius: 20px
+      bubble-main-background-color: var(--card-background-color)
+      lovelace-background: var(--primary-background-color)
+      modes:
+        dark:
+          primary-background-color: "#101618"
+          secondary-background-color: "#233031"
+          card-background-color: "#1b2228"
+          primary-text-color: "#eef5f7"
+          secondary-text-color: "#acbfc6"
+          primary-color: "#72e8be"
+          hh-blue: "#a5c8f7"
+          hh-hero: "linear-gradient(115deg, #182927 10%, #21544d)"
+          error-color: "#ff8089"
+          warning-color: "#ffb454"
+          divider-color: "#303b40"
+        light:
+          primary-background-color: "#f1f5f4"
+          secondary-background-color: "#e5efeb"
+          card-background-color: "#ffffff"
+          primary-text-color: "#192e30"
+          secondary-text-color: "#496166"
+          primary-color: "#006953"
+          hh-blue: "#295888"
+          hh-hero: "linear-gradient(115deg, #e1f4ef, #c0e8df)"
+          error-color: "#b32839"
+          warning-color: "#8f4800"
+          divider-color: "#dce6e3"

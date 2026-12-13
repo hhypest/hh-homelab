@@ -47,6 +47,8 @@ homeassistant/config/.storage/
 homeassistant/config/.cloud/
 homeassistant/config/.uuid
 homeassistant/config/.HA_VERSION
+homeassistant/config/.ha_run.lock
+homeassistant/config/profiles/local.yaml
 homeassistant/config/home-assistant.log*
 homeassistant/config/home-assistant_v2.db*
 homeassistant/config/backups/
@@ -63,7 +65,7 @@ homeassistant/config/ip_bans.yaml
 homeassistant/config/known_devices.yaml
 
 # --- Сторонние компоненты ----------------------------------------------------
-# HACS ставит их сам, у каждого свой репозиторий и своя лицензия.
+# Marketplace ставит их сам, у каждого свой репозиторий и своя лицензия.
 # Версии зафиксированы в README, а не копией исходников.
 homeassistant/config/custom_components/
 homeassistant/config/www/community/

@@ -5,7 +5,7 @@
 #
 #   1. Synology DSM       — CPU, RAM, температура, тома, диски, SMART, сеть,
 #                           аптайм, статус безопасности. Настраивается в UI.
-#   2. Monitor Docker     — метрики по каждому контейнеру, см. packages/docker.yaml
+#   2. Monitor Docker     — метрики по каждому контейнеру, см. packages/docker_metrics.yaml
 #   3. Command line       — HTTP-пинг каждого сервиса стека: живой ли он
 #                           на самом деле, а не «контейнер запущен».
 #   4. Jellyfin / Radarr / Sonarr / qBittorrent — прикладные интеграции (шаг 4.4).
@@ -18,7 +18,7 @@
 # -----------------------------------------------------------------------------
 # 1. HTTP-проверки сервисов
 # -----------------------------------------------------------------------------
-# HA работает в host-сети NAS, поэтому все сервисы доступны на 127.0.0.1.
+# В Compose имя media-nas указывает на адрес NAS. FlareSolverr остаётся на петле.
 # Префикс "svc " в имени даёт предсказуемые entity_id: binary_sensor.svc_*
 # — по нему автоматизации и сводки находят все проверки разом.
 #
@@ -32,7 +32,9 @@ command_line:
   - binary_sensor:
       name: "svc qBittorrent"
       unique_id: svc_qbittorrent_http
-      command: "python3 /config/bin/http_check.py http://127.0.0.1:9080/"
+      command: "python3 /config/bin/http_check.py http://media-nas:9080/ --json"
+      value_template: "{{ value_json.status }}"
+      json_attributes: [response_ms, http_code]
       device_class: connectivity
       scan_interval: 60
       command_timeout: 15
@@ -40,7 +42,9 @@ command_line:
   - binary_sensor:
       name: "svc Prowlarr"
       unique_id: svc_prowlarr_http
-      command: "python3 /config/bin/http_check.py http://127.0.0.1:9696/ping"
+      command: "python3 /config/bin/http_check.py http://media-nas:9696/ping --json"
+      value_template: "{{ value_json.status }}"
+      json_attributes: [response_ms, http_code]
       device_class: connectivity
       scan_interval: 60
       command_timeout: 15
@@ -48,7 +52,9 @@ command_line:
   - binary_sensor:
       name: "svc Radarr"
       unique_id: svc_radarr_http
-      command: "python3 /config/bin/http_check.py http://127.0.0.1:7878/ping"
+      command: "python3 /config/bin/http_check.py http://media-nas:7878/ping --json"
+      value_template: "{{ value_json.status }}"
+      json_attributes: [response_ms, http_code]
       device_class: connectivity
       scan_interval: 60
       command_timeout: 15
@@ -56,7 +62,9 @@ command_line:
   - binary_sensor:
       name: "svc Sonarr"
       unique_id: svc_sonarr_http
-      command: "python3 /config/bin/http_check.py http://127.0.0.1:8989/ping"
+      command: "python3 /config/bin/http_check.py http://media-nas:8989/ping --json"
+      value_template: "{{ value_json.status }}"
+      json_attributes: [response_ms, http_code]
       device_class: connectivity
       scan_interval: 60
       command_timeout: 15
@@ -64,7 +72,9 @@ command_line:
   - binary_sensor:
       name: "svc FlareSolverr"
       unique_id: svc_flaresolverr_http
-      command: "python3 /config/bin/http_check.py http://127.0.0.1:8191/"
+      command: "python3 /config/bin/http_check.py http://127.0.0.1:8191/ --json"
+      value_template: "{{ value_json.status }}"
+      json_attributes: [response_ms, http_code]
       device_class: connectivity
       scan_interval: 120
       command_timeout: 15
@@ -72,7 +82,9 @@ command_line:
   - binary_sensor:
       name: "svc Jellyfin"
       unique_id: svc_jellyfin_http
-      command: "python3 /config/bin/http_check.py http://127.0.0.1:8096/health"
+      command: "python3 /config/bin/http_check.py http://media-nas:8096/health --json"
+      value_template: "{{ value_json.status }}"
+      json_attributes: [response_ms, http_code]
       device_class: connectivity
       scan_interval: 60
       command_timeout: 15
@@ -80,7 +92,9 @@ command_line:
   - binary_sensor:
       name: "svc Seerr"
       unique_id: svc_seerr_http
-      command: "python3 /config/bin/http_check.py http://127.0.0.1:5055/api/v1/status"
+      command: "python3 /config/bin/http_check.py http://media-nas:5055/api/v1/status --json"
+      value_template: "{{ value_json.status }}"
+      json_attributes: [response_ms, http_code]
       device_class: connectivity
       scan_interval: 60
       command_timeout: 15
@@ -274,6 +288,23 @@ automation:
           text: "**{{ trigger.to_state.name | replace('svc ', '') }}** снова отвечает."
           level: ok
 
+  # У DSM один цикл опроса для температуры, нагрузки и дисков. Штатные
+  # 15 минут длиннее выдержки перегрева. Обновляем один датчик каждые
+  # пять минут, чтобы запросить весь набор без дублирования запросов.
+  - id: mon_dsm_refresh
+    alias: "Мониторинг: обновление датчиков DSM"
+    mode: single
+    triggers:
+      - trigger: time_pattern
+        minutes: "/5"
+    conditions:
+      - condition: template
+        value_template: "{{ is_number(states('sensor.ds725_temperature')) }}"
+    actions:
+      - action: homeassistant.update_entity
+        target:
+          entity_id: sensor.ds725_temperature
+
   # --- 3.3 Перегрев NAS -------------------------------------------------------
   # ВНИМАНИЕ: имена сенсоров Synology DSM зависят от имени NAS в DSM.
   # После шага 4.1 откройте Инструменты разработчика → Состояния,
@@ -361,27 +392,35 @@ automation:
   - id: mon_disk_health
     alias: "Мониторинг: здоровье дисков"
     description: >-
-      Ловим любое отклонение SMART-статуса от «normal».
-      Список entity_id заполните после шага 4.1 — их видно в карточке
-      устройства Synology DSM.
-    # Оба диска могут сменить статус одновременно; второе сообщение нужно.
+      Отслеживаем общий статус и SMART независимо. Проверьте идентификаторы
+      и включите диагностические датчики SMART обоих дисков в Synology DSM.
+    # Общий статус и SMART обоих дисков могут измениться в одном опросе.
     mode: parallel
-    max: 2
+    max: 4
     triggers:
       - trigger: state
         entity_id:
           - sensor.ds725_drive_1_status
           - sensor.ds725_drive_2_status
+          - sensor.ds725_drive_1_smart_status
+          - sensor.ds725_drive_2_smart_status
         # not_to гарантирует, что не сработаем на unknown при перезапуске
         not_to:
           - "normal"
           - "unknown"
           - "unavailable"
+          - ""
+          - "none"
         for: "00:05:00"
     actions:
       - action: script.slack_notify
         data:
-          title: "Диск сообщает о проблеме"
+          title: >-
+            {% if '_smart_status' in trigger.entity_id %}
+              SMART · диск {{ 1 if '_drive_1_' in trigger.entity_id else 2 }}
+            {% else %}
+              Диск сообщает о проблеме
+            {% endif %}
           text: >-
             {{ trigger.to_state.name }} → **{{ trigger.to_state.state }}**.
             Откройте DSM → Менеджер хранения → HDD/SSD и проверьте SMART.

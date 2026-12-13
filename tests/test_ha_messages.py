@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import html
 import re
+from datetime import datetime, timedelta, timezone
 
 import jinja2
 import pytest
@@ -145,9 +146,29 @@ def test_summary_never_prints_unknown(missing: str) -> None:
 
 
 def test_summary_still_prints_a_real_boot_time() -> None:
-    """Обратная сторона: живое значение не должно попасть под ту же гребёнку."""
-    lines = summary(booted="1 сентября, 10:00")
-    assert any(line.lstrip("• ") == "Работает с 1 сентября, 10:00" for line in lines), lines
+    """Датчик DSM возвращает UTC. В Москве к этому моменту уже следующие сутки."""
+    env = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    moscow = timezone(timedelta(hours=3))
+
+    def as_datetime(value, default):
+        try:
+            return datetime.fromisoformat(value)
+        except ValueError:
+            return default
+
+    template = env.from_string(script_var("slack.yaml", "slack_report", "booted"))
+
+    def booted(raw):
+        return template.render(
+            states={"sensor.ds725_last_boot": raw}.__getitem__,
+            as_datetime=as_datetime,
+            as_local=lambda dt: dt.astimezone(moscow),
+        ).strip()
+
+    lines = summary(booted=booted("2026-08-31T21:11:00+00:00"))
+    assert any(line.lstrip("• ") == "Работает с 01.09.2026 00:11 МСК" for line in lines), lines
+    for missing in ("unknown", "unavailable", "", "invalid"):
+        assert booted(missing) == "unknown"
 
 
 def test_each_down_container_on_its_own_line() -> None:
@@ -190,8 +211,8 @@ def test_summary_matches_the_documentation_sample() -> None:
         **SUMMARY,
         "cont_down": 0, "cont_detail": [], "svc_down": [],
         "cpu": "11", "ram": "47", "nas_temp": 41.0, "vol_used": 63.2,
-        "cont_running": 9, "cont_total": 9, "top_cpu": "Jellyfin", "top_ram": "Radarr",
-        "booted": "2026-08-24T03:11:00",
+        "cont_running": 10, "cont_total": 10, "top_cpu": "Jellyfin", "top_ram": "Radarr",
+        "booted": "24.08.2026 06:11 МСК",
         "states": lambda name: {
             "sensor.docker_top_cpu": "7.2", "sensor.docker_top_ram": "312",
         }.get(name, "0"),

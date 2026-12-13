@@ -104,6 +104,15 @@ def test_automation_waits_for_a_sensor_transition_not_a_number(unique_id, ident,
     entities = {t.get("entity_id") for t in entry["triggers"]}
     assert f"binary_sensor.{unique_id}" in entities
 
+    # Обе выдержки должны включать повторное измерение, а не только таймер.
+    delay = sensor("monitoring.yaml", unique_id).get("delay_on")
+    if delay:
+        poll = automation("monitoring.yaml", "mon_dsm_refresh")
+        assert poll["triggers"] == [{"trigger": "time_pattern", "minutes": "/5"}]
+        assert int(delay.split(":")[1]) > 5
+        assert poll["actions"] == [{"action": "homeassistant.update_entity",
+                                    "target": {"entity_id": "sensor.ds725_temperature"}}]
+
 
 @pytest.mark.parametrize(("_uid", "ident", "_threshold"), THRESHOLDS)
 def test_threshold_is_repeated_not_announced_once(_uid, ident, _threshold) -> None:
@@ -179,4 +188,4 @@ def test_restart_loop_is_taken_from_the_minute_source() -> None:
     assert command["scan_interval"] <= 60
 
     # А Monitor Docker — раз в час, и это осознанный размен, см. шапку файла.
-    assert data["monitor_docker"][0]["scan_interval"] == 3600
+    assert parse("docker_metrics.yaml")["monitor_docker"][0]["scan_interval"] == 3600

@@ -146,7 +146,9 @@ script:
           # «Работает с unknown». Список nas_ok собран руками, и добавить
           # в тело новую строку, забыв про него, ничего не мешает — за этим
           # теперь следит test_summary_never_prints_unknown.
-          booted: "{{ states('sensor.ds725_last_boot') }}"
+          booted: >-
+            {% set boot = as_datetime(states('sensor.ds725_last_boot'), none) %}
+            {{ as_local(boot).strftime('%d.%m.%Y %H:%M') ~ ' МСК' if boot is not none else 'unknown' }}
           vol_used: "{{ states('sensor.ds725_volume_1_volume_used') | float(0) }}"
           nas_temp: "{{ states('sensor.ds725_temperature') | float(0) }}"
           # Приведение | float(0) превращает недоступный сенсор в ноль,
@@ -168,12 +170,20 @@ script:
             {% set hours = states('sensor.docker_downtime_24h') %}
             {{ (hours | float * 60) | round | int if is_number(hours) else 'нет данных' }}
           disks: >-
-            {{ [states('sensor.ds725_drive_1_status'),
-                states('sensor.ds725_drive_2_status')]
-               | reject('in', ['normal', 'unknown', 'unavailable']) | list }}
+            {% set checks = [
+              ('Диск 1', states('sensor.ds725_drive_1_status')),
+              ('Диск 2', states('sensor.ds725_drive_2_status')),
+              ('SMART · диск 1', states('sensor.ds725_drive_1_smart_status')),
+              ('SMART · диск 2', states('sensor.ds725_drive_2_smart_status'))] %}
+            {% set result = namespace(items=[]) %}
+            {% for label, status in checks if status not in ['normal', 'unknown', 'unavailable', 'none', ''] %}
+              {% set result.items = result.items + [label ~ ' — ' ~ status] %}
+            {% endfor %}
+            {{ result.items }}
           disks_ok: >-
-            {{ states('sensor.ds725_drive_1_status') not in ['unknown', 'unavailable', '']
-               and states('sensor.ds725_drive_2_status') not in ['unknown', 'unavailable', ''] }}
+            {{ [states('sensor.ds725_drive_1_status'), states('sensor.ds725_drive_2_status'),
+                states('sensor.ds725_drive_1_smart_status'), states('sensor.ds725_drive_2_smart_status')]
+               | select('in', ['unknown', 'unavailable', 'none', '']) | list | count == 0 }}
 
       - variables:
           # --- один общий вердикт в первой строке ---
@@ -186,7 +196,7 @@ script:
               🔴 Есть проблемы прямо сейчас
             {% elif svc_unknown | count > 0 or svc_total | int != 7
                     or disks_ok not in [true, 'True', 'true'] %}
-              ⚠️ Не все данные получены — проверьте HTTP-сенсоры и статусы дисков
+              ⚠️ Не все данные получены — проверьте HTTP-сенсоры, статусы дисков и SMART
             {% elif svc_down_min == 'нет данных' or cont_down_min == 'нет данных' %}
               ⚠️ Нет данных о простое за сутки
             {% elif svc_down_min | int > 5 or cont_down_min | int > 5
@@ -223,9 +233,9 @@ script:
             • Все запущены
             {% endif -%}
             • Простой за сутки: {{ cont_down_min ~ ' мин' if cont_down_min != 'нет данных' else 'нет данных' }}
-            • Больше всех процессора: {% if states('sensor.docker_top_cpu') not in ['unknown', 'unavailable']
+            • Максимум CPU: {% if states('sensor.docker_top_cpu') not in ['unknown', 'unavailable']
               %}{{ top_cpu }} ({{ states('sensor.docker_top_cpu') }} %){% else %}нет данных{% endif %}
-            • Больше всех памяти: {% if states('sensor.docker_top_ram') not in ['unknown', 'unavailable']
+            • Максимум памяти: {% if states('sensor.docker_top_ram') not in ['unknown', 'unavailable']
               %}{{ top_ram }} ({{ states('sensor.docker_top_ram') }} MiB){% else %}нет данных{% endif %}
 
             **Сервисы** — {{ svc_running }} из {{ svc_total }} отвечают
@@ -270,7 +280,9 @@ automation:
           text: >-
             Сущностей загружено: {{ states | count }}.
             Контейнеров под наблюдением:
-            {{ states('sensor.docker_containers_total') }}.
+            {{ state_attr('sensor.docker_down', 'total')
+               if state_attr('sensor.docker_down', 'total') | int(0) > 0
+               and not state_attr('sensor.docker_down', 'error') else 'нет данных' }}.
           level: ok
 
   # ---------------------------------------------------------------------------
