@@ -65,7 +65,7 @@ homeassistant/config/ip_bans.yaml
 homeassistant/config/known_devices.yaml
 
 # --- Сторонние компоненты ----------------------------------------------------
-# HACS ставит их сам, у каждого свой репозиторий и своя лицензия.
+# Marketplace ставит их сам, у каждого свой репозиторий и своя лицензия.
 # Версии зафиксированы в README, а не копией исходников.
 homeassistant/config/custom_components/
 homeassistant/config/www/community/

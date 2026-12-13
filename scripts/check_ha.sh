@@ -8,7 +8,7 @@ image=$(docker compose -f homeassistant/compose.yaml --env-file homeassistant/.e
     exit 1
 }
 
-# Архив из git не содержит локальных secrets.yaml, .storage и профиля HACS.
+# Архив из git не содержит локальных secrets.yaml, .storage и профиля метрик Docker.
 # /config существует только в этой проверке. Сеть и сокет Docker не нужны.
 git archive HEAD:homeassistant/config | docker run --rm -i --network none \
     --tmpfs /config --entrypoint /bin/sh \

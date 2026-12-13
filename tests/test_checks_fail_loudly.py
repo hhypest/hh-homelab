@@ -176,10 +176,10 @@ def test_recorder_exclusions_match_real_sensors() -> None:
         Loader=Loader,
     )
     conditions = set(package["monitor_docker"][0]["monitored_conditions"])
-
+    # Суффиксы строятся по имени сенсора в Monitor Docker 1.20, а не ключу YAML.
+    suffixes = {"uptime": "up_time", "cpu_percentage": "cpu", "memory_percentage": "memory_percent"}
+    active = {suffixes.get(key, key) for key in conditions if not key.startswith("containers_") and key != "version"}
+    assert "sensor.docker_*_up_time" in masks
     for mask in masks:
         tail = mask.removeprefix("sensor.docker_*_")
-        assert tail in conditions, (
-            f"маска {mask} не совпадает ни с одним сенсором: в monitored_conditions "
-            f"есть {sorted(conditions)}"
-        )
+        assert tail in active, f"маска {mask} не совпадает с суффиксами {sorted(active)}"

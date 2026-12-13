@@ -146,7 +146,9 @@ script:
           # «Работает с unknown». Список nas_ok собран руками, и добавить
           # в тело новую строку, забыв про него, ничего не мешает — за этим
           # теперь следит test_summary_never_prints_unknown.
-          booted: "{{ states('sensor.ds725_last_boot') }}"
+          booted: >-
+            {% set boot = as_datetime(states('sensor.ds725_last_boot'), none) %}
+            {{ as_local(boot).strftime('%d.%m.%Y %H:%M') ~ ' МСК' if boot is not none else 'unknown' }}
           vol_used: "{{ states('sensor.ds725_volume_1_volume_used') | float(0) }}"
           nas_temp: "{{ states('sensor.ds725_temperature') | float(0) }}"
           # Приведение | float(0) превращает недоступный сенсор в ноль,
@@ -223,9 +225,9 @@ script:
             • Все запущены
             {% endif -%}
             • Простой за сутки: {{ cont_down_min ~ ' мин' if cont_down_min != 'нет данных' else 'нет данных' }}
-            • Больше всех процессора: {% if states('sensor.docker_top_cpu') not in ['unknown', 'unavailable']
+            • Максимум CPU: {% if states('sensor.docker_top_cpu') not in ['unknown', 'unavailable']
               %}{{ top_cpu }} ({{ states('sensor.docker_top_cpu') }} %){% else %}нет данных{% endif %}
-            • Больше всех памяти: {% if states('sensor.docker_top_ram') not in ['unknown', 'unavailable']
+            • Максимум памяти: {% if states('sensor.docker_top_ram') not in ['unknown', 'unavailable']
               %}{{ top_ram }} ({{ states('sensor.docker_top_ram') }} MiB){% else %}нет данных{% endif %}
 
             **Сервисы** — {{ svc_running }} из {{ svc_total }} отвечают

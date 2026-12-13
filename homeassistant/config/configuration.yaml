@@ -100,7 +100,7 @@ recorder:
       # меняется только когда с контейнером что-то действительно произошло,
       # и это ровно та история, которая нужна при разборе «когда именно
       # упал radarr».
-      - sensor.docker_*_uptime
+      - sensor.docker_*_up_time
     entities:
       - sensor.date
       - sensor.time
