@@ -115,11 +115,13 @@ def idle(tv: str, cast: str, jellyfin: str | None = None,
     data = yaml.load(PACKAGE.read_text(encoding="utf-8"), Loader=Loader)
     entry = next(e for block in data["template"] for e in block.get("binary_sensor", [])
                  if e.get("unique_id") == "tv_watching")
-    available = as_bool(render(entry["availability"], {TV: tv, CAST: cast, JELLYFIN: jellyfin or "unknown"},
-                              app="org.jellyfin.androidtv" if jellyfin is not None
-                              else "com.google.android.youtube.tv"))
+    app = "org.jellyfin.androidtv" if jellyfin is not None else "com.google.android.youtube.tv"
+    snapshot = {TV: tv, CAST: cast, JELLYFIN: jellyfin or "unknown",
+                "binary_sensor.tv_ready": "on" if tv == "on" else "off"}
+    available = as_bool(render(entry["availability"], snapshot, app=app))
+    safe = as_bool(render(sensor_template("tv_night_safe"), snapshot, app=app))
     return as_bool(render(
-        sensor_template("tv_idle_20min"), {TV: tv},
+        sensor_template("tv_idle_20min"), {"binary_sensor.tv_night_safe": "on" if safe else "off"},
         watching=("on" if playing else "off") if available else "unavailable",
     ))
 
@@ -131,7 +133,7 @@ def idle(tv: str, cast: str, jellyfin: str | None = None,
         ("on", "buffering", False, "буферизация — это тоже просмотр"),
         ("on", "paused", True, "двадцать минут на паузе — вышел и забыл"),
         ("on", "idle", True, "приставка на домашнем экране"),
-        ("on", "off", True, "приставка выключена, телевизор горит"),
+        ("on", "off", False, "нет подтверждения состояния YouTube"),
         ("on", "unavailable", False, "потеря источника состояния не доказывает простой"),
         ("playing", "off", False, "телевизор играет сам, из своего приложения"),
         ("off", "off", False, "телевизор выключен — простаивать нечему"),
@@ -156,7 +158,7 @@ def test_jellyfin_session_counts_as_watching(state: str) -> None:
 
 @pytest.mark.parametrize("state", ["paused", "idle", "off"])
 def test_non_playing_jellyfin_session_is_not_watching(state: str) -> None:
-    assert idle("on", "idle", jellyfin=state) is True
+    assert idle("on", "idle", jellyfin=state) is (state != "off")
 
 
 def test_watching_flag_does_not_query_the_remote() -> None:
@@ -239,8 +241,12 @@ def test_night_check_confirms_pause_before_waiting_for_play() -> None:
     confirmations = [step for step in steps[pause + 1:resume] if "wait_template" in step]
     assert confirmations, "без подтверждения паузы отсутствие нового on ничего не доказывает"
     env = jinja2.Environment()
-    env.globals["is_state"] = lambda name, value: name == WATCHING and value == "off"
+    env.globals["is_state"] = lambda name, value: {WATCHING: "off", JELLYFIN: "paused"}.get(name) == value
+    env.globals.update(source=JELLYFIN, item="a", state_attr=lambda *_: "a")
     assert env.from_string(confirmations[0]["wait_template"]).render().strip() == "True"
+    env.globals["state_attr"] = lambda *_: "another"
+    assert env.from_string(confirmations[0]["wait_template"]).render().strip() == "False"
+    env.globals["state_attr"] = lambda *_: "a"
     env.globals["is_state"] = lambda *_: False
     assert env.from_string(confirmations[0]["wait_template"]).render().strip() == "False"
     gates = [step for step in steps[pause + 1:resume] if "if" in step]
@@ -307,10 +313,13 @@ def test_warning_goes_out_as_a_webos_toast() -> None:
     assert step_data["entity_id"] == TV
     assert step_data["command"] == "system.notifications/createToast"
     assert "message" in step_data["payload"]
-    assert toast[0].get("continue_on_error") is True, (
-        "выключенный телевизор не должен ронять автоматику — эту ошибку "
-        "continue_on_error как раз подавляет"
-    )
+    assert not toast[0].get("continue_on_error"), "ошибка предупреждения должна прервать проверку"
+    assert toast[0]["response_variable"] == "toast"
+    guard = entry["actions"][entry["actions"].index(toast[0]) + 1]
+    result = jinja2.Environment().from_string(guard["value_template"])
+    assert result.render(toast={TV: {"returnValue": True}}).strip() == "True"
+    assert result.render(toast={TV: {"returnValue": False}}).strip() == "False"
+    assert result.render(toast={}).strip() == "False"
 
 
 def test_no_automation_calls_notify_by_device_name() -> None:

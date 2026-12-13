@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Проверяем только базовый профиль текущего коммита, без рабочих данных NAS.
+# Проверяем базовый профиль и профиль ТВ текущего коммита, без рабочих данных NAS.
 set -euo pipefail
 
 image=$(docker compose -f homeassistant/compose.yaml --env-file homeassistant/.env.example config --images homeassistant)
@@ -48,5 +48,12 @@ async def check():
 
 asyncio.run(check())
 PY
+    python3 -m homeassistant --script check_config --fail-on-warnings -c /config
+    cat >>secrets.yaml <<EOF
+tv_lg_mac: "AA:BB:CC:DD:EE:FF"
+jellyfin_auth_header: "MediaBrowser Token=test"
+jellyfin_user_id: "00000000000000000000000000000000"
+EOF
+    echo "media_tv: !include ../packages/media_tv.yaml" >profiles/local.yaml
     exec python3 -m homeassistant --script check_config --fail-on-warnings -c /config
 '

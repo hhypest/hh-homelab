@@ -99,8 +99,11 @@ def test_launch_is_sent_only_to_a_ready_box():
 def test_launch_is_retried_not_sent_once():
     """Одна отправка и была прежним поведением: успех сценария без результата."""
     repeat = repeat_step()
-    sends = [tpl for tpl in repeat["sequence"] if tpl.get("action") == "remote.turn_on"]
+    sends = [tpl for tpl in repeat["sequence"] if tpl.get("action") == "media_player.play_media"]
     assert sends, "в повторе нет самой команды запуска"
+    assert sends[0]["target"]["entity_id"] == REMOTE
+    assert sends[0]["data"]["media_content_type"] == "app"
+    assert "remote.turn_on" not in str(repeat)
     assert repeat.get("until"), "у повтора нет условия выхода — он не проверяет результат"
 
 
