@@ -25,7 +25,7 @@ def test_compose_is_local_and_passive():
     assert not service.keys() & {"ports", "devices", "privileged", "cap_add", "entrypoint"}
     for key in ("ADB_MDNS", "ADB_MDNS_AUTO_CONNECT", "ADB_USB", "ADB_EMU"):
         assert service["environment"][key] == "0"
-    assert service["command"] == ["/bin/sh", "-ec", "umask 077; exec adb -L tcp:127.0.0.1:5037 server nodaemon"]
+    assert service["command"] == ["/bin/sh", "-ec", "umask 077; exec adb -L tcp:localhost:5037 server nodaemon"]
 
 
 @pytest.mark.parametrize("extra", ["00000000:13AD", "0" * 32 + ":13AD", "0101A8C0:13AD"])

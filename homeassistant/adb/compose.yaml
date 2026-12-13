@@ -11,7 +11,8 @@ services:
     platform: linux/amd64
     network_mode: host
     user: "65532:65532"
-    command: ["/bin/sh", "-ec", "umask 077; exec adb -L tcp:127.0.0.1:5037 server nodaemon"]
+    # В -L ADB принимает localhost, а числовой адрес отклоняет. Фактический сокет проверяет probe.py.
+    command: ["/bin/sh", "-ec", "umask 077; exec adb -L tcp:localhost:5037 server nodaemon"]
     environment:
       HOME: /home/adb
       ADB_MDNS: "0"
