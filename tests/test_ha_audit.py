@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import datetime as dt
 import re
 from types import SimpleNamespace
@@ -145,6 +146,43 @@ def test_both_disks_can_report_together():
     entry = automation("monitoring.yaml", "mon_disk_health")
     assert entry["mode"] in ("parallel", "queued")
     assert entry["max"] >= 2
+
+
+@pytest.mark.parametrize("drive", [1, 2])
+def test_smart_alerts_without_a_change_in_general_status(drive):
+    entry = automation("monitoring.yaml", "mon_disk_health")
+    key = f"sensor.ds725_drive_{drive}_smart_status"
+    trigger = next(t for t in entry["triggers"] if key in t["entity_id"])
+    assert trigger["for"] == "00:05:00"
+    assert {"normal", "unknown", "unavailable"} <= set(trigger["not_to"])
+    assert "critical" not in trigger["not_to"]
+    assert entry["max"] >= 4
+    step = entry["actions"][0]
+    assert step["action"] == "script.slack_notify" and step["data"]["level"] == "crit"
+    event = SimpleNamespace(entity_id=key, to_state=SimpleNamespace(name=f"Диск {drive}", state="critical"))
+    message = render(step["data"]["title"] + " " + step["data"]["text"], trigger=event)
+    assert f"SMART · диск {drive}" in message and "critical" in message
+
+
+@pytest.mark.parametrize("drive", [1, 2])
+@pytest.mark.parametrize("value", ["critical", "unknown", "unavailable"])
+def test_smart_affects_daily_summary(drive, value):
+    data = variables("slack.yaml", "slack_report")
+    states = {f"sensor.ds725_drive_{i}_{key}": "normal" for i in [1, 2] for key in ["status", "smart_status"]}
+    assert render(data["disks_ok"], states) == "True"
+    assert ast.literal_eval(render(data["disks"], states)) == []
+    states[f"sensor.ds725_drive_{drive}_smart_status"] = value
+    disks = ast.literal_eval(render(data["disks"], states))
+    ok = render(data["disks_ok"], states)
+    verdict = render(data["verdict"], disks=disks, disks_ok=ok, nas_ok=True, docker_ok=True,
+                     cont_down=0, svc_down=[], svc_unknown=[], svc_total=7, svc_down_min=0,
+                     cont_down_min=0, vol_used=40, nas_temp=38)
+    if value == "critical":
+        assert disks == [f"SMART · диск {drive} — critical"]
+        assert "Есть проблемы" in verdict
+    else:
+        assert not disks and ok == "False"
+        assert "Не все данные" in verdict
 
 
 def test_night_conditions_are_checked_again_before_pause():

@@ -392,27 +392,35 @@ automation:
   - id: mon_disk_health
     alias: "Мониторинг: здоровье дисков"
     description: >-
-      Ловим отклонение статуса диска от «normal». SMART проверяется отдельно.
-      Список entity_id заполните после шага 4.1 — их видно в карточке
-      устройства Synology DSM.
-    # Оба диска могут сменить статус одновременно; второе сообщение нужно.
+      Отслеживаем общий статус и SMART независимо. Проверьте идентификаторы
+      и включите диагностические датчики SMART обоих дисков в Synology DSM.
+    # Общий статус и SMART обоих дисков могут измениться в одном опросе.
     mode: parallel
-    max: 2
+    max: 4
     triggers:
       - trigger: state
         entity_id:
           - sensor.ds725_drive_1_status
           - sensor.ds725_drive_2_status
+          - sensor.ds725_drive_1_smart_status
+          - sensor.ds725_drive_2_smart_status
         # not_to гарантирует, что не сработаем на unknown при перезапуске
         not_to:
           - "normal"
           - "unknown"
           - "unavailable"
+          - ""
+          - "none"
         for: "00:05:00"
     actions:
       - action: script.slack_notify
         data:
-          title: "Диск сообщает о проблеме"
+          title: >-
+            {% if '_smart_status' in trigger.entity_id %}
+              SMART · диск {{ 1 if '_drive_1_' in trigger.entity_id else 2 }}
+            {% else %}
+              Диск сообщает о проблеме
+            {% endif %}
           text: >-
             {{ trigger.to_state.name }} → **{{ trigger.to_state.state }}**.
             Откройте DSM → Менеджер хранения → HDD/SSD и проверьте SMART.

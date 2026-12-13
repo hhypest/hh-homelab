@@ -170,12 +170,20 @@ script:
             {% set hours = states('sensor.docker_downtime_24h') %}
             {{ (hours | float * 60) | round | int if is_number(hours) else 'нет данных' }}
           disks: >-
-            {{ [states('sensor.ds725_drive_1_status'),
-                states('sensor.ds725_drive_2_status')]
-               | reject('in', ['normal', 'unknown', 'unavailable']) | list }}
+            {% set checks = [
+              ('Диск 1', states('sensor.ds725_drive_1_status')),
+              ('Диск 2', states('sensor.ds725_drive_2_status')),
+              ('SMART · диск 1', states('sensor.ds725_drive_1_smart_status')),
+              ('SMART · диск 2', states('sensor.ds725_drive_2_smart_status'))] %}
+            {% set result = namespace(items=[]) %}
+            {% for label, status in checks if status not in ['normal', 'unknown', 'unavailable', 'none', ''] %}
+              {% set result.items = result.items + [label ~ ' — ' ~ status] %}
+            {% endfor %}
+            {{ result.items }}
           disks_ok: >-
-            {{ states('sensor.ds725_drive_1_status') not in ['unknown', 'unavailable', '']
-               and states('sensor.ds725_drive_2_status') not in ['unknown', 'unavailable', ''] }}
+            {{ [states('sensor.ds725_drive_1_status'), states('sensor.ds725_drive_2_status'),
+                states('sensor.ds725_drive_1_smart_status'), states('sensor.ds725_drive_2_smart_status')]
+               | select('in', ['unknown', 'unavailable', 'none', '']) | list | count == 0 }}
 
       - variables:
           # --- один общий вердикт в первой строке ---
@@ -188,7 +196,7 @@ script:
               🔴 Есть проблемы прямо сейчас
             {% elif svc_unknown | count > 0 or svc_total | int != 7
                     or disks_ok not in [true, 'True', 'true'] %}
-              ⚠️ Не все данные получены — проверьте HTTP-сенсоры и статусы дисков
+              ⚠️ Не все данные получены — проверьте HTTP-сенсоры, статусы дисков и SMART
             {% elif svc_down_min == 'нет данных' or cont_down_min == 'нет данных' %}
               ⚠️ Нет данных о простое за сутки
             {% elif svc_down_min | int > 5 or cont_down_min | int > 5
