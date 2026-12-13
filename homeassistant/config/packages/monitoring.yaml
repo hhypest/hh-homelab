@@ -274,6 +274,23 @@ automation:
           text: "**{{ trigger.to_state.name | replace('svc ', '') }}** снова отвечает."
           level: ok
 
+  # У DSM один цикл опроса для температуры, нагрузки и дисков. Штатные
+  # 15 минут длиннее выдержки перегрева. Обновляем один датчик каждые
+  # пять минут, чтобы запросить весь набор без дублирования запросов.
+  - id: mon_dsm_refresh
+    alias: "Мониторинг: обновление датчиков DSM"
+    mode: single
+    triggers:
+      - trigger: time_pattern
+        minutes: "/5"
+    conditions:
+      - condition: template
+        value_template: "{{ is_number(states('sensor.ds725_temperature')) }}"
+    actions:
+      - action: homeassistant.update_entity
+        target:
+          entity_id: sensor.ds725_temperature
+
   # --- 3.3 Перегрев NAS -------------------------------------------------------
   # ВНИМАНИЕ: имена сенсоров Synology DSM зависят от имени NAS в DSM.
   # После шага 4.1 откройте Инструменты разработчика → Состояния,
