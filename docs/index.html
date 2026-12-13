@@ -500,7 +500,7 @@ footer{border-top:1px solid var(--line);padding:26px 0 60px;color:var(--muted);f
         <tr><td>«Живо ли приложение внутри контейнера»</td><td>HTTP-проверки <code>command_line</code></td><td>штатная</td></tr>
         <tr><td>Данные о медиатеке и загрузках</td><td>Jellyfin, Radarr, qBittorrent</td><td>штатные</td></tr>
         <tr><td>Уведомления в Slack</td><td>Входящий вебхук бота + <code>rest_command</code></td><td>штатная</td></tr>
-        <tr><td>Управление телевизором</td><td>LG webOS Smart TV + Wake&nbsp;on&nbsp;LAN</td><td>штатная</td></tr>
+        <tr><td>Управление телевизором</td><td>LG webOS TV + Wake&nbsp;on&nbsp;LAN</td><td>штатная</td></tr>
         <tr><td>Управление приставкой RockTek GX1 (192.168.3.54)</td><td>Android TV Remote</td><td>штатная</td></tr>
         <tr><td>Голос через Алису</td><td>Marketplace → Yandex Smart Home (Yaha Cloud)</td><td>сторонняя</td></tr>
       </tbody>
@@ -1337,9 +1337,9 @@ data:
     <div class="kicker">Раздел 6</div>
     <h2>Телевизор LG 32LK540BPLA</h2>
     <p>
-      Модель 2018 года на webOS 4.0 — интеграция <b>LG webOS Smart TV</b> её поддерживает
-      полностью. Единственная тонкость — включение: выключенный телевизор по сети
-      не слышно, нужен magic-пакет.
+      Для модели 2018 года на webOS 4.x используем <b>LG webOS TV</b>.
+      Отдельно проверяем включение из режима ожидания через Wake-on-LAN
+      и пробуждение приставки через HDMI-CEC.
     </p>
   </div>
 
@@ -1384,19 +1384,20 @@ data:
       <div class="step-body">
         <h3><span class="num">6.2</span> Добавить интеграцию</h3>
         <p>
-          Включите телевизор. Home Assistant, скорее всего, уже нашёл его сам через SSDP —
-          загляните в <b>Настройки → Устройства и службы</b>, раздел «Обнаружено».
-          Если нет: <b>Добавить интеграцию → LG webOS Smart TV</b>, хост
-          <code>192.168.3.52</code>.
+          Включите телевизор и откройте <b>Настройки → Устройства и службы</b>,
+          раздел «Обнаружено». Если карточки LG нет, проверьте в <b>Настройки →
+          Система → Сеть → Браузер SSDP</b> службу
+          <code>urn:lge-com:service:webos-second-screen:1</code> и адрес телевизора.
+          Служба может быть видна даже без карточки. В таком случае выберите
+          <b>Добавить интеграцию → LG webOS TV</b> и укажите хост <code>192.168.3.52</code>.
         </p>
         <p>
           На экране телевизора появится запрос на сопряжение — примите его пультом.
           Ключ доступа сохранится, повторно спрашивать не будет.
         </p>
-        <div class="note why"><b>Почему обнаружение вообще работает.</b> SSDP — это
-          широковещательные пакеты внутри одного сегмента. Home Assistant запущен в сети
-          хоста, поэтому он в том же самом broadcast-домене, что и телевизор.
-          В обычном bridge-контейнере обнаружения бы не было.</div>
+        <div class="note why"><b>Как работает обнаружение.</b> Home Assistant в сети
+          хоста получает многоадресные объявления SSDP в том же сегменте, что и телевизор.
+          Обнаружение подтверждает присутствие службы. Управление проверяйте после сопряжения.</div>
       </div>
     </li>
 
@@ -1523,12 +1524,17 @@ data:
       <div class="step-body">
         <h3><span class="num">7.2</span> Сопрячь с Home Assistant</h3>
         <p>
-          <b>Добавить интеграцию → Android TV Remote</b>, адрес <code>192.168.3.54</code>.
-          На экране телевизора появится шестизначный код — введите его в Home Assistant.
+          В <b>Настройки → Система → Сеть → Браузер Zeroconf</b> сверьте
+          <code>_androidtvremote2._tcp</code> и <code>_googlecast._tcp</code>.
+          Обе службы должны указывать на адрес приставки. Названия устройств могут отличаться.
+          В «Обнаружено» добавьте Android TV Remote или введите адрес <code>192.168.3.54</code>
+          вручную. Код с экрана телевизора введите в Home Assistant.
         </p>
         <p>Появятся две сущности: <code>media_player</code> (питание, громкость,
-          что сейчас играет, запуск приложений) и <code>remote</code> (нажатия кнопок
+          активное приложение) и <code>remote</code> (нажатия кнопок
           пульта и запуск приложений по ссылке или имени пакета).</p>
+        <p>Отдельно добавьте Google Cast из раздела «Обнаружено», если интеграция
+          ещё не настроена. Проверьте появление медиаплеера приставки.</p>
       </div>
     </li>
 
@@ -1537,7 +1543,7 @@ data:
       <div class="step-body">
         <h3><span class="num">7.3</span> Привести идентификаторы к ожидаемым<span class="tag key">важно</span></h3>
         <p>
-          Пакет <code>media_tv.yaml</code> ссылается ровно на четыре идентификатора.
+          Пакет <code>media_tv.yaml</code> использует пять сущностей телевизора и приставки.
           Проверьте их в карточках устройств и при необходимости переименуйте:
         </p>
         <div class="tablewrap">
@@ -1548,21 +1554,15 @@ data:
               <tr><td><code>media_player.rocktek_gx1</code></td><td>приставка, 192.168.3.54 — пульт (Android TV Remote)</td></tr>
               <tr><td><code>remote.rocktek_gx1</code></td><td>она же, кнопки и запуск приложений</td></tr>
               <tr><td><code>media_player.rocktek_gx1_cast</code></td><td>она же со стороны Google Cast</td></tr>
+              <tr><td><code>media_player.jellyfin_rocktek_gx1</code></td><td>сессия клиента Jellyfin на этой приставке</td></tr>
             </tbody>
           </table>
         </div>
-        <div class="note why"><b>Почему у приставки две сущности и обе нужны.</b>
-          Пульт умеет нажимать кнопки, но о происходящем на экране почти ничего
-          не знает: его состояние принимает ровно два значения, <code>on</code>
-          и <code>off</code>, — <code>playing</code> он не выдаёт никогда.
-          Google Cast, наоборот, видит медиасессию Android TV и отдаёт
-          <code>playing</code>, <code>paused</code>, название и приложение —
-          для любого приложения с нормальной сессией, а не только для того,
-          что запущено «кастом». Поэтому кнопки уходят через пульт, а вопрос
-          «идёт ли просмотр» задаётся Cast. Интеграция Cast находит приставку
-          сама — отдельно настраивать её не нужно, только переименовать
-          сущность. Если её нет в списке, включите на приставке
-          <b>Настройки → Google Cast</b>.</div>
+        <div class="note why"><b>Как определить просмотр.</b>
+          Android TV Remote сообщает активное приложение. Для YouTube проверьте
+          переходы <code>playing</code> и <code>paused</code> у Google Cast.
+          Если приложение не передаёт состояние, одного <code>idle</code> у Cast
+          недостаточно, чтобы безопасно выключить телевизор.</div>
         <div class="note warn"><b>Пятая сущность, и она не запасная.</b>
           Клиент Jellyfin для Android TV медиасессию в Cast <b>не отдаёт</b>:
           при идущем фильме Cast-сущность стоит в <code>idle</code>
@@ -1781,10 +1781,11 @@ jellyfin_user_id: "a1b2c3d4e5f6..."</code></pre></div>
           телевизор поднимает приставку по CEC. Выпадет любое из двух звеньев,
           и не включится ничего: без пакета не проснётся телевизор,
           без SIMPLINK не проснётся приставка.</div>
-        <div class="note"><b>Проверено на связке LG 32LK540BPLA + RockTek GX1:</b>
-          телевизор поднимает приставку по SIMPLINK стабильно, и вход
-          переключать не приходится — он встаёт на него сам. Именно поэтому
-          в <code>script.tv_on</code> нет шага <code>select_source</code>.</div>
+        <div class="note"><b>Проверка связки LG и GX1.</b> Проверьте совместное
+          включение и выключение с обоих пультов. Затем отдельно проверьте
+          пробуждение LG из Home Assistant, запуск приставки и возврат на её HDMI-вход.
+          В <code>script.tv_on</code> нет принудительного выбора источника.
+          Проверьте также поведение при другом активном входе.</div>
       </div>
     </li>
   </ol>
@@ -2544,7 +2545,7 @@ sudo docker compose config &gt;/dev/null &amp;&amp; sudo docker compose up -d</c
         <tr><td class="num-col"><code>192.168.3.51</code></td><td>телефон</td><td>Home</td><td>—</td></tr>
         <tr><td class="num-col"><code>192.168.3.52</code></td><td>LG 32LK540BPLA</td><td>Home</td><td>3000 / 3001 (webOS)</td></tr>
         <tr><td class="num-col"><code>192.168.3.53</code></td><td>Synology DS725+</td><td>Home</td><td>см. ниже</td></tr>
-        <tr><td class="num-col"><code>192.168.3.54</code></td><td>RockTek GX1 (Google TV)</td><td>Home</td><td>6467 / 7467</td></tr>
+        <tr><td class="num-col"><code>192.168.3.54</code></td><td>RockTek GX1 (Google TV)</td><td>Home</td><td>6466 (Android TV Remote), 6467 (сопряжение), 8009 (Google Cast) · TCP</td></tr>
         <tr><td class="num-col"><code>10.0.50.50</code></td><td>Алиса Мини 3</td><td>IoT</td><td>1961 (недоступен, и не нужен)</td></tr>
       </tbody>
     </table>
