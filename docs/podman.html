@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linux и Podman на мини-ПК · hh-homelab</title>
+<meta name="description" content="Мини-ПК выполняет приложения и хранит их состояние на SSD. NAS предоставляет доступ к видео по локальной сети. Если NAS недоступен, мониторинг должен продолжать работать.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
+<div class="layout">
+<aside><nav aria-label="Справочник">
+<strong>Выбор схемы</strong>
+<a href="index.html">С чего начать</a>
+<a href="overview.html">Архитектура</a>
+<a href="portability.html">Платформы NAS</a>
+<a aria-current="page" href="podman.html">Мини-ПК и Podman</a>
+<strong>Сервисы</strong>
+<a href="media-stack.html">Медиатека</a>
+<a href="homeassistant.html">Home Assistant</a>
+<a href="slack.html">Slack</a>
+<strong>Эксплуатация</strong>
+<a href="logs.html">Журналы и сбои</a>
+<a href="roadmap.html">Планы</a>
+<a href="changelog.html">История версий</a>
+</nav></aside>
+<main>
+<div class="eyebrow">Проект развёртывания</div>
+<h1>Linux и Podman на мини-ПК</h1>
+<p class="lead">Мини-ПК выполняет приложения и хранит их состояние на SSD. NAS предоставляет доступ к видео по локальной сети. Если NAS недоступен, мониторинг должен продолжать работать.</p>
+
+<nav aria-label="На странице">
+<a href="#roles">Размещение данных</a>
+<a href="#storage">Где держать загрузки</a>
+<a href="#mount">Монтирование на Linux</a>
+<a href="#probe">Права и пробная ссылка</a>
+<a href="#lifecycle">Запуск через systemd</a>
+<a href="#ha">Что изменить в интеграциях</a>
+<a href="#migration">Перенос и откат</a>
+</nav>
+<section id="roles">
+<h2>Размещение данных</h2>
+<blockquote>
+<p><strong>Статус проекта.</strong> Этот вариант пока не проходил развёртывание в составе hh-homelab. Репозиторий поставляет Docker Compose. Здесь описаны адаптация и критерии приёмки. Не запускайте исходные файлы без проверки путей и прав.</p>
+</blockquote>
+<pre><code class="language-text">Мини-ПК · Linux / systemd / Podman
+├── SSD
+│   ├── /srv/hh-homelab/media/config        базы и настройки
+│   ├── /srv/hh-homelab/media/cache         кэш Jellyfin
+│   ├── /srv/hh-homelab/homeassistant      HA и его история
+│   └── хранилище контейнеров Podman
+└── /srv/media-data    ◄── один экспорт NFSv4 или SMB с NAS
+    ├── torrents/{incomplete,movies,tv}
+    └── media/{movies,tv}
+</code></pre>
+<p>Серверу хранения достаточно отдавать файлы. Подберите мини-ПК под количество одновременных потоков, кодеки клиентов и необходимость аппаратного транскодирования. Учтите место под кэш и временные файлы. Оцените пропускную способность сети при одновременном импорте и просмотре.</p>
+</section>
+<section id="storage">
+<h2>Где держать загрузки</h2>
+<div class="scroller" tabindex="0"><table>
+<thead>
+<tr>
+<th>Схема</th>
+<th>Как работает импорт</th>
+<th>Что учитывать</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Загрузки и библиотека на NAS</td>
+<td>При поддержке сервером и клиентом можно создать жёсткую ссылку</td>
+<td>Один экспорт, одна ФС и одно монтирование <code>/data</code> для трёх писателей. Загрузка тоже зависит от сети</td>
+</tr>
+<tr>
+<td>Загрузки на SSD, библиотека на NAS</td>
+<td>Копирование между файловыми системами</td>
+<td>Пока исходник нужен клиенту загрузок, он занимает место на SSD. Измерьте время копирования и место на обоих узлах</td>
+</tr>
+<tr>
+<td>Только просмотр</td>
+<td>Jellyfin видит <code>media</code> на чтение</td>
+<td>Хороший первый опыт с уже существующей библиотекой. Приложения с записью можно добавить позже</td>
+</tr>
+</tbody>
+</table></div>
+<p>При локальных загрузках используйте отдельные монтирования для <code>/data/torrents</code> и <code>/data/media</code>, одинаковые во всех нужных контейнерах. Убедитесь, что путь, который сообщает qBittorrent, доступен Radarr и Sonarr. Настройте обычное копирование и не рассчитывайте на атомарное перемещение между томами.</p>
+</section>
+<section id="mount">
+<h2>Монтирование на Linux</h2>
+<p>Для Linux с согласованными UID/GID удобно начать с NFSv4. На NAS ограничьте экспорт нужным клиентом и правами каталогов. Сохраните root squash. Для SMB используйте отдельную учётную запись с доступом только к нужной общей папке. Проверьте поддержку жёстких ссылок на выбранной комбинации клиента и сервера.</p>
+<p>Примеры альтернативных записей <code>/etc/fstab</code>. Выберите одну, замените имя сервера, экспорт и идентификаторы. Создайте пустой локальный каталог монтирования. Для SMB файл с учётными данными должен читаться только root и храниться вне репозитория.</p>
+<pre><code class="language-text">nas.example:/data /srv/media-data nfs4 rw,hard,_netdev,nofail 0 0
+//nas.example/data /srv/media-data cifs credentials=/etc/hh-media.credentials,vers=3.1.1,uid=1000,gid=1000,_netdev,nofail 0 0
+</code></pre>
+<p><code>nofail</code> позволяет системе загрузиться при недоступности NAS. Медиаслужбы при этом должны зависеть от успешного подключения тома. Перед первым запуском проверьте тип ФС и источник. Для проверки используйте заранее созданный на NAS файл-маркер <code>.hh-media-root</code> с известным содержимым. Не создавайте его автоматически на мини-ПК.</p>
+<pre><code class="language-sh">sudo mount /srv/media-data
+findmnt --mountpoint /srv/media-data -o SOURCE,FSTYPE,OPTIONS
+mountpoint -q /srv/media-data &amp;&amp; grep -Fxq 'hh-media-v1' /srv/media-data/.hh-media-root
+</code></pre>
+<p><a href="https://jellyfin.org/docs/general/administration/storage/">Рекомендации Jellyfin</a> предусматривают монтирование сетевого хранилища в ОС и локальную базу. <a href="https://docs.podman.io/en/latest/markdown/podman.1.html">Хранилище Podman</a> оставьте на локальном диске, особенно для rootless. Кэш транскодирования и базы SQLite также остаются локальными.</p>
+</section>
+<section id="probe">
+<h2>Права и пробная ссылка</h2>
+<p>В варианте с общим томом задайте <code>MEDIA_ROOT=/srv/media-data</code>. qBittorrent, Radarr и Sonarr получают <code>/srv/media-data:/data</code>. Для Jellyfin используйте <code>/srv/media-data/media:/data/media:ro</code>. <code>PUID</code> и <code>PGID</code> относятся к процессу внутри образов LinuxServer. Сопоставьте их с фактическим владельцем на NAS.</p>
+<p>Пример для тестового экспорта с разрешённой записью. Выполните в окружении с правами приложения, затем подтвердите результат импортом одного тестового файла через сам сервис. Команды создают и удаляют только собственные временные файлы.</p>
+<pre><code class="language-sh">(
+  set -eu
+  cd /srv/media-data
+  mountpoint -q .
+  grep -Fxq 'hh-media-v1' .hh-media-root
+  src=$(mktemp torrents/movies/.hh-link.XXXXXX)
+  dst=media/movies/${src##*/}
+  trap 'rm -f -- &quot;$src&quot;' EXIT
+  ln -- &quot;$src&quot; &quot;$dst&quot;
+  trap 'rm -f -- &quot;$src&quot; &quot;$dst&quot;' EXIT
+  stat -c '%d %i %h %n' &quot;$src&quot; &quot;$dst&quot;
+  test &quot;$src&quot; -ef &quot;$dst&quot;
+)
+</code></pre>
+<p>Ожидаются одинаковые устройство и inode при числе ссылок 2. Ошибка <code>EXDEV</code> указывает на границу монтирования. При отказе доступа сопоставьте ACL экспорта и идентификаторы процесса. В rootless проверьте отображение через <code>podman unshare cat /proc/self/uid_map</code> и права из контейнера. Не применяйте рекурсивную смену владельца или меток SELinux ко всей библиотеке.</p>
+</section>
+<section id="lifecycle">
+<h2>Запуск через systemd</h2>
+<p><a href="https://docs.podman.io/en/latest/markdown/podman-compose.1.html">Podman Compose</a> передаёт работу внешнему поставщику Compose. Зафиксируйте используемый поставщик и проверьте <code>podman compose version</code> и <code>podman compose config</code> в локальной копии проекта. Вывод конфигурации может содержать секреты. Проверьте профили, имена сервисов в DNS, healthcheck, ограничения памяти, моды образов, обработку логов и запуск после перезагрузки. Разбор YAML не подтверждает работоспособность.</p>
+<p>Для постоянной эксплуатации рассмотрите <a href="https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html">Quadlet</a>. Ниже фрагмент <strong>системного</strong> файла <code>.container</code> для Jellyfin. Добавьте закреплённый Image из <code>media/compose.yaml</code>, локальные тома конфигурации и кэша, пользователя, сеть и порты. Для сервисов записи замените Volume на общий корень. Выберите один способ запуска каждого приложения.</p>
+<pre><code class="language-ini">[Unit]
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/srv/media-data
+ConditionPathIsMountPoint=/srv/media-data
+
+[Container]
+Volume=/srv/media-data/media:/data/media:ro
+
+[Service]
+ExecStartPre=/usr/bin/grep -Fxq hh-media-v1 /srv/media-data/.hh-media-root
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+</code></pre>
+<p><a href="https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html#RequiresMountsFor=">RequiresMountsFor</a> задаёт порядок и зависимость от монтирования. Если NAS пропал уже во время работы, точка может остаться смонтированной, а ввод-вывод зависнуть. Отслеживайте доступность тома отдельно, приостановите импорт и сканирование, после восстановления проверьте источник и маркер перед запуском. Если старт пропущен из-за условия, запустите службу после восстановления вручную или через проверенную политику повторов.</p>
+<p>Для пользовательских Quadlet подключение тома обеспечивает системный менеджер. Пользовательский менеджер не управляет системными mount-юнитами. Проверьте доступ к тому, маркер и автозапуск без входа пользователя отдельно. Не переносите в пользовательскую службу зависимость от системного mount-юнита как единственную защиту.</p>
+</section>
+<section id="ha">
+<h2>Что изменить в интеграциях</h2>
+<div class="scroller" tabindex="0"><table>
+<thead>
+<tr>
+<th>Узел</th>
+<th>Адаптация</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Адреса</td>
+<td>В <code>media/.env</code> переменная <code>NAS_HOST</code> участвует в адресе Jellyfin. Подставьте адрес мини-ПК. В <code>homeassistant/.env</code> она задаёт <code>media-nas</code> и <code>HA_INTERNAL_URL</code>. Если HA на иной машине, разделите эти значения в локальной конфигурации</td>
+</tr>
+<tr>
+<td>Хранилище</td>
+<td>Адрес NAS используется при подключении NFS или SMB и в интеграции самого NAS. <code>BIND_ADDR</code> принадлежит хосту приложений</td>
+</tr>
+<tr>
+<td>Локальные службы</td>
+<td><code>FLARESOLVERR_BIND_ADDR</code> и порт очереди Slack оставьте локальными при совместном размещении HA с сетью хоста. При разнесении перенесите проверки и пересмотрите адрес очереди</td>
+</tr>
+<tr>
+<td>Метрики</td>
+<td><code>dockerproxy</code> и Monitor Docker рассчитаны на Docker. Для Podman предпочтительны локальные проверки systemd и <code>podman inspect</code>. Адаптируйте пакеты, панель, число контейнеров и сводку. <a href="https://docs.podman.io/en/latest/markdown/podman-system-service.1.html">API Podman</a> даёт широкие права, не открывайте сокет по сети</td>
+</tr>
+<tr>
+<td>Доступность</td>
+<td>Отдельно проверяйте мини-ПК, файловый том и NAS. Heartbeat HA подтверждает работу узла HA. Для самого NAS нужен отдельный источник сигнала</td>
+</tr>
+<tr>
+<td>Обнаружение</td>
+<td>Проверьте локальное обнаружение ТВ, multicast, Wake-on-LAN и доступ с клиента к опубликованному адресу Jellyfin. ADB остаётся отдельным пилотом</td>
+</tr>
+</tbody>
+</table></div>
+</section>
+<section id="migration">
+<h2>Перенос и откат</h2>
+<p>Сначала подключите библиотеку только для чтения к отдельному экземпляру Jellyfin на свободном порту. Сопоставьте количество фильмов, сериалов и серий, откройте несколько файлов и проверьте транскодирование. Избегайте сканирования пустого локального каталога при отсутствии NAS.</p>
+<p>Перед переключением остановите старые процессы записи. Сохраните согласованные копии баз, локальных параметров и секретов. Восстановите состояние на SSD с прежними версиями приложений. Проверьте права, пути внутри контейнеров и импорт одного разрешённого файла. Переключите клиентов и вебхуки после проверки. Два обработчика одной очереди могут продублировать уведомления.</p>
+<p>Проверьте на стенде перезагрузку без NAS, возвращение тома, доступность мониторинга и перезапуск после восстановления. Если потребуется откат, остановите новые службы, учтите изменения после переключения и верните прежние адреса и согласованные базы на старый узел. Не запускайте старую версию приложения на базе после миграции схемы.</p>
+</section>
+</main>
+</div>
+<footer>hh-homelab · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://github.com/hhypest/hh-homelab/blob/main/NOTICE.md">Лицензии</a> · <a href="https://github.com/hhypest/hh-homelab/releases">Выпуски</a> · <a href="https://github.com/hhypest/hh-homelab/issues">Сообщить об ошибке</a></footer>
+</body>
+</html>

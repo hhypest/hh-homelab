@@ -1,21 +1,4 @@
-"""
-Цифры в шапках страниц: тесты, страницы, файлы.
-
-Шапка обзора и истории версий начинается с плашек «тестов 146»,
-«страниц документации 8», «файлов под версией 71». Ни одно из этих чисел
-никогда не сверялось — и все три разъехались с репозиторием: тестов стало
-234, страниц 9, файлов 79. Заметить это чтением нельзя: плашка выглядит
-одинаково правдоподобно с любым числом.
-
-Счётчик шагов в README сверяется давно (validate_docs.check_declared_step_counts),
-и ровно поэтому он не врёт. Здесь та же мысль, но числа берутся не со
-страницы, а из самого репозитория: сколько тестов собирает pytest, сколько
-файлов в docs, сколько файлов под версией.
-
-Почему в тестах, а не в validate_docs.py: посчитать тесты статически нельзя
-— половина из них разворачивается из parametrize. Спросить об этом можно
-только сам pytest.
-"""
+"""Сверяем статистику, состав служб и реестр автоматизаций с кодом."""
 
 from __future__ import annotations
 
@@ -126,7 +109,7 @@ def test_test_count_in_readme():
 #  Числительные прописью: «пять автоматизаций» в таблице файлов
 # -----------------------------------------------------------------------------
 #
-# Таблица «что внутри каждого файла» в чек-листе Home Assistant называет,
+# Таблица «что внутри каждого файла» в справочнике Home Assistant называет,
 # сколько в пакете автоматизаций. Число написано словом, и потому не
 # сверялось ничем: пакет docker.yaml получил пятую автоматизацию
 # (перезапуски контейнера), а строка таблицы ещё месяц обещала четыре.
@@ -146,8 +129,8 @@ class _Loader(yaml.SafeLoader):
 _Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
 
 
-@pytest.mark.parametrize("page", ["index.html", "media-stack.html"])
-def test_monitoring_checklist_counts(page):
+@pytest.mark.parametrize("page", ["homeassistant.html", "media-stack.html"])
+def test_monitoring_guide_counts(page):
     """В приёмке полного стека учитывается и контейнер уведомлений Slack."""
     containers = sum(
         len(yaml.safe_load((ROOT / stack / "compose.yaml").read_text(encoding="utf-8"))["services"])
@@ -166,7 +149,7 @@ def test_monitoring_checklist_counts(page):
         assert tuple(map(int, pair)) == (containers, services)
 
 
-def test_automation_registry_in_checklist():
+def test_automation_registry_in_guide():
     """Реестр для приёмки перечисляет каждую автоматизацию ровно один раз."""
     packages = ROOT / "homeassistant/config/packages"
     expected = []
@@ -174,7 +157,7 @@ def test_automation_registry_in_checklist():
         package = yaml.load(path.read_text(encoding="utf-8"), _Loader) or {}
         expected.extend(item["id"] for item in package.get("automation", []))
     assert expected and len(set(expected)) == len(expected)
-    text = (ROOT / "docs/index.html").read_text(encoding="utf-8")
+    text = (ROOT / "docs/homeassistant.html").read_text(encoding="utf-8")
     registry = text.split("Реестр всех автоматизаций</h3>", 1)[1].split("</table>", 1)[0]
     actual = re.findall(r"<tr><td><code>(\w+)</code></td>", registry)
     assert sorted(actual) == sorted(expected)
@@ -191,11 +174,11 @@ def test_automation_count_in_file_table():
     Проверяются только те строки, где число названо: пакет, о котором
     в таблице сказано «пять автоматизаций», обязан иметь ровно пять.
     """
-    text = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+    text = (ROOT / "docs" / "homeassistant.html").read_text(encoding="utf-8")
     cells = re.findall(
         r"<code>packages/(\w+\.yaml)</code>(.*?)</tr>", text, re.S,
     )
-    assert cells, "в чек-листе пропала таблица пакетов — проверка стала пустой"
+    assert cells, "в справочнике пропала таблица пакетов — проверка стала пустой"
     checked = 0
     for name, description in cells:
         word = re.search(

@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home Assistant · hh-homelab</title>
+<meta name="description" content="Базовый профиль следит за NAS, контейнерами и доступностью приложений. Панель, управление телевизором, голос и внешний контроль подключаются независимо.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
+<div class="layout">
+<aside><nav aria-label="Справочник">
+<strong>Выбор схемы</strong>
+<a href="index.html">С чего начать</a>
+<a href="overview.html">Архитектура</a>
+<a href="portability.html">Платформы NAS</a>
+<a href="podman.html">Мини-ПК и Podman</a>
+<strong>Сервисы</strong>
+<a href="media-stack.html">Медиатека</a>
+<a aria-current="page" href="homeassistant.html">Home Assistant</a>
+<a href="slack.html">Slack</a>
+<strong>Эксплуатация</strong>
+<a href="logs.html">Журналы и сбои</a>
+<a href="roadmap.html">Планы</a>
+<a href="changelog.html">История версий</a>
+</nav></aside>
+<main>
+<div class="eyebrow">Сервисы</div>
+<h1>Home Assistant</h1>
+<p class="lead">Базовый профиль следит за NAS, контейнерами и доступностью приложений. Панель, управление телевизором, голос и внешний контроль подключаются независимо.</p>
+
+<nav aria-label="На странице">
+<a href="#setup">Запуск на Docker</a>
+<a href="#http">HTTP и доступ</a>
+<a href="#monitor">Мониторинг и панель</a>
+<a href="#alerts">Slack и внешний контроль</a>
+<a href="#tv">Телевизор и приставка</a>
+<a href="#upgrade">Обновление и восстановление</a>
+<a href="#files">Файлы и пакеты</a>
+<a href="#automation">Автоматизации</a>
+</nav>
+<section id="setup">
+<h2>Запуск на Docker</h2>
+<p>На одном узле нужны <code>homeassistant/compose.yaml</code>, каталог <code>config</code> и локальные значения переменных. Для другого NAS сначала изучите <a href="portability.html#monitoring">замену датчиков DSM</a>. Для Podman нужен <a href="podman.html#ha">другой источник метрик</a>.</p>
+<p>Из корня клона подготовьте файлы только при первом запуске. Если они уже существуют, сохраните рабочие значения.</p>
+<pre><code class="language-sh">cd homeassistant
+umask 077
+test -e .env || cp .env.example .env
+test -e config/secrets.yaml || cp config/secrets.yaml.example config/secrets.yaml
+chmod 600 .env config/secrets.yaml
+</code></pre>
+<p>В <code>.env</code> заполните <code>HA_NAME</code>, <code>TZ</code> и <code>NAS_HOST</code>. В <code>config/secrets.yaml</code> задайте координаты и высоту дома, локальный адрес обработчика Slack и прямой аварийный вебхук. <a href="slack.html">Как получить адреса</a>. Уберите неиспользуемые заглушки дополнительных интеграций. Убедитесь, что контейнер сможет читать файлы.</p>
+<pre><code class="language-sh">docker compose config -q
+docker compose up -d
+docker compose ps
+docker compose exec homeassistant python -m homeassistant --script check_config -c /config
+</code></pre>
+<p>Откройте <code>http://адрес-сервера:8123</code> из локальной сети и создайте владельца. Если система уже была настроена, а на экране появился мастер первого запуска, остановитесь и проверьте монтирование <code>/config</code> и наличие <code>.storage/</code>.</p>
+</section>
+<section id="http">
+<h2>HTTP и доступ</h2>
+<p>На чистой установке сверьте параметры HTTP в настройках сети HA. Пример для локального подключения использует порт 8123, блокировку IP после пяти неудачных попыток и выключенное доверие к заголовкам прокси. Список доверенных прокси пуст. При восстановлении проверьте эти настройки повторно.</p>
+<p>Большинство настроек интеграций находится в <code>config/.storage/</code>. Файлы этого каталога содержат сведения о сеансах и не входят в Git. Изменяйте интеграции через интерфейс.</p>
+</section>
+<section id="monitor">
+<h2>Мониторинг и панель</h2>
+<p>Для полной конфигурации с профилем Slack ориентир — <strong>10 контейнеров и 7 HTTP-проверок</strong>. Базовый профиль <code>config/profiles/base.yaml</code> включает infrastructure, monitoring, docker и slack. Если часть сервисов отсутствует намеренно, адаптируйте цели и ожидаемое количество до включения тревог.</p>
+<p><strong>Synology DSM.</strong> <a href="https://www.home-assistant.io/integrations/synology_dsm/#separate-user-configuration">Штатная интеграция</a> требует административных полномочий для полного набора датчиков. Используйте отдельную учётную запись и ограничьте доступ к общим папкам и приложениям. Членство в administrators сохраняет административные полномочия. Если управление питанием не нужно, отключите соответствующие сущности. Проверьте префикс <code>ds725</code> и идентификаторы дисков в пакетах, сводке и панели.</p>
+<p><strong>Диски.</strong> Для каждого диска важны общий статус и SMART. Сбой одного из них дольше пяти минут вызывает тревогу. При недоступном SMART сводка указывает на неполные данные.</p>
+<p><strong>Контейнеры.</strong> Минутная проверка через dockerproxy определяет текущее состояние. Monitor Docker добавляет метрики ресурсов. Внутренние проверки HTTP идут по адресам из <code>packages/monitoring.yaml</code>. Если они недоступны при работающем Docker, проверьте <code>NAS_HOST</code>, опубликованные порты и правила доступа.</p>
+<p><strong>Панель.</strong> Для метрик проект использует <a href="https://github.com/ualex73/monitor_docker/releases/tag/1.20">Monitor Docker 1.20</a> из Marketplace. Оставьте <code>switchenabled</code> и <code>buttonenabled</code> выключенными. Для оформления установите по одному экземпляру Bubble Card, Button Card и ApexCharts Card. В <code>config/profiles/local.yaml</code> добавьте нужные строки из <code>local.yaml.example</code>, сохранив уже включённые пакеты.</p>
+<pre><code class="language-yaml">docker_metrics: !include ../packages/docker_metrics.yaml
+infrastructure_ui: !include ../dashboards/profile.yaml
+</code></pre>
+<p>После проверки конфигурации и перезапуска откройте <code>/hh-home/overview</code>. Проверьте общий статус, температуру, том, SMART, состояние приложений и контейнеров. Настройка панели не предоставляет права управления NAS.</p>
+</section>
+<section id="alerts">
+<h2>Slack и внешний контроль</h2>
+<p><a href="slack.html">Локальная очередь Slack</a> принимает события приложений. Утром в 09:00 по часовому поясу HA сценарий <code>script.slack_report</code> формирует сводку. Пример исправной системы приведён ниже.</p>
+<pre><code>📊 <b>DS725+ — сводка за сутки</b>
+
+✅ Всё в порядке
+
+<b>Железо</b>
+• Процессор 11 % · память 47 % · 41 °C
+• Том volume1 занят на 63 %
+• Диски: норма
+• Работает с 24.08.2026 06:11 МСК
+
+<b>Контейнеры</b> — 10 из 10
+• Все запущены
+• Простой за сутки: 0 мин
+• Максимум CPU: Jellyfin (7.2 %)
+• Максимум памяти: Radarr (312 MiB)
+
+<b>Сервисы</b> — 7 из 7 отвечают
+• Все отвечают
+• Простой за сутки: 0 мин</code></pre>
+<p>Для внешнего контроля создайте в <a href="https://healthchecks.io/docs/configuring_checks/">Healthchecks.io</a> проверку с периодом 5 минут и допуском 5 минут. Уведомления о пропаже и восстановлении настройте прямо в сервисе. Сохраните полный Ping URL одной строкой в <code>config/healthchecks.token</code> с правами 600 и добавьте <code>heartbeat: !include ../packages/heartbeat.yaml</code> в локальный профиль.</p>
+<p>Датчик <code>binary_sensor.healthchecks_heartbeat</code> показывает результат последней отправки. Убедитесь, что сервис зарегистрировал два последовательных запроса. При <a href="https://blog.healthchecks.io/2022/12/ru-ip-block/">HTTP 403 с ru-ip-block</a> приём недоступен. До решения проблемы оставьте пакет выключенным. При разделении узлов контролируйте доступность NAS отдельно.</p>
+</section>
+<section id="tv">
+<h2>Телевизор и приставка</h2>
+<p>Пример рассчитан на LG с webOS и RockTek GX1 на HDMI 2. Для включения LG используется Wake-on-LAN, для синхронизации питания — HDMI-CEC. Подключите LG webOS TV, Android TV Remote, Google Cast и Jellyfin. Предоставляйте коды сопряжения только соответствующей интеграции. Сохраните адреса и MAC в локальных секретах. Убедитесь, что в системе нет дублирующих интеграций приставки.</p>
+<div class="scroller" tabindex="0"><table id="devices">
+<tr><th>Устройство</th><th>Порты TCP</th></tr>
+<tr><td>LG webOS</td><td>3000, 3001</td></tr>
+<tr><td>RockTek GX1</td><td>6466 для команд, 6467 для сопряжения, 8009 для Cast</td></tr>
+</table></div>
+
+<h3 id="entities">Сущности мультимедиа</h3>
+
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Должно быть</th><th>Устройство</th></tr></thead>
+<tbody>
+<tr><td><code>media_player.lg_tv</code></td><td>телевизор, 192.168.3.52</td></tr>
+<tr><td><code>media_player.rocktek_gx1</code></td><td>приставка, 192.168.3.54 — пульт (Android TV Remote)</td></tr>
+<tr><td><code>remote.rocktek_gx1</code></td><td>она же, кнопки и запуск приложений</td></tr>
+<tr><td><code>media_player.rocktek_gx1_cast</code></td><td>она же со стороны Google Cast</td></tr>
+<tr><td><code>media_player.jellyfin_rocktek_gx1</code></td><td>сессия клиента Jellyfin на этой приставке</td></tr>
+</tbody>
+</table></div>
+<p>Для продолжения просмотра настройте отдельный сеанс профиля Jellyfin без прав администратора и задайте <code>jellyfin_user_id</code> и <code>jellyfin_auth_header</code> по образцу secrets. После подключения пакета <code>media_tv</code> проверьте сохранённую позицию на клиенте до и после паузы. Запуск видео меняет историю просмотра.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Сценарий</th><th>Что должно произойти</th></tr></thead>
+<tbody>
+<tr>
+<td><code>script.tv_on</code><br/><span style="color:var(--muted)">ТВ: включить</span></td>
+<td>телевизор просыпается по magic-пакету → по HDMI-CEC поднимает
+                  приставку. Пределы ожидания составляют 45 секунд для LG, 90 для GX1 и 30 для HDMI 2 и приложения.
+                  Не дождался — оставляет уведомление</td>
+</tr>
+<tr>
+<td><code>script.tv_off</code><br/><span style="color:var(--muted)">ТВ: выключить</span></td>
+<td>одна команда LG, затем проверка перехода LG и GX1 в ожидание</td>
+</tr>
+<tr>
+<td><code>script.tv_jellyfin</code><br/><span style="color:var(--muted)">Смотреть Jellyfin</span></td>
+<td>включение связки, затем запуск приложения Jellyfin —
+                  с проверкой, что оно вышло на передний план, и до трёх
+                  попыток. Не открылось — уведомление</td>
+</tr>
+<tr>
+<td><code>script.tv_youtube</code><br/><span style="color:var(--muted)">Смотреть YouTube</span></td>
+<td>запуск по ссылке и подтверждение приложения YouTube</td>
+</tr>
+<tr>
+<td><code>script.tv_jellyfin_resume</code><br/><span style="color:var(--muted)">Продолжить просмотр</span></td>
+<td>всё вышеперечисленное, затем ожидание сессии клиента и
+                  воспроизведение недосмотренного с сохранённой позиции</td>
+</tr>
+</tbody>
+</table></div>
+<p>Алису подключайте через отдельный пакет <code>alice</code> после настройки соответствующей интеграции и проверки локальных команд. Откройте для голоса только нужные сценарии. Ночные действия по умолчанию выключены. Недоступный датчик просмотра нельзя считать подтверждением простоя.</p>
+<p>Для Алисы предусмотрен <a href="https://github.com/dext0r/yandex_smart_home">Yandex Smart Home</a>. Для чтения отчёта вслух дополнительно нужен <a href="https://github.com/AlexxIT/YandexStation">YandexStation</a>. Управление с панели HA работает без голосовых компонентов.</p>
+<h3>Ограничения запуска Jellyfin</h3>
+<p>Запуск по имени пакета на Android TV может не сработать. Проверьте активное приложение, прежде чем отправлять команду воспроизведения. После заставки нужны подтверждённый домашний экран и рабочий сеанс клиента. Ветка содержит <a href="https://github.com/hhypest/hh-homelab/tree/e1b75c00ea5fb5b9859fdbf033efa99febd2bc43/homeassistant/adb">отдельный пилотный сервер ADB</a>. Он не подключает приставку автоматически.</p>
+<p>На RockTek GX1 с Android TV 14 потеря Wi-Fi может выключить беспроводную отладку. В <a href="https://android.googlesource.com/platform/frameworks/base/%2B/3d3b88f6a759/services/core/java/com/android/server/adb/AdbDebuggingManager.java#1009">базовой реализации Android</a> включение зависит от сведений о текущей точке Wi-Fi. Работа только через Ethernet на GX1 не подтверждена. Для проверки нужны адрес проводного интерфейса, доступность службы <code>_adb-tls-connect._tcp</code> и успешное подключение с NAS с прежним ключом после сна. Не публикуйте порт 5037 и не рассчитывайте на постоянный номер порта приставки.</p>
+</section>
+<section id="upgrade">
+<h2>Обновление и восстановление</h2>
+<p>Из корня репозитория сравните имена переменных с образцами выбранной версии. Команда для Bash выводит только имена. В правой колонке сравнения будет видно, что добавилось в образце.</p>
+<pre><code class="language-bash">keys() { sed -nE 's/^([A-Za-z_][A-Za-z_0-9]*)=.*/\1/p' &quot;$1&quot; | sort -u; }
+for dir in media homeassistant; do
+  diff -u &lt;(keys &quot;$dir/.env&quot;) &lt;(keys &quot;$dir/.env.example&quot;)
+done
+</code></pre>
+<p>Различия дают код возврата 1. Внесите недостающие значения, включая <code>FLARESOLVERR_BIND_ADDR</code> в медиастеке. Сверьте также <code>config/secrets.yaml.example</code> и локальные профили. При переходе с 1.4 перенесите дополнительные пакеты в <code>local.yaml</code> до пересоздания контейнера.</p>
+<p>Сохраните состояние приложений и версию конфигурации. Из каждого каталога с изменённым Compose выполните <code>docker compose config -q</code>, затем <code>docker compose pull</code> и <code>docker compose up -d</code> с теми же профилями. После миграции базы откат может потребовать восстановления копии той же версии. Сверьте <a href="overview.html#state">состав данных</a>.</p>
+</section>
+<section id="files">
+<h2>Файлы и пакеты</h2>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Файл</th><th>Куда положить</th><th>Что внутри</th></tr></thead>
+<tbody>
+<tr>
+<td><code>compose.yaml</code></td>
+<td><code class="path">/volume1/docker/hh-homelab/homeassistant/</code></td>
+<td>два контейнера: Home Assistant в host-сети и docker-socket-proxy на петлевом адресе</td>
+</tr>
+<tr>
+<td><code>configuration.yaml</code></td>
+<td><code class="path">config/</code></td>
+<td>базовые настройки, щадящий диски recorder, Wake-on-LAN; настройки HTTP с 2026.8 живут в интерфейсе, не здесь</td>
+</tr>
+<tr>
+<td><code>secrets.yaml.example</code></td>
+<td><code class="path">config/</code> → переименовать</td>
+<td>вебхук Slack, MAC телевизора, ключ и ID пользователя Jellyfin, координаты, внешний адрес</td>
+</tr>
+<tr>
+<td><code>packages/slack.yaml</code></td>
+<td><code class="path">config/packages/</code></td>
+<td>три автоматизации для старта, сводки и прямого оповещения об отказе обработчика</td>
+</tr>
+<tr>
+<td><code>packages/monitoring.yaml</code></td>
+<td><code class="path">config/packages/</code></td>
+<td>семь HTTP-проверок, сводные сенсоры, четыре пороговых признака
+            (перегрев, процессор, место на томе — предупреждение и критика),
+            статистика простоя за сутки, семь автоматизаций, включая опрос DSM</td>
+</tr>
+<tr>
+<td><code>packages/docker.yaml</code></td>
+<td><code class="path">config/packages/</code></td>
+<td>Проверка состояния раз в минуту, четыре автоматизации</td>
+</tr>
+<tr>
+<td><code>packages/docker_metrics.yaml</code></td>
+<td><code class="path">config/packages/</code></td>
+<td>Дополнительно через Monitor Docker, метрики ресурсов и одна автоматизация</td>
+</tr>
+<tr>
+<td><code>packages/infrastructure.yaml</code></td>
+<td><code class="path">config/packages/</code></td>
+<td>Общие датчики температуры, CPU и памяти сервера</td>
+</tr>
+<tr>
+<td><code>packages/alice.yaml</code></td>
+<td><code class="path">config/packages/</code></td>
+<td>Фраза для колонки
+            и скрипт голосового отчёта</td>
+</tr>
+<tr>
+<td><code>packages/media_tv.yaml</code></td>
+<td><code class="path">config/packages/</code></td>
+<td>семь сценариев, список продолжения Jellyfin, датчики состояния и пять автоматизаций.
+            Две обслуживают питание LG, три ночные при запуске отключены</td>
+</tr>
+<tr>
+<td><code>bin/http_check.py</code></td>
+<td><code class="path">config/bin/</code></td>
+<td>проверка доступности сервиса; всегда печатает ON или OFF и не падает</td>
+</tr>
+<tr>
+<td><code>bin/docker_state.py</code></td>
+<td><code class="path">config/bin/</code></td>
+<td>один дешёвый запрос к dockerproxy раз в минуту; отдаёт JSON с именами
+            упавших контейнеров и подсказкой о SIGKILL (код 137); нехватку памяти
+            нужно подтвердить через OOMKilled и журнал NAS</td>
+</tr>
+<tr>
+<td><code>dashboard-infrastructure.yaml</code></td>
+<td>вставляется в панель через интерфейс</td>
+<td>вариант ручной настройки панели</td>
+</tr>
+<tr>
+<td><code>automations.yaml</code>, <code>scripts.yaml</code>, <code>scenes.yaml</code></td>
+<td><code class="path">config/</code></td>
+<td>пустые заготовки для того, что вы создадите через интерфейс</td>
+</tr>
+
+</tbody>
+</table></div>
+</section>
+<section id="automation">
+<h2>Автоматизации</h2>
+<p>Реестр включает дополнительные пакеты. Наличие записи в таблице не означает, что соответствующий профиль включён.</p>
+<h3>Реестр всех автоматизаций</h3>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Идентификатор</th><th>Условие и ожидаемое поведение</th></tr></thead>
+<tbody>
+<tr><td><code>mon_service_down</code></td><td>HTTP off 5 минут; отдельное критическое сообщение для каждого сервиса</td></tr>
+<tr><td><code>mon_service_up</code></td><td>HTTP on 1 минуту после off не короче 5 минут; короткие рестарты молчат</td></tr>
+<tr><td><code>mon_dsm_refresh</code></td><td>Каждые 5 минут обновляет группу показателей DSM, пока доступна температура NAS</td></tr>
+<tr><td><code>mon_nas_temperature</code></td><td>Температура &gt;60 °C 10 минут; повтор в 10:00, пока признак on</td></tr>
+<tr><td><code>mon_nas_cpu</code></td><td>CPU NAS &gt;90 % 20 минут; повтор в 10:00</td></tr>
+<tr><td><code>mon_volume_space</code></td><td>Том &gt;85 % предупреждение, &gt;93 % критический уровень; повтор в 10:00</td></tr>
+<tr><td><code>mon_disk_health</code></td><td>Общий статус или SMART любого из двух дисков отклоняется от normal 5 минут. Недоступные показания отмечаются в сводке</td></tr>
+<tr><td><code>docker_container_down</code></td><td>Список остановленных изменился и стабилен 2 минуты; учитывает повторное падение другого контейнера</td></tr>
+<tr><td><code>docker_container_restarting</code></td><td>Хотя бы один restarting наблюдается 3 минуты; короткие промежутки между минутными опросами не видны</td></tr>
+<tr><td><code>docker_container_recovered</code></td><td>Признак проблемы on→off плюс 1 минута; проверяется доступность прокси и ненулевое число наблюдаемых контейнеров</td></tr>
+<tr><td><code>docker_proxy_unreachable</code></td><td>Атрибут error непустой или сенсор unknown/unavailable 5 минут; отдельное предупреждение о потере наблюдения</td></tr>
+<tr><td><code>docker_container_cpu_hog</code></td><td>Максимум CPU контейнеров &gt;150 % 65 минут; значение на часовых измерениях, после перехода через порог</td></tr>
+<tr><td><code>slack_ha_started</code></td><td>Старт HA, задержка 2 минуты; подтверждает запуск HA, не здоровье всего стека</td></tr>
+<tr><td><code>slack_notifier_failed</code></td><td>При недоступности очереди 3 минуты отправляет тревогу напрямую в Slack</td></tr>
+<tr><td><code>slack_daily_report</code></td><td>Сводка в 09:00 по Europe/Moscow; неизвестные данные перечисляются отдельно</td></tr>
+<tr><td><code>tv_lg_wol</code></td><td>Вызов tv_wake с карточки LG</td></tr>
+<tr><td><code>tv_clear_shutdown</code></td><td>Сбрасывает подтверждение сна после включения LG</td></tr>
+<tr><td><code>tv_night_idle_off</code></td><td>Каждые 15 минут в интервале 00:30–06:00: 20 минут простоя, защита off, просмотр подтверждённо off</td></tr>
+<tr><td><code>tv_night_sleep_check</code></td><td>01:30 и 03:00: предупреждение, проверка условий, подтверждённая пауза, ожидание play 5 минут</td></tr>
+<tr><td><code>tv_reset_no_auto_off</code></td><td>В 06:00 снимает включённую защиту; пропущенное время после старта не догоняет</td></tr>
+</tbody>
+</table></div>
+</section>
+</main>
+</div>
+<footer>hh-homelab · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://github.com/hhypest/hh-homelab/blob/main/NOTICE.md">Лицензии</a> · <a href="https://github.com/hhypest/hh-homelab/releases">Выпуски</a> · <a href="https://github.com/hhypest/hh-homelab/issues">Сообщить об ошибке</a></footer>
+</body>
+</html>

@@ -15,10 +15,10 @@ CONFIG = HA / "config"
 SERVICES = yaml.safe_load((HA / "compose.yaml").read_text(encoding="utf-8"))["services"]
 
 
-def test_gx1_service_ports_in_checklist():
+def test_gx1_service_ports_in_guide():
     """Порты команд и сопряжения Android TV Remote отличаются от Google Cast."""
-    page = (ROOT / "docs/index.html").read_text(encoding="utf-8")
-    table = page.split('id="sA"', 1)[1].split("</table>", 1)[0]
+    page = (ROOT / "docs/homeassistant.html").read_text(encoding="utf-8")
+    table = page.split('id="devices"', 1)[1].split("</table>", 1)[0]
     rows = [row for row in re.findall(r"<tr>(.*?)</tr>", table, re.S) if "RockTek GX1" in row]
     assert len(rows) == 1
     ports = re.findall(r"<td>(.*?)</td>", rows[0], re.S)[-1]
@@ -27,8 +27,8 @@ def test_gx1_service_ports_in_checklist():
 
 def test_tv_entity_table_matches_package():
     """В перечне устройств должна быть и отдельная медиасессия Jellyfin."""
-    page = (ROOT / "docs/index.html").read_text(encoding="utf-8")
-    table = page.split('data-key="s7-3"', 1)[1].split("</table>", 1)[0]
+    page = (ROOT / "docs/homeassistant.html").read_text(encoding="utf-8")
+    table = page.split('id="entities"', 1)[1].split("</table>", 1)[0]
     listed = re.findall(r"<td><code>((?:media_player|remote)\.\w+)</code></td>", table)
     config = json.dumps(package("media_tv.yaml"))
     refs = re.findall(
