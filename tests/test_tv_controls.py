@@ -84,14 +84,21 @@ def test_night_is_opt_in_even_on_manual_run(name):
                 assert guards["binary_sensor.tv_night_safe"] == "on"
 
 
-def test_youtube_launch_requires_confirmation():
+@pytest.mark.parametrize("result,allowed", [
+    ("absent", True), ("offline", True), ("unknown", False), ("busy", False), ("timeout", False),
+    ("playback", False), ("library", False), ("unauthorized", False), ("opened", False), ("error", False),
+])
+def test_youtube_fallback_is_limited_to_known_idle_home(result, allowed):
     seq = steps("tv_youtube")
-    repeat = next(s["repeat"] for s in seq if "repeat" in s)
-    assert "https://www.youtube.com" in str(repeat)
-    assert "media_player.play_media" in str(repeat)
-    assert YT in str(seq)
-    assert "app_id" in str(repeat) and "repeat.index" in str(repeat)
-    assert "persistent_notification.create" in str(seq[-1])
+    branch = next(i for i, s in enumerate(seq) if s.get("if") == "{{ fallback }}")
+    expr = seq[branch - 1]["variables"]["fallback"]
+    values = {"binary_sensor.tv_ready": "on", "binary_sensor.tv_watching": "off", JF: "idle", CAST: "idle"}
+    assert render(expr, values, {(GX, "app_id"): HOME}, result=result) == str(allowed)
+    assert render(expr, values, {(GX, "app_id"): APP}, result=result) == "False"
+    values[JF] = "paused"
+    assert render(expr, values, {(GX, "app_id"): HOME}, result=result) == "False"
+    assert seq[branch]["then"][0]["data"]["media_content_id"] == "https://www.youtube.com"
+    assert "app_id" in str(seq[branch + 1]) and YT in str(seq)
 
 
 @pytest.mark.parametrize("pos,elapsed,expected", [

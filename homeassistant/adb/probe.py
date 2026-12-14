@@ -1,5 +1,6 @@
 """Проверка smart socket без автозапуска adb и без обращения к приставке."""
 
+import json
 import socket
 import sys
 from pathlib import Path
@@ -46,3 +47,11 @@ if __name__ == "__main__":
         sys.exit("Нет версии ADB")
     if "--empty" in sys.argv and query("host:devices"):
         sys.exit("Обнаружены устройства ADB")
+    if "--bridge" in sys.argv:
+        with socket.socket(socket.AF_UNIX) as client:
+            client.settimeout(2)
+            client.connect("/run/gx1/control.sock")
+            client.sendall(b"status\n")
+            with client.makefile("rb") as stream:
+                if json.loads(stream.readline(512)).get("status") not in {"ready", "busy"}:
+                    sys.exit("Нет ответа сервиса GX1")

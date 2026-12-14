@@ -2,3 +2,5 @@
 !Dockerfile
 !fetch.py
 !probe.py
+!gx1.py
+!bridge.py

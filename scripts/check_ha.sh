@@ -55,5 +55,6 @@ jellyfin_auth_header: "MediaBrowser Token=test"
 jellyfin_user_id: "00000000000000000000000000000000"
 EOF
     echo "media_tv: !include ../packages/media_tv.yaml" >profiles/local.yaml
+    echo "infrastructure_ui: !include ../dashboards/profile.yaml" >>profiles/local.yaml
     exec python3 -m homeassistant --script check_config --fail-on-warnings -c /config
 '

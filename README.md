@@ -50,7 +50,7 @@ flowchart TB
 | Подготовить пути, подключить фильмы и сериалы | [Медиатека](docs/media-stack.html) | [Compose](media/compose.yaml) · [Переменные](media/.env.example) |
 | Разместить медиатеку на сетевом томе | [Монтаж, права и отказ NAS](docs/podman.html#mount) | [Образец путей](media/.env.example) |
 | Настроить мониторинг, панель и внешний контроль | [Home Assistant](docs/homeassistant.html) | [Compose](homeassistant/compose.yaml) · [Профили](homeassistant/config/profiles/) |
-| Связать LG, Android TV и Jellyfin | [Телевизор](docs/homeassistant.html#tv) | [Пакет ТВ](homeassistant/config/packages/media_tv.yaml) · [Пилот ADB](homeassistant/adb/README.md) |
+| Связать LG, Android TV и Jellyfin | [Телевизор](docs/homeassistant.html#tv) | [Пакет ТВ](homeassistant/config/packages/media_tv.yaml) · [ADB и запуск приложений](homeassistant/adb/README.md) |
 | Подключить каналы уведомлений | [Slack](docs/slack.html) | [Обработчик](slack/notifier/) |
 | Разобрать сбой, проверить журналы | [Диагностика](docs/logs.html) | [Проверки](scripts/) |
 | Обновить работающий сервер | [Сравнение настроек](docs/homeassistant.html#upgrade) | [История версий](docs/changelog.html) |
@@ -67,7 +67,7 @@ Git хранит конфигурацию, исходники обработчи
 | Интеграции, пользователи и история HA | `config/.storage/`, `home-assistant_v2.db`, `config/profiles/local.yaml` |
 | Базы медиасервисов, очередь и ключи Slack | `media/config/` |
 | Медиатека и раздачи | Фактический `MEDIA_ROOT`, например `/volume1/data`. Локальный `media/data/` тоже исключён из Git |
-| Сопряжение с Android TV при использовании пилота | Том `hh-adb_keys` |
+| Сопряжение с Android TV через ADB | Том `hh-adb_keys` |
 
 Не складывайте секреты в публичные файлы или отчёты. Адреса в примерах замените своими. Управляющие сокеты и служебные порты оставьте локальными. Сверяйте права на запись из контейнера перед подключением существующих файлов.
 
@@ -75,7 +75,7 @@ Git хранит конфигурацию, исходники обработчи
 
 [Планы](docs/roadmap.html) · [Участие в проекте](CONTRIBUTING.md) · [Проверки CI](.github/workflows/validate.yml)
 
-В проверку входят линтер и 762 теста на Python, валидация конфигурации, сущностей, ссылок и обезличивания. Для локального запуска см. [команды проекта](CLAUDE.md).
+В проверку входят линтер и 838 тестов на Python, валидация конфигурации, сущностей, ссылок и обезличивания. Для локального запуска см. [команды проекта](CLAUDE.md).
 
 ## Лицензия
 

@@ -99,3 +99,4 @@ __pycache__/
 adbkey
 adbkey.pub
 adb_known_hosts.pb
+homeassistant/config/.gx1/

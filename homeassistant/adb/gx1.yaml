@@ -1,0 +1,15 @@
+---
+# Дополнение к compose.yaml для сопряжённой GX1. Каталог сокета создаётся вручную.
+services:
+  adb-server:
+    command: ["python", "-B", "/bridge.py"]
+    environment:
+      GX1_HOST: ${GX1_HOST:?Укажите локальный IPv4 GX1 в .env}
+    volumes:
+      - type: bind
+        source: ../config/.gx1
+        target: /run/gx1
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "python", "-IB", "/probe.py", "--bridge"]

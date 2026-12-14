@@ -1,0 +1,110 @@
+---
+title: Кино
+views:
+  - title: Кино
+    path: cinema
+    icon: mdi:movie-open-outline
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Домашний кинотеатр
+            heading_style: title
+            icon: mdi:television-ambient-light
+          - type: markdown
+            content: |-
+              {% set power = states('sensor.tv_power') %}
+              {% set labels = {'off': 'В ожидании', 'starting': 'Включаем кинотеатр…',
+                 'waiting_for_box': 'Ждём приставку', 'other_source': 'На LG выбран другой вход',
+                 'no_connection': 'Нет связи с LG'} %}
+              {% if power == 'ready' %}
+              ## {{ states('sensor.tv_app') }}
+              LG · HDMI 2 · RockTek GX1
+              {% else %}
+              ## {{ labels.get(power, 'Проверяем состояние…') }}
+              {% endif %}
+          - type: button
+            name: Jellyfin
+            icon: mdi:play-box-multiple-outline
+            icon_height: 40px
+            grid_options: {columns: 6, rows: 2}
+            tap_action: {action: perform-action, perform_action: script.tv_jellyfin}
+            hold_action: {action: none}
+          - type: button
+            name: YouTube
+            icon: mdi:youtube
+            icon_height: 40px
+            grid_options: {columns: 6, rows: 2}
+            tap_action: {action: perform-action, perform_action: script.tv_youtube}
+            hold_action: {action: none}
+          - type: tile
+            entity: sensor.jellyfin_resume
+            name: Продолжить просмотр
+            icon: mdi:play-circle-outline
+            grid_options: {columns: 12}
+            tap_action: {action: perform-action, perform_action: script.tv_jellyfin_resume}
+            icon_tap_action: {action: perform-action, perform_action: script.tv_jellyfin_resume}
+          - type: button
+            name: Включить
+            icon: mdi:power
+            icon_height: 26px
+            grid_options: {columns: 6, rows: 2}
+            tap_action: {action: perform-action, perform_action: script.tv_on}
+          - type: button
+            name: Выключить
+            icon: mdi:power-standby
+            icon_height: 26px
+            grid_options: {columns: 6, rows: 2}
+            tap_action:
+              action: perform-action
+              perform_action: script.tv_off
+              confirmation:
+                text: Перевести LG и приставку в ожидание?
+      - type: grid
+        cards:
+          - type: heading
+            heading: Сейчас на экране
+            heading_style: title
+            icon: mdi:monitor-eye
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: binary_sensor.tv_ready
+                state: "on"
+              - condition: state
+                entity: sensor.tv_app
+                state: Jellyfin
+              - condition: state
+                entity: media_player.jellyfin_rocktek_gx1
+                state: [playing, paused, buffering]
+            card:
+              type: media-control
+              entity: media_player.jellyfin_rocktek_gx1
+          - type: tile
+            entity: binary_sensor.gx1_available
+            name: Приставка
+            icon: mdi:lan-connect
+            icon_tap_action: {action: more-info}
+          - type: tile
+            entity: sensor.tv_app
+            name: Приложение
+            icon: mdi:apps
+          - type: markdown
+            content: |-
+              {% set service = states('sensor.gx1_adb') %}
+              {% set at = state_attr('sensor.gx1_adb', 'at') %}
+              {% set app = state_attr('sensor.gx1_adb', 'action') %}
+              **Сервис ADB на NAS** · {{ {'ready': 'Готов', 'busy': 'Запускает приложение'}
+                                             .get(service, 'Нет связи') }}
+
+              {% if at and service in ['ready', 'busy'] %}
+              {{ at | timestamp_custom('%d.%m · %H:%M') }} · {{ 'Jellyfin' if app == 'jellyfin' else 'YouTube' }}
+
+              {{ states('sensor.gx1_result') }}
+              {% elif service == 'ready' %}
+              Запросов после запуска сервиса ещё не было.
+              {% else %}
+              {{ 'Ожидаем результат…' if service == 'busy' else 'Проверьте контейнер ADB и локальный сокет.' }}
+              {% endif %}
