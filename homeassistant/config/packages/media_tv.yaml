@@ -17,6 +17,16 @@ command_line:
       value_template: "{{ value_json.status }}"
       json_attributes: [action, result, at]
 
+frontend:
+  themes:
+    HH Cinema:
+      lovelace-background: "#111223"
+      primary-background-color: "#111223"
+      card-background-color: "#202239"
+      primary-text-color: "#fafaff"
+      secondary-text-color: "#bdc3de"
+      primary-color: "#c9bcff"
+
 lovelace:
   dashboards:
     hh-cinema:
@@ -534,6 +544,33 @@ script:
                 {{ 'В списке продолжения нет видео.' if is_state('sensor.jellyfin_resume', 'нечего продолжать')
                    else 'Свежие данные недоступны. Проверьте сеанс Jellyfin и профиль.' }}
 
+  tv_jellyfin_stop:
+    alias: "Jellyfin — остановить на приставке"
+    mode: single
+    sequence:
+      - condition: template
+        value_template: >-
+          {{ is_state('binary_sensor.tv_ready', 'on')
+             and state_attr('media_player.rocktek_gx1', 'app_id') == 'org.jellyfin.androidtv'
+             and states('media_player.jellyfin_rocktek_gx1') in ['playing', 'paused']
+             and is_state('script.tv_jellyfin_resume', 'off') and is_state('script.tv_jellyfin_seek', 'off') }}
+      - action: media_player.media_stop
+        target:
+          entity_id: media_player.jellyfin_rocktek_gx1
+      # Интеграция сразу ставит idle. Идентификатор фильма исчезает после ответа сервера.
+      - wait_template: >-
+          {{ states('media_player.jellyfin_rocktek_gx1') in ['idle', 'off']
+             and not state_attr('media_player.jellyfin_rocktek_gx1', 'media_content_id') }}
+        timeout: "00:00:15"
+        continue_on_timeout: true
+      - if: "{{ not wait.completed }}"
+        then:
+          - action: persistent_notification.create
+            data:
+              notification_id: gx1_stop
+              title: "Остановка Jellyfin"
+              message: "GX1 не подтвердила остановку. Проверьте экран. Повторных команд не было."
+
   tv_jellyfin_seek:
     alias: "Jellyfin — перемотать на несколько секунд"
     mode: single
@@ -598,6 +635,24 @@ script:
               message: "Позиция или пауза не подтверждена. Проверьте воспроизведение на GX1."
 
 automation:
+  # Даём серверу записать прогресс и учитываем выход из приложения с пульта.
+  - id: tv_refresh_resume
+    alias: "ТВ — обновить продолжение после остановки Jellyfin"
+    mode: restart
+    triggers:
+      - trigger: state
+        entity_id: media_player.jellyfin_rocktek_gx1
+        from: ["playing", "paused", "buffering"]
+        to: ["idle", "off", "unavailable"]
+    actions:
+      - delay:
+          seconds: 4
+      - condition: template
+        value_template: "{{ states('media_player.jellyfin_rocktek_gx1') in ['idle', 'off', 'unavailable'] }}"
+      - action: homeassistant.update_entity
+        data:
+          entity_id: sensor.jellyfin_resume
+
   - id: tv_lg_wol
     alias: "ТВ — пробуждение с карточки LG"
     mode: single

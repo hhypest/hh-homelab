@@ -128,6 +128,44 @@ def test_seek_has_position_check_and_pause_recovery():
     assert "was_paused" in str(seq[seek + 1:])
 
 
+@pytest.mark.parametrize("session,app,ready,busy,allowed", [
+    ("playing", APP, "on", "off", True),
+    ("paused", APP, "on", "off", True),
+    ("idle", APP, "on", "off", False),
+    ("unavailable", APP, "on", "off", False),
+    ("playing", YT, "on", "off", False),
+    ("playing", APP, "off", "off", False),
+    ("paused", APP, "on", "on", False),
+])
+def test_stop_only_on_active_jellyfin_session(session, app, ready, busy, allowed):
+    guard, stop, wait, warning = steps("tv_jellyfin_stop")
+    values = {JF: session, "binary_sensor.tv_ready": ready,
+              "script.tv_jellyfin_seek": busy, "script.tv_jellyfin_resume": "off"}
+    assert render(guard["value_template"], values, {(GX, "app_id"): app}) == str(allowed)
+    values["script.tv_jellyfin_resume"] = "on"
+    assert render(guard["value_template"], values, {(GX, "app_id"): app}) == "False"
+    assert stop == {"action": "media_player.media_stop", "target": {"entity_id": JF}}
+    assert render(wait["wait_template"], {JF: "idle"}) == "True"
+    assert render(wait["wait_template"], {JF: "idle"}, {(JF, "media_content_id"): "item"}) == "False"
+    assert render(wait["wait_template"], {JF: "unavailable"}) == "False"
+    assert wait["timeout"] and wait["continue_on_timeout"]
+    assert warning["if"] == "{{ not wait.completed }}"
+
+
+def test_refresh_after_stop_tracks_gx1_and_leaves_playback_alone():
+    rule = automation(FILE, "tv_refresh_resume")
+    assert rule["mode"] == "restart"
+    trigger, = rule["triggers"]
+    assert trigger["entity_id"] == JF
+    assert set(trigger["from"]) == {"playing", "paused", "buffering"}
+    assert set(trigger["to"]) == {"idle", "off", "unavailable"}
+    delay, guard, refresh = rule["actions"]
+    assert 1 <= delay["delay"]["seconds"] <= 5
+    for session in ("idle", "off", "unavailable", "playing", "paused", "buffering"):
+        assert render(guard["value_template"], {JF: session}) == str(session in trigger["to"])
+    assert refresh == {"action": "homeassistant.update_entity", "data": {"entity_id": "sensor.jellyfin_resume"}}
+
+
 def test_rest_rejects_bad_or_missing_items():
     entry = package(FILE)["rest"][0]["sensor"][0]
     for response, ok in [({}, False), ({"Items": None}, False), ({"Items": []}, True),

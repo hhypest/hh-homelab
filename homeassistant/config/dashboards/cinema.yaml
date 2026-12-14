@@ -1,110 +1,346 @@
 ---
 title: Кино
+button_card_templates:
+  base:
+    show_icon: false
+    tap_action: {action: none}
+    hold_action: {action: none}
+    double_tap_action: {action: none}
+    styles:
+      card:
+        - border: none
+        - border-radius: 17px
+        - background: "#202239"
+        - color: "#fafaff"
+        - padding: 14px 10px
+        - min-height: 50px
+        - box-shadow: none
+        - font-variant-numeric: tabular-nums
+      name:
+        - font-weight: 600
+        - font-size: 15px
+        - max-width: 100%
+      label:
+        - color: "#bdc3de"
+        - margin-top: 4px
+        - font-size: 13px
+        - max-width: 100%
+  key:
+    template: base
+    show_icon: true
+    styles:
+      grid:
+        - grid-template-areas: '"i n"'
+        - grid-template-columns: 24px minmax(0, max-content)
+        - justify-content: center
+        - column-gap: 8px
+      icon:
+        - width: 23px
+        - color: "#c9bcff"
+  skip:
+    template: base
+    styles:
+      card:
+        - padding: 12px 0
+      name:
+        - font-size: 14px
+  caption:
+    template: base
+    show_label: true
+    styles:
+      card:
+        - padding: 10px 16px
+        - text-align: left
+      name:
+        - justify-self: start
+        - font-size: 13px
+        - color: "#c9bcff"
+      label:
+        - justify-self: start
+        - white-space: normal
+        - overflow-wrap: anywhere
+
 views:
   - title: Кино
     path: cinema
     icon: mdi:movie-open-outline
+    theme: HH Cinema
     type: sections
-    max_columns: 2
+    max_columns: 1
     sections:
       - type: grid
         cards:
-          - type: heading
-            heading: Домашний кинотеатр
-            heading_style: title
-            icon: mdi:television-ambient-light
-          - type: markdown
-            content: |-
-              {% set power = states('sensor.tv_power') %}
-              {% set labels = {'off': 'В ожидании', 'starting': 'Включаем кинотеатр…',
-                 'waiting_for_box': 'Ждём приставку', 'other_source': 'На LG выбран другой вход',
-                 'no_connection': 'Нет связи с LG'} %}
-              {% if power == 'ready' %}
-              ## {{ states('sensor.tv_app') }}
-              LG · HDMI 2 · RockTek GX1
-              {% else %}
-              ## {{ labels.get(power, 'Проверяем состояние…') }}
-              {% endif %}
-          - type: button
+          - type: custom:button-card
+            template: base
+            entity: sensor.tv_power
+            grid_options: &wide {columns: 12, rows: auto}
+            name: Кино
+            show_label: true
+            label: |
+              [[[
+                return ({
+                  ready: 'LG  ·  HDMI 2  ·  GX1',
+                  off: 'В ожидании',
+                  starting: 'Включаем кинотеатр…',
+                  waiting_for_box: 'Ждём приставку',
+                  other_source: 'На LG другой вход',
+                  no_connection: 'Нет связи с LG'
+                })[entity?.state] ?? 'Проверяем связь';
+              ]]]
+            styles:
+              card:
+                - background: transparent
+                - padding: 4px 2px
+              grid:
+                - grid-template-areas: '"n l"'
+                - grid-template-columns: auto 1fr
+              name:
+                - font-size: 24px
+              label:
+                - justify-self: end
+
+          - type: custom:button-card
+            template: base
+            entity: media_player.jellyfin_rocktek_gx1
+            grid_options: *wide
+            show_name: false
+            update_timer: 1s
+            visibility:
+              - condition: state
+                entity: binary_sensor.tv_ready
+                state: "on"
+            custom_fields:
+              film: |
+                [[[
+                  const app = states['sensor.tv_app']?.state;
+                  const active = app === 'Jellyfin' && ['playing', 'paused', 'buffering'].includes(entity?.state);
+                  const a = entity?.attributes ?? {};
+                  const title = active ? (a.media_title || 'Jellyfin') : (app || 'Кинотеатр');
+                  const mode = {playing: 'Идёт просмотр', paused: 'Пауза', buffering: 'Загрузка'};
+                  const total = Number(a.media_duration);
+                  const timed = active && a.media_position != null && Number.isFinite(+a.media_position)
+                    && Number.isFinite(total) && total > 0;
+                  const age = (Date.now() - Date.parse(a.media_position_updated_at)) / 1000;
+                  const dt = entity?.state === 'playing' && age >= 0 ? Math.min(age, 30) : 0;
+                  const pos = timed ? Math.min(total, Math.max(0, +a.media_position + dt)) : 0;
+                  const progress = timed ? 100 * pos / total : 0;
+                  const time = s => new Date(Math.floor(s) * 1000).toISOString().slice(s >= 3600 ? 11 : 14, 19);
+                  const bars = [14,25,38,19,51,60,31,42,19,33,48,29,53,21,35,54,30,18,40,26,13];
+                  return html`
+                    <div class="eyebrow">${active ? 'Jellyfin  /  ' + mode[entity.state] : 'Сейчас на экране'}</div>
+                    <div class="wave" aria-hidden="true">${bars.map((h, i) => html`
+                      <i style="height:${h}px; background:${100 * i < progress * bars.length ? '#c9bcff' : '#736fb1'}">
+                      </i>`)}</div>
+                    <div class="title">${title}</div>
+                    ${timed ? html`<div class="rail"><div style="width:${progress}%"></div></div>
+                      <div class="time">${time(pos)} / ${time(total)}</div>` : ''}`;
+                ]]]
+            extra_styles: |
+              .eyebrow {color:#d5caff; font-size:11px; font-weight:700; letter-spacing:1.3px; text-transform:uppercase}
+              .wave {height:64px; display:flex; align-items:center; gap:2.4%; margin:15px 0}
+              .wave i {width:2.35%; border-radius:5px}
+              .title {font-size:clamp(22px,6vw,30px); font-weight:700; line-height:1.2; overflow-wrap:anywhere}
+              .rail {height:4px; background:#66628f; border-radius:2px; margin:15px 0 8px}
+              .rail div {height:100%; background:#d4c7ff; border-radius:2px}
+              .time {font-size:13px; color:#e7e5ff}
+            styles:
+              grid:
+                - grid-template-areas: '"film"'
+                - grid-template-columns: minmax(0, 1fr)
+              card:
+                - border-radius: 22px
+                - background: "linear-gradient(130deg, #393564, #162942)"
+                - padding: 20px
+                - white-space: normal
+                - text-align: left
+              custom_fields:
+                film:
+                  - width: 100%
+                  - white-space: normal
+
+          - type: custom:button-card
+            template: key
+            grid_options: {columns: 8, rows: auto}
+            entity: media_player.jellyfin_rocktek_gx1
+            visibility: &active
+              - {condition: state, entity: binary_sensor.tv_ready, state: "on"}
+              - {condition: state, entity: sensor.tv_app, state: Jellyfin}
+              - condition: state
+                entity: media_player.jellyfin_rocktek_gx1
+                state: [playing, paused]
+            name: '[[[ return entity?.state === "paused" ? "Продолжить" : "Пауза"; ]]]'
+            icon: '[[[ return entity?.state === "paused" ? "mdi:play" : "mdi:pause"; ]]]'
+            styles:
+              card:
+                - background: "#c9bcff"
+                - color: "#18162a"
+              icon:
+                - color: "#18162a"
+            tap_action:
+              action: perform-action
+              perform_action: media_player.media_play_pause
+              target: {entity_id: media_player.jellyfin_rocktek_gx1}
+          - type: custom:button-card
+            template: key
+            name: Стоп
+            icon: mdi:stop
+            grid_options: {columns: 4, rows: auto}
+            visibility: *active
+            tap_action: {action: perform-action, perform_action: script.tv_jellyfin_stop}
+
+          - type: custom:button-card
+            template: skip
+            name: "−2 мин"
+            grid_options: &quarter {columns: 3, rows: auto}
+            visibility: *active
+            tap_action:
+              action: perform-action
+              perform_action: script.tv_jellyfin_seek
+              data: {offset: -120}
+          - type: custom:button-card
+            template: skip
+            name: "−30 с"
+            grid_options: *quarter
+            visibility: *active
+            tap_action:
+              action: perform-action
+              perform_action: script.tv_jellyfin_seek
+              data: {offset: -30}
+          - type: custom:button-card
+            template: skip
+            name: "+30 с"
+            grid_options: *quarter
+            visibility: *active
+            tap_action:
+              action: perform-action
+              perform_action: script.tv_jellyfin_seek
+              data: {offset: 30}
+          - type: custom:button-card
+            template: skip
+            name: "+2 мин"
+            grid_options: *quarter
+            visibility: *active
+            tap_action:
+              action: perform-action
+              perform_action: script.tv_jellyfin_seek
+              data: {offset: 120}
+
+          - type: custom:button-card
+            template: key
+            entity: sensor.tv_app
             name: Jellyfin
             icon: mdi:play-box-multiple-outline
-            icon_height: 40px
-            grid_options: {columns: 6, rows: 2}
+            grid_options: &half {columns: 6, rows: auto}
+            state:
+              - value: Jellyfin
+                styles: &highlight
+                  card:
+                    - background: "#393458"
+                    - box-shadow: "inset 0 0 0 1px #7971b5"
             tap_action: {action: perform-action, perform_action: script.tv_jellyfin}
-            hold_action: {action: none}
-          - type: button
+          - type: custom:button-card
+            template: key
+            entity: sensor.tv_app
             name: YouTube
             icon: mdi:youtube
-            icon_height: 40px
-            grid_options: {columns: 6, rows: 2}
+            grid_options: *half
+            state:
+              - value: YouTube
+                styles: *highlight
+            styles:
+              icon:
+                - color: "#ff616c"
+                - width: 27px
             tap_action: {action: perform-action, perform_action: script.tv_youtube}
-            hold_action: {action: none}
-          - type: tile
-            entity: sensor.jellyfin_resume
+
+          - type: custom:button-card
+            template: caption
+            grid_options: *wide
             name: Продолжить просмотр
-            icon: mdi:play-circle-outline
-            grid_options: {columns: 12}
+            entity: sensor.jellyfin_resume
+            show_icon: true
+            icon: mdi:play-circle
+            visibility:
+              - condition: not
+                conditions: *active
+            label: |
+              [[[
+                const title = entity?.state;
+                if (!title || ['unknown','unavailable'].includes(title)) return 'Нет связи с Jellyfin';
+                if (title === 'нечего продолжать') return 'Список пуст';
+                const ticks = Number(entity.attributes.UserData?.PlaybackPositionTicks);
+                const sec = Math.floor(ticks / 10000000);
+                const time = sec > 0 && Number.isFinite(sec)
+                  ? new Date(sec * 1000).toISOString().slice(sec >= 3600 ? 11 : 14, 19) : '';
+                return html`<span>${title}</span> ${time ? ' · ' + time : ''}`;
+              ]]]
+            styles:
+              grid:
+                - grid-template-areas: '"n i" "l i"'
+                - grid-template-columns: minmax(0, 1fr) 32px
+              icon:
+                - color: "#c9bcff"
+                - width: 27px
+              label:
+                - font-size: 15px
+                - color: "#fafaff"
             tap_action: {action: perform-action, perform_action: script.tv_jellyfin_resume}
-            icon_tap_action: {action: perform-action, perform_action: script.tv_jellyfin_resume}
-          - type: button
+
+          - type: custom:button-card
+            template: key
             name: Включить
             icon: mdi:power
-            icon_height: 26px
-            grid_options: {columns: 6, rows: 2}
+            grid_options: *half
             tap_action: {action: perform-action, perform_action: script.tv_on}
-          - type: button
+          - type: custom:button-card
+            template: key
             name: Выключить
             icon: mdi:power-standby
-            icon_height: 26px
-            grid_options: {columns: 6, rows: 2}
+            grid_options: *half
+            styles:
+              name:
+                - color: "#ffa3ab"
+              icon:
+                - color: "#ffa3ab"
             tap_action:
               action: perform-action
               perform_action: script.tv_off
               confirmation:
                 text: Перевести LG и приставку в ожидание?
-      - type: grid
-        cards:
-          - type: heading
-            heading: Сейчас на экране
-            heading_style: title
-            icon: mdi:monitor-eye
-          - type: conditional
-            conditions:
-              - condition: state
-                entity: binary_sensor.tv_ready
-                state: "on"
-              - condition: state
-                entity: sensor.tv_app
-                state: Jellyfin
-              - condition: state
-                entity: media_player.jellyfin_rocktek_gx1
-                state: [playing, paused, buffering]
-            card:
-              type: media-control
-              entity: media_player.jellyfin_rocktek_gx1
-          - type: tile
-            entity: binary_sensor.gx1_available
-            name: Приставка
-            icon: mdi:lan-connect
-            icon_tap_action: {action: more-info}
-          - type: tile
-            entity: sensor.tv_app
-            name: Приложение
-            icon: mdi:apps
-          - type: markdown
-            content: |-
-              {% set service = states('sensor.gx1_adb') %}
-              {% set at = state_attr('sensor.gx1_adb', 'at') %}
-              {% set app = state_attr('sensor.gx1_adb', 'action') %}
-              **Сервис ADB на NAS** · {{ {'ready': 'Готов', 'busy': 'Запускает приложение'}
-                                             .get(service, 'Нет связи') }}
 
-              {% if at and service in ['ready', 'busy'] %}
-              {{ at | timestamp_custom('%d.%m · %H:%M') }} · {{ 'Jellyfin' if app == 'jellyfin' else 'YouTube' }}
-
-              {{ states('sensor.gx1_result') }}
-              {% elif service == 'ready' %}
-              Запросов после запуска сервиса ещё не было.
-              {% else %}
-              {{ 'Ожидаем результат…' if service == 'busy' else 'Проверьте контейнер ADB и локальный сокет.' }}
-              {% endif %}
+          - type: custom:button-card
+            template: caption
+            grid_options: *wide
+            entity: sensor.gx1_adb
+            name: |
+              [[[
+                return ({ready: '●  ADB готов', busy: '◷  ADB занят'})[entity?.state] ?? 'Нет связи с ADB';
+              ]]]
+            label: |
+              [[[
+                return states['binary_sensor.gx1_available']?.state === 'on' ? 'GX1 в сети' : 'Нет связи с GX1';
+              ]]]
+            styles:
+              grid:
+                - grid-template-areas: '"n l"'
+                - grid-template-columns: auto 1fr
+              label:
+                - justify-self: end
+                - margin-top: 0
+              name:
+                - color: '[[[ return entity?.state === "ready" ? "#a4eacc" : "#ffd092"; ]]]'
+          - type: custom:button-card
+            template: caption
+            grid_options: *wide
+            entity: sensor.gx1_result
+            name: Последняя команда ADB
+            label: |
+              [[[
+                const a = states['sensor.gx1_adb']?.attributes;
+                if (!a?.at) return 'Нет данных о запуске';
+                const date = new Date(a.at * 1000).toLocaleString('ru-RU', {
+                  day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit', timeZone:hass.config.time_zone
+                });
+                const app = {jellyfin:'Jellyfin', youtube:'YouTube'}[a.action] || 'GX1';
+                return html`${date} · ${app} · ${entity?.state || 'Нет данных'}`;
+              ]]]

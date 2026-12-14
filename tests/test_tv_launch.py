@@ -59,16 +59,57 @@ def test_resume_needs_both_front_app_and_verified_launch(app, launch, stop):
     assert render(guard["if"][0]["value_template"], attrs={(REMOTE, "app_id"): app}, launch=launch) == str(stop)
 
 
-def test_cinema_panel_is_opt_in_and_confirms_power_off():
+def cinema_panel():
     config = package("media_tv.yaml")["lovelace"]["dashboards"]["hh-cinema"]
-    panel = yaml.safe_load((BIN.parent / config["filename"]).read_text(encoding="utf-8"))
-    cards = [c for section in panel["views"][0]["sections"] for c in section["cards"]]
+    return yaml.safe_load((BIN.parent / config["filename"]).read_text(encoding="utf-8"))
+
+
+def cinema_cards():
+    panel = cinema_panel()
+    return [c for section in panel["views"][0]["sections"] for c in section["cards"]]
+
+
+def test_cinema_panel_is_opt_in_and_confirms_power_off():
+    cards = cinema_cards()
     actions = [card["tap_action"] for card in cards if "tap_action" in card]
     assert {act["perform_action"] for act in actions if "perform_action" in act} == {
         "script.tv_on", "script.tv_off", "script.tv_jellyfin", "script.tv_youtube", "script.tv_jellyfin_resume",
+        "script.tv_jellyfin_stop", "script.tv_jellyfin_seek", "media_player.media_play_pause",
     }
     assert next(a for a in actions if a.get("perform_action") == "script.tv_off")["confirmation"]["text"]
+    panel = cinema_panel()
     assert "shell_command" not in str(panel) and "tv_night" not in str(panel)
+
+
+def test_cinema_transport_requires_active_player_and_exact_offsets():
+    player = "media_player.jellyfin_rocktek_gx1"
+    transport = {"script.tv_jellyfin_seek", "script.tv_jellyfin_stop", "media_player.media_play_pause"}
+    offsets = []
+    for card in cinema_cards():
+        action = card.get("tap_action", {})
+        if action.get("perform_action") not in transport:
+            continue
+        assert action["action"] == "perform-action"
+        checks = {c["entity"]: c["state"] for c in card["visibility"]}
+        assert checks["binary_sensor.tv_ready"] == "on"
+        assert checks["sensor.tv_app"] == "Jellyfin"
+        assert set(checks[player]) == {"playing", "paused"}
+        if action["perform_action"] == "script.tv_jellyfin_seek":
+            offsets.append(action["data"]["offset"])
+        if action["perform_action"] == "media_player.media_play_pause":
+            assert action["target"] == {"entity_id": player}
+    assert sorted(offsets) == [-120, -30, 30, 120]
+
+
+def test_cinema_resume_and_diagnostics_use_independent_sources():
+    cards = cinema_cards()
+    resume = next(c for c in cards if c.get("tap_action", {}).get("perform_action") == "script.tv_jellyfin_resume")
+    assert resume["entity"] == "sensor.jellyfin_resume"
+    assert "PlaybackPositionTicks" in str(resume) and "10000000" in str(resume)
+    live = next(c for c in cards if c.get("entity") == "sensor.gx1_adb")
+    history = next(c for c in cards if c.get("entity") == "sensor.gx1_result")
+    assert "ready" in str(live) and "busy" in str(live)
+    assert "sensor.gx1_adb" in str(history) and ".at" in str(history)
 
 
 def test_resume_targets_only_the_box_session():
