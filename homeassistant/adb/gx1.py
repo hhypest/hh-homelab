@@ -13,6 +13,7 @@ DREAM = "com.google.android.apps.tv.dreamx/android.service.dreams.DreamActivity"
 JF = "org.jellyfin.androidtv"
 YT = "com.google.android.youtube.tv"
 LIBRARY = f"{JF}/{JF}.ui.browsing.MainActivity"
+STARTUP = f"{JF}/{JF}.ui.startup.StartupActivity"
 YOUTUBE = f"{YT}/com.google.android.apps.youtube.tv.activity.MainActivity"
 ENTRY = {
     "jellyfin": f"{JF}/.ui.startup.StartupActivity",
@@ -57,14 +58,15 @@ def focus(raw):
     return match[1]
 
 
-def guard(raw, expected):
+def guard(raw, expected, *, restoring=False):
     try:
         ime, rest = raw.split("MEDIA\n", 1)
         sessions, rest = rest.split("POWER\n", 1)
         power, window = rest.split("WINDOW\n", 1)
     except ValueError as exc:
         raise BlockedError("unknown") from exc
-    if focus(window) != expected:
+    screen = focus(window)
+    if screen != expected and not (restoring and expected == HOME and screen in (STARTUP, LIBRARY)):
         raise BlockedError("changed")
     mode = "Dreaming" if expected == DREAM else "Awake"
     if f"mWakefulness={mode}" not in power or "mScreenState=ON" not in power:
@@ -88,6 +90,7 @@ def guard(raw, expected):
     counts = re.findall(r"Sessions Stack\s*-\s*have (\d+) sessions?\b", sessions)
     if active or (not seen and not counts) or sum(map(int, counts)) > seen:
         raise BlockedError("unknown")
+    return screen
 
 
 def library(xml):
@@ -142,19 +145,27 @@ class Box:
     def current(self):
         return focus(self.read(FOCUS))
 
-    def stable_home(self, first):
-        # При пробуждении допустим краткий разрыв только между DispatchActivity и HomeActivity.
+    def stable_home(self, first, *, restoring=False):
+        # Только после DispatchActivity допускается короткий разрыв между окнами.
         end = time.monotonic() + 8
         screen = first
         gap = None
         while time.monotonic() < end:
-            if gap is not None and (time.monotonic() - gap > 1 or screen not in (None, HOME)):
+            if gap is not None and time.monotonic() - gap > 1:
+                raise BlockedError("changed")
+            if restoring and screen in (STARTUP, LIBRARY):
+                return screen
+            if gap is not None and screen not in (None, HOME):
                 raise BlockedError("changed")
             if screen == HOME:
-                time.sleep(0.55)
-                if self.current() != HOME:
-                    raise BlockedError("changed")
-                return
+                for _ in range(2 if restoring else 1):
+                    time.sleep(0.55)
+                    screen = self.current()
+                    if restoring and screen in (STARTUP, LIBRARY):
+                        return screen
+                    if screen != HOME:
+                        raise BlockedError("changed")
+                return HOME
             if screen is None and first == DISPATCH:
                 if gap is None:
                     gap = time.monotonic()
@@ -178,12 +189,28 @@ class Box:
         if not library(xml) or self.current() != LIBRARY:
             raise BlockedError("library")
 
+    def restored_library(self, screen):
+        # После Sleep Android может сам вернуть Jellyfin. Только наблюдение:
+        # не посылаем START, HOME и не выбираем профиль за пользователя.
+        end = min(self.deadline, time.monotonic() + 8)
+        while screen == STARTUP:
+            if time.monotonic() >= end:
+                raise BlockedError("booting")
+            time.sleep(0.35)
+            screen = self.current()
+        if screen != LIBRARY:
+            raise BlockedError("changed")
+        time.sleep(0.55)
+        guard(self.read(CHECK), LIBRARY)
+        self.confirm_library()
+        guard(self.read(CHECK), LIBRARY)
+        return "already"
+
     def launch(self, operation):
         target = TARGET[operation]
+        restoring = target == LIBRARY
         screen = self.current()
-        if screen == target:
-            if screen == LIBRARY:
-                self.confirm_library()
+        if screen == target == YOUTUBE:
             return "already"
         if screen == DREAM:
             guard(self.read(CHECK), DREAM)
@@ -192,13 +219,16 @@ class Box:
             self.read(EXIT_DREAM)
             screen = self.wait_for({HOME, DISPATCH})
         if screen in (HOME, DISPATCH):
-            self.stable_home(screen)
-            screen = HOME
-        elif screen == LIBRARY:
+            screen = self.stable_home(screen, restoring=restoring)
+        if restoring and screen in (STARTUP, LIBRARY):
+            return self.restored_library(screen)
+        if screen == LIBRARY:
             self.confirm_library()
-        elif screen != YOUTUBE:
+        elif screen not in (HOME, YOUTUBE):
             raise BlockedError("unknown")
-        guard(self.read(CHECK), screen)
+        final = guard(self.read(CHECK), screen, restoring=restoring)
+        if final != screen:
+            return self.restored_library(final)
         self.read(START + ENTRY[operation])
         self.wait_for({target})
         if target == LIBRARY:

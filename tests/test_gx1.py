@@ -137,6 +137,114 @@ def test_short_focus_gap_only_after_dispatch(box, monkeypatch):
         box.stable_home(None)
 
 
+STARTUP = f"{gx.JF}/{gx.JF}.ui.startup.StartupActivity"
+
+
+def wake(box, monkeypatch, screens, *, final=None):
+    """Воспроизводим переходы до команды запуска и смену окна в последней проверке."""
+    sequence = iter(screens)
+    original = box.read
+
+    def read(command):
+        nonlocal final
+        if command == gx.FOCUS:
+            box.screen = next(sequence, box.screen)
+        if command == gx.CHECK and final is not None:
+            box.screen, final = final, None
+        return original(command)
+
+    monkeypatch.setattr(box, "read", read)
+
+
+@pytest.mark.parametrize("screens,final", [
+    ([gx.HOME, gx.LIBRARY], None),
+    ([gx.HOME, gx.HOME, gx.LIBRARY], None),
+    ([gx.DISPATCH, None, gx.LIBRARY], None),
+    ([gx.DISPATCH, STARTUP, gx.LIBRARY], None),
+    ([STARTUP, STARTUP, gx.LIBRARY], None),
+    ([gx.HOME], gx.LIBRARY),
+])
+def test_restored_library_no_second_launch(box, monkeypatch, screens, final):
+    wake(box, monkeypatch, screens, final=final)
+    assert bridge.run(box, "jellyfin") == "already"
+    assert not box.actions
+    assert any(args[-1] == "uiautomator dump /dev/tty" for args in box.calls)
+    assert box.calls[-1] == ("disconnect", box.dest)
+
+
+@pytest.mark.parametrize("window_name", ["android/Dialog", gx.YOUTUBE, gx.JF + "/LoginActivity", None])
+def test_restored_library_never_skips_foreign_focus(box, monkeypatch, window_name):
+    wake(box, monkeypatch, [gx.HOME, window_name, gx.LIBRARY])
+    with pytest.raises(gx.BlockedError):
+        bridge.run(box, "jellyfin")
+    assert not box.actions and box.calls[-1][0] == "disconnect"
+
+
+@pytest.mark.parametrize("failure", ["picker", "playing", "paused", "keyboard", "changed"])
+def test_restored_library_still_requires_full_confirmation(box, monkeypatch, failure):
+    wake(box, monkeypatch, [gx.HOME, gx.LIBRARY])
+    if failure == "picker":
+        box.xml = XML.replace("Главная", "Выберите пользователя")
+    elif failure == "keyboard":
+        original = box.read
+        monkeypatch.setattr(box, "read", lambda cmd: original(cmd).replace("mInputShown=false", "mInputShown=true"))
+    elif failure == "changed":
+        box.changed = True
+    else:
+        box.media = "active=true\nstate=PlaybackState {state=" + ("3" if failure == "playing" else "2") + "}"
+    with pytest.raises(gx.BlockedError):
+        bridge.run(box, "jellyfin")
+    assert not box.actions and box.calls[-1][0] == "disconnect"
+
+
+def test_restored_library_timeout(box, monkeypatch):
+    wake(box, monkeypatch, [STARTUP])
+    clock = iter(range(50))
+    monkeypatch.setattr(gx.time, "monotonic", lambda: next(clock))
+    with pytest.raises(gx.BlockedError, match="booting"):
+        bridge.run(box, "jellyfin")
+    assert not box.actions and box.calls[-1][0] == "disconnect"
+
+
+def test_youtube_cannot_take_over_restoring_jellyfin(box, monkeypatch):
+    wake(box, monkeypatch, [gx.HOME, gx.LIBRARY])
+    with pytest.raises(gx.BlockedError, match="changed"):
+        bridge.run(box, "youtube")
+    assert not box.actions and box.calls[-1][0] == "disconnect"
+
+
+@pytest.mark.parametrize("at", ["before", "after"])
+def test_restored_library_rechecks_playback_around_ui_dump(box, monkeypatch, at):
+    wake(box, monkeypatch, [gx.HOME, gx.LIBRARY])
+    original = box.read
+
+    def read(command):
+        dumped = any(args[-1] == "uiautomator dump /dev/tty" for args in box.calls)
+        if command == gx.CHECK and dumped == (at == "after"):
+            return sample(gx.LIBRARY, "active=true\nstate=PlaybackState {state=PLAYING(3)}")
+        return original(command)
+
+    monkeypatch.setattr(box, "read", read)
+    with pytest.raises(gx.BlockedError, match="playback"):
+        bridge.run(box, "jellyfin")
+    assert not box.actions and box.calls[-1][0] == "disconnect"
+
+
+def test_startup_cannot_skip_login_or_return_to_launcher(box, monkeypatch):
+    wake(box, monkeypatch, [STARTUP, gx.HOME, gx.LIBRARY])
+    with pytest.raises(gx.BlockedError, match="changed"):
+        bridge.run(box, "jellyfin")
+    assert not box.actions and box.calls[-1][0] == "disconnect"
+
+
+def test_guard_keeps_media_checks_when_home_changes_to_jellyfin():
+    raw = sample(gx.LIBRARY, "active=true\nstate=PlaybackState {state=PAUSED(2)}")
+    with pytest.raises(gx.BlockedError, match="playback"):
+        gx.guard(raw, gx.HOME, restoring=True)
+    with pytest.raises(gx.BlockedError, match="changed"):
+        gx.guard(sample(gx.LIBRARY), gx.HOME)
+
+
 @pytest.mark.parametrize("xml", [
     "", XML.replace("Главная", "Вход"), XML.replace("Фильмы", "Выберите пользователя"),
     XML.replace("<node ", '<node password="true" '), XML.replace(gx.JF, "other"),
