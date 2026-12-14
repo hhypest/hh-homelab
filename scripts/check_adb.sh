@@ -50,8 +50,12 @@ with socket.socket(socket.AF_UNIX) as s:
     s.sendall(b"invalid\n")
     assert json.loads(s.recv(512)) == {"result": "invalid"}
 '
-sudo python3 -IB homeassistant/config/bin/gx1.py status | python3 -c '
+# Тот же путь /config и те же права клиента, что в контейнере HA.
+image=$(docker compose -f homeassistant/compose.yaml --env-file homeassistant/.env.example config --images homeassistant)
+docker run --rm --network none --entrypoint python3 -v "$PWD/homeassistant/config:/config:ro" \
+    "$image" -IB /config/bin/gx1.py status | python3 -c '
 import json, sys
-assert json.load(sys.stdin) == {"status": "ready", "action": "none", "result": "none"}
+reply = json.load(sys.stdin)
+assert reply == {"status": "ready", "action": "none", "result": "none"}, reply
 '
 compose exec -T adb-server python -IB /probe.py --empty
