@@ -184,7 +184,7 @@ jobs:
       - name: Убедиться, что порты хоста не заняты дважды
         run: python3 scripts/check_ports.py media/compose.yaml homeassistant/compose.yaml
 
-      - name: Проверить базовый профиль в контейнере Home Assistant
+      - name: Проверить базовый профиль, ТВ и фильтр Алисы в контейнере Home Assistant
         timeout-minutes: 10
         run: bash scripts/check_ha.sh
 
