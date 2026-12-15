@@ -33,7 +33,7 @@ echo '|---|---|'
 awk '
   {
     line = $0
-    if (match(line, /^[[:space:]]*image:[[:space:]]*/)) {
+    if (match(line, /^[[:space:]]*(image|BASE_IMAGE):[[:space:]]*/)) {
       ref = substr(line, RSTART + RLENGTH)
     } else if (match(line, /^[[:space:]]*-[[:space:]]*(DOCKER_MODS|UNIVERSAL_MODS)=/)) {
       ref = substr(line, RSTART + RLENGTH)

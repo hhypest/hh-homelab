@@ -1,0 +1,16 @@
+# Подключается после media_tv и установки Yandex Smart Home.
+# При настройке интеграции явно выберите фильтр из YAML.
+# Каждый сценарий сам будит кинотеатр. Действие ИК-пульта добавлять не нужно.
+yandex_smart_home:
+  filter:
+    include_entities:
+      - script.tv_jellyfin
+      - script.tv_youtube
+      - script.tv_jellyfin_resume
+  entity_config:
+    script.tv_jellyfin:
+      name: Медиатека
+    script.tv_youtube:
+      name: Ютуб на телевизоре
+    script.tv_jellyfin_resume:
+      name: Возврат к фильму

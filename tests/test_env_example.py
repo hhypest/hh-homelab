@@ -316,7 +316,7 @@ def test_prowlarr_reaches_flaresolverr_by_container_name() -> None:
 #  строка в .env. Добавить её в .env.example мало — это помогает только
 #  новой установке.
 
-UPGRADE = ROOT / "docs" / "index.html"
+UPGRADE = ROOT / "docs" / "homeassistant.html"
 
 
 def test_upgrade_step_compares_env_with_the_sample() -> None:
@@ -326,7 +326,7 @@ def test_upgrade_step_compares_env_with_the_sample() -> None:
     новая переменная не потребует ни отдельного теста, ни памяти автора.
     """
     text = UPGRADE.read_text(encoding="utf-8")
-    start = text.index("11.4")
+    start = text.index('id="upgrade"')
     step = text[start:start + 4000]
     assert ".env.example" in step and ".env" in step, "шаг обновления не сверяет .env с образцом"
     assert "diff" in step, "нет команды, которая покажет недостающие переменные"
@@ -335,7 +335,7 @@ def test_upgrade_step_compares_env_with_the_sample() -> None:
 def test_new_variable_is_named_in_the_upgrade_step() -> None:
     """А эта — про конкретную: без неё docker compose up -d не отработает."""
     text = UPGRADE.read_text(encoding="utf-8")
-    start = text.index("11.4")
+    start = text.index('id="upgrade"')
     assert "FLARESOLVERR_BIND_ADDR" in text[start:start + 4000]
 
 

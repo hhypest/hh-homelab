@@ -197,12 +197,12 @@ def test_sections_are_separated_by_a_blank_line() -> None:
 
 def test_summary_matches_the_documentation_sample() -> None:
     """
-    Шаг 5.6 чек-листа показывает, что придёт в чат. Пример писался от руки
+    Раздел о сводке показывает, что придёт в чат. Пример писался от руки
     и показывал задуманное, а не то, что выходило на самом деле: блок
     контейнеров в жизни слипался в одну строку. Теперь это один и тот же
     текст, и разойтись они молча больше не могут.
     """
-    page = (ROOT / "docs" / "index.html").read_text(encoding="utf-8")
+    page = (ROOT / "docs" / "homeassistant.html").read_text(encoding="utf-8")
     start = page.index("📊 <b>DS725+")
     sample = page[start:page.index("</code>", start)]
     sample = html.unescape(re.sub(r"</?b>", "**", sample)).rstrip()
@@ -219,7 +219,7 @@ def test_summary_matches_the_documentation_sample() -> None:
     }
     result = render(script_var("slack.yaml", "slack_report", "body"), **data)
     assert result == sample.splitlines(), (
-        "сводка разошлась с примером из шага 5.6:\n"
+        "сводка разошлась с примером из справочника:\n"
         + "\n".join(f"{'  ' if a == b else '≠ '}{a!r} | {b!r}"
                      for a, b in zip(result, sample.splitlines(), strict=False))
     )

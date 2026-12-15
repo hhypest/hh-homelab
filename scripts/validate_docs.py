@@ -1,26 +1,5 @@
 #!/usr/bin/env python3
-"""
-Проверка документации: целостность страниц, ссылок и обезличивания.
-
-Три вещи, которые тихо портятся со временем:
-
-1. **HTML чек-листов.** Страницы собираются скриптом и правятся руками.
-   Незакрытый тег не помешает браузеру их показать, но сломает вёрстку
-   в неочевидном месте, и заметить это можно через месяц.
-
-2. **Ссылки в markdown.** Файлы переименовываются, каталоги переезжают,
-   ссылки остаются. На GitHub битая относительная ссылка выглядит как
-   страница 404 — и только.
-
-3. **Обезличивание.** Репозиторий публичный. MAC-адреса, имена устройств
-   и имена Wi-Fi сетей вычищены один раз, но следующая правка легко
-   вернёт их обратно — особенно если копировать куски из личных заметок.
-   Имя точки доступа есть в открытых базах геолокации по SSID: рядом
-   с именем аккаунта GitHub оно указывает на домашний адрес.
-
-Использование:
-    python3 scripts/validate_docs.py
-"""
+"""Проверка HTML, внутренней навигации и обезличивания публичных файлов."""
 
 from __future__ import annotations
 
@@ -29,6 +8,7 @@ import re
 import subprocess
 import sys
 from html.parser import HTMLParser
+from urllib.parse import unquote, urlsplit
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -59,7 +39,7 @@ PERSONAL = [
      "UUID клиента VLESS из конфигурации sing-box"),
     (re.compile(r"\btoken=[0-9a-f]{32,}"), "токен доступа в ссылке"),
     # Ключ WireGuard — сорок четыре символа base64. Требуем именно значение,
-    # а не слово: строка «PrivateKey берётся из интерфейса Keenetic» должна
+    # а не слово: строка «PrivateKey берётся из интерфейса приложения» должна
     # спокойно жить в документации, а «PrivateKey = <ключ>» — нет.
     (re.compile(r"\b(?:Private|Preshared)Key\s*=\s*[A-Za-z0-9+/]{43}="),
      "приватный ключ WireGuard"),
@@ -79,10 +59,19 @@ class Checker(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.stack: list[tuple[str, int]] = []
         self.errors: list[str] = []
+        self.links: list[str] = []
+        self.ids: set[str] = set()
         self.seen: set[str] = set()
 
     def handle_starttag(self, tag: str, attrs) -> None:
         self.seen.add(tag)
+        for key, value in attrs:
+            if key in ("href", "src") and value:
+                self.links.append(value)
+            if key == "id" and value:
+                if value in self.ids:
+                    self.errors.append(f"повторяется id={value}")
+                self.ids.add(value)
         if tag in VOID_TAGS:
             return
         raw = self.get_starttag_text() or ""
@@ -100,8 +89,21 @@ class Checker(HTMLParser):
             self.errors.append(f"строка {self.getpos()[0]}: закрывается </{tag}>, а открыт был [{near}]")
 
 
-STEP_COUNTS: dict[str, int] = {}
-STEP_NUMBERS: dict[str, set[str]] = {}
+def check_target(source: pathlib.Path, target: str, problems: list[str]) -> None:
+    url = urlsplit(target)
+    if url.netloc == "hhypest.github.io" and url.path.startswith("/hh-homelab/"):
+        dest = ROOT / "docs" / (unquote(url.path[len("/hh-homelab/"):]) or "index.html")
+    elif url.scheme or url.netloc:
+        return
+    else:
+        dest = source.parent / unquote(url.path) if url.path else source
+    if not dest.exists():
+        problems.append(f"{source.name}: нет цели {target}")
+    elif url.fragment and dest.suffix == ".html":
+        checker = Checker()
+        checker.feed(dest.read_text(encoding="utf-8"))
+        if unquote(url.fragment) not in checker.ids:
+            problems.append(f"{source.name}: нет раздела {target}")
 
 
 def check_html(path: pathlib.Path, problems: list[str]) -> None:
@@ -123,119 +125,15 @@ def check_html(path: pathlib.Path, problems: list[str]) -> None:
     if 'lang="ru"' not in text[:400]:
         problems.append(f"{rel}: не указан язык страницы (lang)")
 
-    # Ссылки вида «см. шаг 2.3» ломаются ровно тогда, когда в раздел
-    # вставляют новый шаг и сдвигают нумерацию: текст остаётся прежним,
-    # а шага с таким номером больше нет.
-    numbers = set(re.findall(r'<span class="num">([\d.]+)</span>', text))
-    STEP_NUMBERS[path.name] = numbers
-    if numbers:
-        other_page = re.compile(r'href="[\w.-]+\.html')
-        missing = set()
-        for match in re.finditer(r"шаг[а-яё]*\s+(\d+\.\d+)", text):
-            if match.group(1) in numbers:
-                continue
-            # Ссылка может вести на шаг соседнего документа — тогда рядом
-            # стоит ссылка на него, и сверять номер с этой страницей нечего.
-            near = text[max(0, match.start() - 400):match.end()]
-            if other_page.search(near):
-                continue
-            missing.add(match.group(1))
-        for number in sorted(missing, key=lambda v: [int(x) for x in v.split(".")]):
-            problems.append(f"{rel}: ссылка на шаг {number}, а такого шага на странице нет")
-
-    keys = re.findall(r'data-key="([^"]+)"', text)
-    duplicates = {k for k in keys if keys.count(k) > 1}
-    if duplicates:
-        problems.append(f"{rel}: повторяются data-key: {', '.join(sorted(duplicates))} — "
-                        f"такие отметки будут переключаться вместе")
-    if keys:
-        STEP_COUNTS[path.name] = len(keys)
-        print(f"  HTML   ok  {rel}  ({len(keys)} шагов)")
-    else:
-        print(f"  HTML   ok  {rel}")
-
-
-def check_declared_step_counts(path: pathlib.Path, problems: list[str]) -> None:
-    """
-    README обещает «43 шага с отметками» рядом со ссылкой на чек-лист.
-    Число легко разъезжается со страницей: шаг добавили, README не тронули,
-    и документ начинает врать в первой же таблице. Сверяем.
-    """
-    rel = path.relative_to(ROOT)
-    page = re.compile(r"docs/([\w.-]+\.html)")
-    count = re.compile(r"(\d+)\s+(?:шаг|шага|шагов|пункт\w*)")
-    # Число и ссылка стоят в одной строке таблицы, но порядок бывает любым,
-    # поэтому смотрим строку целиком, а не последовательность внутри неё.
-    for line in path.read_text(encoding="utf-8").splitlines():
-        names = page.findall(line)
-        declared = count.findall(line)
-        if not names or not declared:
-            continue
-        actual = STEP_COUNTS.get(names[0])
-        if actual is None:
-            continue
-        if int(declared[0]) != actual:
-            problems.append(
-                f"{rel}: обещано {declared[0]} шагов для {names[0]}, "
-                f"а на странице {actual}"
-            )
-
-
-def check_markdown_step_links(path: pathlib.Path, problems: list[str]) -> None:
-    """
-    «Шаг 2.6» в README пережил сам шаг.
-
-    Внутри страницы такие ссылки сверяются давно: check_html знает номера
-    своих шагов и ругается, когда текст ссылается на несуществующий.
-    Из markdown проверять было нечем — и когда переезд со старой схемы
-    убрали из чек-листа, строка в README осталась звать читателя в шаг,
-    которого больше нет. Ошибка того же рода, что и номер шага внутри
-    страницы, просто живёт в другом файле.
-
-    Считаем ссылкой строку, где рядом стоят адрес страницы и номер шага.
-    Адрес бывает и относительным (docs/media-stack.html), и полным —
-    на GitHub Pages, где чек-лист Home Assistant лежит в корне.
-    """
-    rel = path.relative_to(ROOT)
-    page = re.compile(r"(?:docs/|hh-homelab/)([\w.-]+\.html)")
-    # Чек-лист Home Assistant опубликован как индекс каталога, без имени файла.
-    root_link = re.compile(r"hh-homelab/\)")
-    step = re.compile(r"шаг[а-яё]*\s+(\d+\.\d+)")
-
-    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        names = set(page.findall(line))
-        if root_link.search(line):
-            names.add("index.html")
-        numbers = step.findall(line)
-        if not names or not numbers:
-            continue
-        # Страница, которой мы не видели, — не повод ругаться: ссылка может
-        # вести куда угодно, а сверять нам нечем.
-        known = [n for n in names if n in STEP_NUMBERS]
-        if not known:
-            continue
-        for number in numbers:
-            if any(number in STEP_NUMBERS[n] for n in known):
-                continue
-            where = ", ".join(sorted(known))
-            problems.append(
-                f"{rel}: строка {line_number} зовёт в шаг {number}, "
-                f"а на странице {where} такого шага нет"
-            )
+    for target in checker.links:
+        check_target(path, target, problems)
+    print(f"  HTML   ok  {rel}")
 
 
 def check_markdown_links(path: pathlib.Path, problems: list[str]) -> None:
     text = path.read_text(encoding="utf-8")
-    rel = path.relative_to(ROOT)
-    for label, target in re.findall(r"\[([^\]]+)\]\(([^)]+)\)", text):
-        if target.startswith(("http://", "https://", "#", "mailto:")):
-            continue
-        target = target.split("#", 1)[0]
-        if not target:
-            continue
-        if not (path.parent / target).exists():
-            problems.append(f"{rel}: ссылка «{label}» ведёт в никуда — нет {target}")
-    print(f"  ССЫЛКИ ok  {rel}")
+    for target in re.findall(r"\[[^\]]+\]\(([^)]+)\)", text):
+        check_target(path, target, problems)
 
 
 def tracked_files() -> list[str]:
@@ -268,15 +166,16 @@ def tracked_files() -> list[str]:
 def main() -> int:
     problems: list[str] = []
 
-    for path in sorted((ROOT / "docs").glob("*.html")):
+    pages = sorted((ROOT / "docs").glob("*.html"))
+    if not pages:
+        problems.append("В docs нет HTML-страниц")
+    for path in pages:
         check_html(path, problems)
 
     for path in sorted(ROOT.rglob("*.md")):
         if ".git" in path.parts:
             continue
         check_markdown_links(path, problems)
-        check_declared_step_counts(path, problems)
-        check_markdown_step_links(path, problems)
 
     tracked = tracked_files()
 

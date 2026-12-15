@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Проверяем только базовый профиль текущего коммита, без рабочих данных NAS.
+# Проверяем базовый профиль, ТВ и голосовой фильтр текущего коммита без рабочих данных NAS.
 set -euo pipefail
 
 image=$(docker compose -f homeassistant/compose.yaml --env-file homeassistant/.env.example config --images homeassistant)
@@ -8,10 +8,18 @@ image=$(docker compose -f homeassistant/compose.yaml --env-file homeassistant/.e
     exit 1
 }
 
+# Тот же архив компонента, что при ручной установке на NAS. Не передаём ему сеть.
+archive=$(mktemp)
+trap 'rm -f -- "$archive"' EXIT
+curl -fsSL --retry 3 --max-time 60 --proto '=https' \
+    https://github.com/dext0r/yandex_smart_home/releases/download/v1.1.3/yandex_smart_home.zip -o "$archive"
+echo "10945c903fa6ca7a620f465801357b6699398766e1f64b7ef45fa86a0cf36b23  $archive" | sha256sum -c -
+
 # Архив из git не содержит локальных secrets.yaml, .storage и профиля метрик Docker.
 # /config существует только в этой проверке. Сеть и сокет Docker не нужны.
 git archive HEAD:homeassistant/config | docker run --rm -i --network none \
     --tmpfs /config --entrypoint /bin/sh \
+    --mount "type=bind,source=$archive,target=/alice.zip,readonly" \
     -e HA_NAME=Test -e HA_INTERNAL_URL=http://192.0.2.1:8123 \
     -e DOCKER_PROXY_URL=http://127.0.0.1:2375 "$image" -ec '
     cd /config
@@ -47,6 +55,51 @@ async def check():
     assert await hh_dsm_monitor.async_setup(hass, {})
 
 asyncio.run(check())
+PY
+    python3 -m homeassistant --script check_config --fail-on-warnings -c /config
+    cat >>secrets.yaml <<EOF
+tv_lg_mac: "AA:BB:CC:DD:EE:FF"
+jellyfin_auth_header: "MediaBrowser Token=test"
+jellyfin_user_id: "00000000000000000000000000000000"
+EOF
+    echo "media_tv: !include ../packages/media_tv.yaml" >profiles/local.yaml
+    echo "infrastructure_ui: !include ../dashboards/profile.yaml" >>profiles/local.yaml
+    python3 -m homeassistant --script check_config --fail-on-warnings -c /config
+    python3 -m zipfile -e /alice.zip custom_components/yandex_smart_home
+    echo "alice_tv: !include ../packages/alice_tv.yaml" >>profiles/local.yaml
+    python3 -m homeassistant --script check_config --fail-on-warnings -c /config
+    echo "alice_playback: !include ../packages/alice_playback.yaml" >>profiles/local.yaml
+    python3 - <<PY
+import asyncio
+from pathlib import Path
+
+import yaml
+from homeassistant import loader
+from homeassistant.config import merge_packages_config
+from homeassistant.core import HomeAssistant
+from custom_components.yandex_smart_home import CONFIG_SCHEMA, YandexSmartHome
+
+async def check_filter():
+    hass = HomeAssistant("/config")
+    loader.async_setup(hass)
+    packages = {key: yaml.safe_load(Path(f"packages/{key}.yaml").read_text(encoding="utf-8"))
+                for key in ("alice_tv", "alice_playback")}
+    raw = await merge_packages_config(hass, {}, packages)
+    config = CONFIG_SCHEMA(raw)["yandex_smart_home"]
+    allowed = YandexSmartHome(hass, config).get_entity_filter_from_yaml()
+    assert allowed is not None
+    jumps = {"tv_back_30", "tv_forward_30", "tv_back_120", "tv_forward_120"}
+    assert set(raw["script"]) == jumps
+    expected = {"script." + name for name in jumps | {"tv_jellyfin", "tv_youtube", "tv_jellyfin_resume", "tv_jellyfin_stop"}}
+    assert sorted(config["filter"]["include_entities"]) == sorted(expected)
+    assert set(config["entity_config"]) == expected
+    for entity in expected:
+        assert allowed(entity), entity
+    for entity in ("script.tv_off", "script.tv_on", "script.tv_wake", "script.tv_jellyfin_seek", "script.alice_server_report",
+                   "script.slack_report", "remote.rocktek_gx1", "sensor.jellyfin_resume", "media_player.lg_tv"):
+        assert not allowed(entity), entity
+
+asyncio.run(check_filter())
 PY
     exec python3 -m homeassistant --script check_config --fail-on-warnings -c /config
 '

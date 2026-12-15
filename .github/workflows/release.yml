@@ -189,7 +189,7 @@ jobs:
       - name: Составить описание релиза
         run: |
           sh scripts/release_images.sh \
-            media/compose.yaml homeassistant/compose.yaml > images.md
+            media/compose.yaml homeassistant/compose.yaml homeassistant/adb/compose.yaml > images.md
           {
             printf 'Домашний сервер на Synology DS725+: медиа-стек и Home Assistant.\n\n'
             printf 'Выпуск фиксирует состав конфигурации и версии образов: клон этого\n'

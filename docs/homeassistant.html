@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home Assistant · hh-homelab</title>
+<meta name="description" content="Базовый профиль следит за NAS, контейнерами и доступностью приложений. Панель, управление телевизором, голос и внешний контроль подключаются независимо.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
+<div class="layout">
+<aside><nav aria-label="Справочник">
+<strong>Выбор схемы</strong>
+<a href="index.html">С чего начать</a>
+<a href="overview.html">Архитектура</a>
+<a href="portability.html">Платформы NAS</a>
+<a href="podman.html">Мини-ПК и Podman</a>
+<strong>Сервисы</strong>
+<a href="media-stack.html">Медиатека</a>
+<a aria-current="page" href="homeassistant.html">Home Assistant</a>
+<a href="slack.html">Slack</a>
+<strong>Эксплуатация</strong>
+<a href="logs.html">Журналы и сбои</a>
+<a href="roadmap.html">Планы</a>
+<a href="changelog.html">История версий</a>
+</nav></aside>
+<main>
+<div class="eyebrow">Сервисы</div>
+<h1>Home Assistant</h1>
+<p class="lead">Базовый профиль следит за NAS, контейнерами и доступностью приложений. Панель, управление телевизором, голос и внешний контроль подключаются независимо.</p>
+
+<nav aria-label="На странице">
+<a href="#setup">Запуск на Docker</a>
+<a href="#http">HTTP и доступ</a>
+<a href="#monitor">Мониторинг и панель</a>
+<a href="#alerts">Slack и внешний контроль</a>
+<a href="#tv">Телевизор и приставка</a>
+<a href="#alice-tv">Кинотеатр с Алисой</a>
+<a href="#upgrade">Обновление и восстановление</a>
+<a href="#files">Файлы и пакеты</a>
+<a href="#automation">Автоматизации</a>
+</nav>
+<section id="setup">
+<h2>Запуск на Docker</h2>
+<p>На одном узле нужны <code>homeassistant/compose.yaml</code>, каталог <code>config</code> и локальные значения переменных. Для другого NAS сначала изучите <a href="portability.html#monitoring">замену датчиков DSM</a>. Для Podman нужен <a href="podman.html#ha">другой источник метрик</a>.</p>
+<p>Из корня клона подготовьте файлы только при первом запуске. Если они уже существуют, сохраните рабочие значения.</p>
+<pre><code class="language-sh">cd homeassistant
+umask 077
+test -e .env || cp .env.example .env
+test -e config/secrets.yaml || cp config/secrets.yaml.example config/secrets.yaml
+chmod 600 .env config/secrets.yaml
+</code></pre>
+<p>В <code>.env</code> заполните <code>HA_NAME</code>, <code>TZ</code> и <code>NAS_HOST</code>. В <code>config/secrets.yaml</code> задайте координаты и высоту дома, локальный адрес обработчика Slack и прямой аварийный вебхук. <a href="slack.html">Как получить адреса</a>. Уберите неиспользуемые заглушки дополнительных интеграций. Убедитесь, что контейнер сможет читать файлы.</p>
+<pre><code class="language-sh">docker compose config -q
+docker compose up -d
+docker compose ps
+docker compose exec homeassistant python -m homeassistant --script check_config -c /config
+</code></pre>
+<p>Откройте <code>http://адрес-сервера:8123</code> из локальной сети и создайте владельца. Если система уже была настроена, а на экране появился мастер первого запуска, остановитесь и проверьте монтирование <code>/config</code> и наличие <code>.storage/</code>.</p>
+</section>
+<section id="http">
+<h2>HTTP и доступ</h2>
+<p>На чистой установке сверьте параметры HTTP в настройках сети HA. Пример для локального подключения использует порт 8123, блокировку IP после пяти неудачных попыток и выключенное доверие к заголовкам прокси. Список доверенных прокси пуст. При восстановлении проверьте эти настройки повторно.</p>
+<p>Большинство настроек интеграций находится в <code>config/.storage/</code>. Файлы этого каталога содержат сведения о сеансах и не входят в Git. Изменяйте интеграции через интерфейс.</p>
+</section>
+<section id="monitor">
+<h2>Мониторинг и панель</h2>
+<p>Для полной конфигурации с профилем Slack ориентир — <strong>10 контейнеров и 7 HTTP-проверок</strong>. Базовый профиль <code>config/profiles/base.yaml</code> включает infrastructure, monitoring, docker и slack. Если часть сервисов отсутствует намеренно, адаптируйте цели и ожидаемое количество до включения тревог.</p>
+<p><strong>Synology DSM.</strong> <a href="https://www.home-assistant.io/integrations/synology_dsm/#separate-user-configuration">Штатная интеграция</a> требует административных полномочий для полного набора датчиков. Используйте отдельную учётную запись и ограничьте доступ к общим папкам и приложениям. Членство в administrators сохраняет административные полномочия. Если управление питанием не нужно, отключите соответствующие сущности. Проверьте префикс <code>ds725</code> и идентификаторы дисков в пакетах, сводке и панели.</p>
+<p><strong>Диски.</strong> Для каждого диска важны общий статус и SMART. Сбой одного из них дольше пяти минут вызывает тревогу. При недоступном SMART сводка указывает на неполные данные.</p>
+<p><strong>Контейнеры.</strong> Минутная проверка через dockerproxy определяет текущее состояние. Monitor Docker добавляет метрики ресурсов. Внутренние проверки HTTP идут по адресам из <code>packages/monitoring.yaml</code>. Если они недоступны при работающем Docker, проверьте <code>NAS_HOST</code>, опубликованные порты и правила доступа.</p>
+<p><strong>Панель.</strong> Для метрик проект использует <a href="https://github.com/ualex73/monitor_docker/releases/tag/1.20">Monitor Docker 1.20</a> из Marketplace. Оставьте <code>switchenabled</code> и <code>buttonenabled</code> выключенными. Для оформления установите по одному экземпляру Bubble Card, Button Card и ApexCharts Card. В <code>config/profiles/local.yaml</code> добавьте нужные строки из <code>local.yaml.example</code>, сохранив уже включённые пакеты.</p>
+<pre><code class="language-yaml">docker_metrics: !include ../packages/docker_metrics.yaml
+infrastructure_ui: !include ../dashboards/profile.yaml
+</code></pre>
+<p>После проверки конфигурации и перезапуска откройте <code>/hh-home/overview</code>. Проверьте общий статус, температуру, том, SMART, состояние приложений и контейнеров. Настройка панели не предоставляет права управления NAS.</p>
+</section>
+<section id="alerts">
+<h2>Slack и внешний контроль</h2>
+<p><a href="slack.html">Локальная очередь Slack</a> принимает события приложений. Утром в 09:00 по часовому поясу HA сценарий <code>script.slack_report</code> формирует сводку. Пример исправной системы приведён ниже.</p>
+<pre><code>📊 <b>DS725+ — сводка за сутки</b>
+
+✅ Всё в порядке
+
+<b>Железо</b>
+• Процессор 11 % · память 47 % · 41 °C
+• Том volume1 занят на 63 %
+• Диски: норма
+• Работает с 24.08.2026 06:11 МСК
+
+<b>Контейнеры</b> — 10 из 10
+• Все запущены
+• Простой за сутки: 0 мин
+• Максимум CPU: Jellyfin (7.2 %)
+• Максимум памяти: Radarr (312 MiB)
+
+<b>Сервисы</b> — 7 из 7 отвечают
+• Все отвечают
+• Простой за сутки: 0 мин</code></pre>
+<p>Для внешнего контроля создайте в <a href="https://healthchecks.io/docs/configuring_checks/">Healthchecks.io</a> проверку с периодом 5 минут и допуском 5 минут. Уведомления о пропаже и восстановлении настройте прямо в сервисе. Сохраните полный Ping URL одной строкой в <code>config/healthchecks.token</code> с правами 600 и добавьте <code>heartbeat: !include ../packages/heartbeat.yaml</code> в локальный профиль.</p>
+<p>Датчик <code>binary_sensor.healthchecks_heartbeat</code> показывает результат последней отправки. Убедитесь, что сервис зарегистрировал два последовательных запроса. При <a href="https://blog.healthchecks.io/2022/12/ru-ip-block/">HTTP 403 с ru-ip-block</a> приём недоступен. До решения проблемы оставьте пакет выключенным. При разделении узлов контролируйте доступность NAS отдельно.</p>
+</section>
+<section id="tv">
+<h2>Телевизор и приставка</h2>
+<p>Пример рассчитан на LG с webOS и RockTek GX1 на HDMI 2. Для включения LG используется Wake-on-LAN, для синхронизации питания — HDMI-CEC. Подключите LG webOS TV, Android TV Remote, Google Cast и Jellyfin. Предоставляйте коды сопряжения только соответствующей интеграции. Сохраните адреса и MAC в локальных секретах. Убедитесь, что в системе нет дублирующих интеграций приставки.</p>
+<div class="scroller" tabindex="0"><table id="devices">
+<tr><th>Устройство</th><th>Порты TCP</th></tr>
+<tr><td>LG webOS</td><td>3000, 3001</td></tr>
+<tr><td>RockTek GX1</td><td>6466 для команд, 6467 для сопряжения, 8009 для Cast</td></tr>
+</table></div>
+
+<h3 id="entities">Сущности мультимедиа</h3>
+
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Должно быть</th><th>Устройство</th></tr></thead>
+<tbody>
+<tr><td><code>media_player.lg_tv</code></td><td>телевизор, 192.168.3.52</td></tr>
+<tr><td><code>media_player.rocktek_gx1</code></td><td>приставка, 192.168.3.54 — пульт (Android TV Remote)</td></tr>
+<tr><td><code>remote.rocktek_gx1</code></td><td>она же, кнопки и запуск приложений</td></tr>
+<tr><td><code>media_player.rocktek_gx1_cast</code></td><td>она же со стороны Google Cast</td></tr>
+<tr><td><code>media_player.jellyfin_rocktek_gx1</code></td><td>сессия клиента Jellyfin на этой приставке</td></tr>
+</tbody>
+</table></div>
+<p>Для продолжения просмотра настройте отдельный сеанс профиля Jellyfin без прав администратора и задайте <code>jellyfin_user_id</code> и <code>jellyfin_auth_header</code> по образцу secrets. После подключения пакета <code>media_tv</code> проверьте сохранённую позицию на клиенте до и после паузы. Запуск видео меняет историю просмотра.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Сценарий</th><th>Что должно произойти</th></tr></thead>
+<tbody>
+<tr>
+<td><code>script.tv_on</code><br/><span style="color:var(--muted)">ТВ: включить</span></td>
+<td>телевизор просыпается по magic-пакету → по HDMI-CEC поднимает
+                  приставку. Пределы ожидания составляют 45 секунд для LG, 90 для GX1 и 30 для HDMI 2 и приложения.
+                  Не дождался — оставляет уведомление</td>
+</tr>
+<tr>
+<td><code>script.tv_off</code><br/><span style="color:var(--muted)">ТВ: выключить</span></td>
+<td>одна команда LG, затем проверка перехода LG и GX1 в ожидание</td>
+</tr>
+<tr>
+<td><code>script.tv_jellyfin</code><br/><span style="color:var(--muted)">Смотреть Jellyfin</span></td>
+<td>пробуждение, прямой запуск через ADB, проверка медиатеки и подтверждение приложения</td>
+</tr>
+<tr>
+<td><code>script.tv_youtube</code><br/><span style="color:var(--muted)">Смотреть YouTube</span></td>
+<td>прямой запуск YouTube, при недоступности ADB возможен запуск по ссылке</td>
+</tr>
+<tr>
+<td><code>script.tv_jellyfin_resume</code><br/><span style="color:var(--muted)">Продолжить просмотр</span></td>
+<td>снятие с паузы текущего фильма или запуск Jellyfin и продолжение первого видео из списка с сохранённой позиции</td>
+</tr>
+<tr>
+<td><code>script.tv_jellyfin_seek</code></td>
+<td>сдвиг на заданное число секунд в пределах видео. Если проигрыватель был на паузе, сценарий возвращает её после перехода</td>
+</tr>
+<tr>
+<td><code>script.tv_jellyfin_stop</code></td>
+<td>одна остановка активного сеанса Jellyfin на GX1. При отсутствии подтверждения за 15 секунд в HA появится уведомление</td>
+</tr>
+</tbody>
+</table></div>
+<p>Панель работает без голосовых компонентов. <a href="#alice-tv">Подключение Алисы</a> выполняется отдельно. В версии 1.6.0 оставьте три ночных правила и общее разрешение выключенными. На GX1 во время ролика YouTube наблюдалось состояние Cast <code>idle</code>. По нему нельзя надёжно определить, что просмотр завершён.</p>
+<h3>Панель «Кино» и запуск через ADB</h3>
+<p>Профиль <code>media_tv</code> добавляет панель «Кино» с собственной тёмной темой HH Cinema. Для отображения установите <a href="https://github.com/custom-cards/button-card">Button Card</a> из Marketplace. На стенде проверена версия 7.1.1. Если карточка уже используется на панели инфраструктуры, достаточно одного экземпляра. Дашборд инфраструктуры подключать необязательно.</p>
+<p>В ожидании выберите Jellyfin, YouTube или «Продолжить просмотр». Последняя кнопка показывает название и сохранённое время. Перед запуском сценарий заново запрашивает позицию у сервера. Выключение требует подтверждения. Ночные правила остаются выключенными.</p>
+<p>При просмотре Jellyfin на HDMI 2 сверху видны фильм и шкала времени. Доступны пауза, продолжение, «Стоп» и переходы на 30 секунд или две минуты в обе стороны. После перемотки на паузе видео может ненадолго пойти до подтверждения позиции. Дождитесь возврата паузы перед следующей командой. Кнопки скрываются при смене приложения или потере готовности ТВ.</p>
+<p>После остановки на GX1 автоматика ждёт четыре секунды, проверяет, что воспроизведение не возобновилось, и обновляет список Jellyfin. Сервер может не сохранять прогресс коротких или почти завершённых просмотров. Фоновый опрос остаётся раз в пять минут.</p>
+<p>«ADB готов» означает, что сервис на NAS принимает команды. «GX1 в сети» показывает доступность Android TV Remote, в том числе в ожидании. На отдельной карточке указаны время, приложение и результат последней команды ADB. При повторном нажатии во время фильма команда на запуск не отправляется и эта отметка остаётся прежней.</p>
+<p>Если GX1 после Sleep сама возвращает Jellyfin, сервис распознаёт переход с Google TV и проверяет медиатеку без повторного запуска. На переход из окна запуска Jellyfin отводится до восьми секунд. Результат «Уже открыто» позволяет сценарию продолжить просмотр после подключения сеанса плеера. При смене фокуса на постороннее окно, выборе пользователя или появлении диалога сценарий останавливается.</p>
+<p>На панели «Кинозал» проверены пауза, четыре перехода и «Стоп». Карточка получила новую позицию через четыре секунды после остановки. Во время этого испытания первый запуск фильма после сна потребовал второго нажатия из-за смены окна. Для этого случая добавлена отдельная проверка восстановления медиатеки.</p>
+<p>В проверенной конфигурации LG и GX1 подключены по Ethernet. На RockTek GX1 с Android TV 14 выбран Sleep. При включённой отладке по USB приставка принимает авторизованное подключение на TCP 5555 без USB-кабеля. Wi-Fi и беспроводная отладка выключены. Ограничьте доступ к порту доверенной сетью. Сервис ADB на NAS слушает только 127.0.0.1:5037. Для команд HA служит локальный Unix-сокет. <a href="https://github.com/hhypest/hh-homelab/blob/664015f13e5eeb072660e4e52d8cc45f570e0f31/homeassistant/adb/README.md">Подключение и откат</a>.</p>
+<p>На стенде после 3 и 15 минут сна оба устройства сообщили о включении за 10 секунд. При отдельном запуске Jellyfin проверка медиатеки занимала 5 секунд. После штатной перезагрузки GX1 медиатека появилась через 61 секунду от команды перезагрузки. В режиме Suspend у LG пропадал сигнал даже при доступной приставке. Проверяйте изображение на самом телевизоре. Для этой связки оставьте Sleep.</p>
+<p>В 18 испытаниях исходной панели одна команда Jellyfin из ожидания привела к готовности HDMI 2 за 8 секунд, подтверждению медиатеки за 17 и доступности управления плеером за 22. Повторный запуск сохранял воспроизведение и паузу. После перехода через главную YouTube фильм продолжился с сохранённой позиции без видимого скачка. Владелец подтвердил изображение и переход в ожидание. В том сеансе для остановки, перемотки и контрольного обновления списка использовали инструменты разработчика HA.</p>
+<p>Сценарий сохраняет открытый просмотр. Если активны диалог, чужое окно или воспроизведение в другом приложении, проверьте экран. Код не выбирает профиль, не подтверждает вход и не запускает Google Play. Показатель готовности ADB на панели относится к сервису NAS. Изображение на HDMI по нему определить нельзя.</p>
+</section>
+<section id="alice-tv">
+<h2>Кинотеатр с Алисой</h2>
+<p>Сначала проверьте три кнопки на панели «Кино», в том числе из режима Sleep. Для управления через <a href="https://dialogs.yandex.ru/store/skills/cef326b2-home-assistant">Yaha Cloud</a> нужен интернет. Команды и сведения о переданных объектах проходят через сторонний сервис. Открывать интерфейс HA извне не требуется.</p>
+<h3>Подготовка Home Assistant</h3>
+<p>Установите <a href="https://github.com/dext0r/yandex_smart_home/releases/tag/v1.1.3">Yandex Smart Home 1.1.3</a> через Marketplace или распакуйте официальный архив <code>yandex_smart_home.zip</code> в <code>config/custom_components/yandex_smart_home/</code>. Файл <code>manifest.json</code> должен лежать прямо в этом каталоге. Версия и SHA-256 архива зафиксированы в <code>scripts/check_ha.sh</code>.</p>
+<p>В уже работающий <code>config/profiles/local.yaml</code> с профилем <code>media_tv</code> добавьте одну строку. Проверьте конфигурацию и перезапустите HA.</p>
+<pre><code class="language-yaml">alice_tv: !include ../packages/alice_tv.yaml</code></pre>
+<p>В разделе «Устройства и службы» добавьте Yandex Smart Home. Выберите облачное подключение Yaha Cloud и явно укажите <a href="https://docs.yaha-cloud.ru/v1.1.x/config/filter/">выбор объектов через YAML</a>. Фильтр применяется к интеграциям с этим способом выбора. Если подключение уже существует, сначала сверьте его текущий список. Не включайте домен <code>script</code> целиком.</p>
+<h3>Три действия для голоса</h3>
+<p>В «Доме с Алисой» привяжите производителя Yaha Cloud по данным мастера. Не сохраняйте их в Git. Сверьте список до создания <a href="https://alice.yandex.ru/support/ru/smart-home/scenarios/voice">сценариев по фразе</a>. Если появились другие объекты, отвяжите производителя и проверьте фильтр.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Название в Яндексе</th><th>Скрипт HA</th><th>Пример фразы</th></tr></thead>
+<tbody>
+<tr><td>Медиатека</td><td><code>script.tv_jellyfin</code></td><td>Открой медиатеку</td></tr>
+<tr><td>Ютуб на телевизоре</td><td><code>script.tv_youtube</code></td><td>Открой ютуб на телевизоре</td></tr>
+<tr><td>Возврат к фильму</td><td><code>script.tv_jellyfin_resume</code></td><td>Продолжи фильм в кинотеатре</td></tr>
+</tbody></table></div>
+<p>В сценарии Яндекса оставьте одно действие. Пробуждением уже управляет HA. Дополнительная команда ИК-пульта может снова погасить экран. Обычные голосовые команды питания, паузы и снятия с паузы оставьте существующему пульту. Вызов YouTube может возобновить ролик или рекламу.</p>
+<p>Ответ Алисы подтверждает приём заявки. В локальных испытаниях после Sleep первый замер воспроизведения приходил через 26–27 секунд. Дождитесь результата на экране и панели «Кино» перед повтором команды. Сначала проверьте открытие медиатеки при включённом ТВ, затем запуск из ожидания и продолжение фильма.</p>
+<h3>Остановка и перемотка в Jellyfin</h3>
+<p>Если нужны только три команды запуска, оставьте <code>alice_tv</code> без изменений. Для управления воспроизведением добавьте в <code>config/profiles/local.yaml</code> ещё одну строку рядом с <code>alice_tv</code>. Она расширяет список объектов, доступных через Yaha Cloud.</p>
+<pre><code class="language-yaml">alice_playback: !include ../packages/alice_playback.yaml</code></pre>
+<p>Проверьте конфигурацию и перезапустите HA. В «Доме с Алисой» обновите устройства у действующего производителя Yaha Cloud. Повторная привязка не нужна. Убедитесь, что к трём прежним объектам добавились пять новых. Для каждой фразы назначьте одно действие с соответствующим названием.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Название в Яндексе</th><th>Скрипт HA</th><th>Пример фразы</th></tr></thead>
+<tbody>
+<tr><td>Остановка фильма</td><td><code>script.tv_jellyfin_stop</code></td><td>Останови фильм</td></tr>
+<tr><td>Назад на полминуты</td><td><code>script.tv_back_30</code></td><td>Перемотай фильм назад на тридцать секунд</td></tr>
+<tr><td>Вперёд на полминуты</td><td><code>script.tv_forward_30</code></td><td>Перемотай фильм вперёд на тридцать секунд</td></tr>
+<tr><td>Назад на две минуты</td><td><code>script.tv_back_120</code></td><td>Перемотай фильм назад на две минуты</td></tr>
+<tr><td>Вперёд на две минуты</td><td><code>script.tv_forward_120</code></td><td>Перемотай фильм вперёд на две минуты</td></tr>
+</tbody></table></div>
+<p>Эти пять действий не будят телевизор. Нужен активный сеанс Jellyfin на приставке, воспроизведение или пауза и готовый HDMI 2. Во время запуска, остановки или перемотки дождитесь результата на экране. Повтор после завершения перемотки сдвинет фильм ещё раз. При переходе на паузе приставка может ненадолго возобновить воспроизведение. Скрипт проверяет фильм и возвращает паузу в том же сеансе. Произвольный сдвиг <code>script.tv_jellyfin_seek</code> остаётся локальным.</p>
+<p>Для возврата к трём действиям уберите только <code>alice_playback</code>, проверьте конфигурацию и перезапустите HA. Обновите список в приложении и удалите пять оставшихся карточек, если Яндекс их сохранил. Сохраните привязку и исходные три сценария.</p>
+<h3>Отключение</h3>
+<p>Удалите только созданные для кинотеатра голосовые сценарии и отвяжите Yaha Cloud, если он используется только ими. Удалите соответствующую запись интеграции, уберите <code>alice_playback</code> и <code>alice_tv</code> из локального профиля, проверьте конфигурацию и перезапустите HA. Сохраните <code>media_tv</code> и существующий ИК-пульт. Голосовой отчёт о NAS в <code>alice.yaml</code> требует <a href="https://github.com/AlexxIT/YandexStation">Yandex.Station</a> и в этот фильтр не входит.</p>
+</section>
+<section id="upgrade">
+<h2>Обновление и восстановление</h2>
+<p><strong>Переход с 1.5.0.</strong> Если нужен только мониторинг, оставьте дополнительные профили кинотеатра отключёнными. Если в <code>homeassistant/config/profiles/local.yaml</code> уже есть <code>media_tv</code>, сверьте <a href="#entities">сущности</a>, настройте прямой запуск на GX1 и проверьте данные Jellyfin перед перезапуском. Голосовые профили подключайте после проверки панели.</p>
+<p>Для «Продолжить просмотр» используйте отдельный сеанс профиля приставки без прав администратора. Если он уже настроен, сохраните его. Для создания сеанса проверьте, что <code>media-nas:8096</code> указывает на ваш Jellyfin в доверенной локальной сети. Утилита передаёт пароль по HTTP. Запускайте её из каталога <code>homeassistant</code> в интерактивном терминале, заменив <code>PROFILE</code> именем профиля.</p>
+<pre><code class="language-bash">docker compose exec homeassistant python3 /config/bin/jellyfin_resume.py PROFILE</code></pre>
+<p>Утилита требует обычный файл <code>config/secrets.yaml</code> без доступа для группы и остальных пользователей. Уберите из него заглушки <code>jellyfin_auth_header</code> и <code>jellyfin_user_id</code> до запуска. Существующие значения утилита не перезаписывает. Если переходите со старого API-ключа, сначала проверьте его использование другими клиентами. Замените обе записи в рамках одного обновления. Вводите пароль только в ответ на запрос утилиты. Она сохраняет заголовок с токеном и идентификатор профиля.</p>
+<p>Из корня репозитория сравните имена переменных с образцами выбранной версии. Команда для Bash выводит только имена. В правой колонке сравнения будет видно, что добавилось в образце.</p>
+<pre><code class="language-bash">keys() { sed -nE 's/^([A-Za-z_][A-Za-z_0-9]*)=.*/\1/p' &quot;$1&quot; | sort -u; }
+for dir in media homeassistant; do
+  diff -u &lt;(keys &quot;$dir/.env&quot;) &lt;(keys &quot;$dir/.env.example&quot;)
+done
+</code></pre>
+<p>Различия дают код возврата 1. Внесите недостающие значения, включая <code>FLARESOLVERR_BIND_ADDR</code> в медиастеке. Сверьте также <code>config/secrets.yaml.example</code> и локальные профили. При переходе с 1.4 перенесите дополнительные пакеты в <code>local.yaml</code> до пересоздания контейнера.</p>
+<p>Сохраните состояние приложений и версию конфигурации. Из каждого каталога с изменённым Compose выполните <code>docker compose config -q</code>, затем <code>docker compose pull</code> и <code>docker compose up -d</code> с теми же профилями. После миграции базы откат может потребовать восстановления копии той же версии. Сверьте <a href="overview.html#state">состав данных</a>.</p>
+</section>
+<section id="files">
+<h2>Файлы и пакеты</h2>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Файл</th><th>Куда положить</th><th>Что внутри</th></tr></thead>
+<tbody>
+<tr>
+<td><code>compose.yaml</code></td>
+<td><code class="path">/volume1/docker/hh-homelab/homeassistant/</code></td>
+<td>два контейнера: Home Assistant в host-сети и docker-socket-proxy на петлевом адресе</td>
+</tr>
+<tr>
+<td><code>configuration.yaml</code></td>
+<td><code class="path">config/</code></td>
+<td>базовые настройки, щадящий диски recorder, Wake-on-LAN; настройки HTTP с 2026.8 живут в интерфейсе, не здесь</td>
+</tr>
+<tr>
+<td><code>secrets.yaml.example</code></td>
+<td><code class="path">config/</code> → переименовать</td>
+<td>вебхук Slack, MAC телевизора, ключ и ID пользователя Jellyfin, координаты, внешний адрес</td>
+</tr>
+<tr>
+<td><code>packages/slack.yaml</code></td>
+<td><code class="path">config/packages/</code></td>
+<td>три автоматизации для старта, сводки и прямого оповещения об отказе обработчика</td>
+</tr>
+<tr>
+<td><code>packages/monitoring.yaml</code></td>
+<td><code class="path">config/packages/</code></td>
+<td>семь HTTP-проверок, сводные сенсоры, четыре пороговых признака
+            (перегрев, процессор, место на томе — предупреждение и критика),
+            статистика простоя за сутки, семь автоматизаций, включая опрос DSM</td>
+</tr>
+<tr>
+<td><code>packages/docker.yaml</code></td>
+<td><code class="path">config/packages/</code></td>
+<td>Проверка состояния раз в минуту, четыре автоматизации</td>
+</tr>
+<tr>
+<td><code>packages/docker_metrics.yaml</code></td>
+<td><code class="path">config/packages/</code></td>
+<td>Дополнительно через Monitor Docker, метрики ресурсов и одна автоматизация</td>
+</tr>
+<tr>
+<td><code>packages/infrastructure.yaml</code></td>
+<td><code class="path">config/packages/</code></td>
+<td>Общие датчики температуры, CPU и памяти сервера</td>
+</tr>
+<tr>
+<td><code>packages/alice_tv.yaml</code></td>
+<td><code class="path">config/packages/</code></td>
+<td>Фильтр и три названия сценариев кинотеатра для Yandex Smart Home</td>
+</tr>
+<tr>
+<td><code>packages/alice_playback.yaml</code></td>
+<td><code class="path">config/packages/</code></td>
+<td>Дополнительный фильтр для остановки фильма и четырёх фиксированных перемоток</td>
+</tr>
+<tr>
+<td><code>packages/alice.yaml</code></td>
+<td><code class="path">config/packages/</code></td>
+<td>Фраза для колонки
+            и скрипт голосового отчёта</td>
+</tr>
+<tr>
+<td><code>packages/media_tv.yaml</code></td>
+<td><code class="path">config/packages/</code></td>
+<td>восемь сценариев, список продолжения Jellyfin, датчики состояния и шесть автоматизаций.
+            Две обслуживают питание LG, одна обновляет список после остановки, три ночные при запуске отключены</td>
+</tr>
+<tr>
+<td><code>bin/http_check.py</code></td>
+<td><code class="path">config/bin/</code></td>
+<td>проверка доступности сервиса; всегда печатает ON или OFF и не падает</td>
+</tr>
+<tr>
+<td><code>bin/docker_state.py</code></td>
+<td><code class="path">config/bin/</code></td>
+<td>один дешёвый запрос к dockerproxy раз в минуту; отдаёт JSON с именами
+            упавших контейнеров и подсказкой о SIGKILL (код 137); нехватку памяти
+            нужно подтвердить через OOMKilled и журнал NAS</td>
+</tr>
+<tr>
+<td><code>dashboard-infrastructure.yaml</code></td>
+<td>вставляется в панель через интерфейс</td>
+<td>вариант ручной настройки панели</td>
+</tr>
+<tr>
+<td><code>automations.yaml</code>, <code>scripts.yaml</code>, <code>scenes.yaml</code></td>
+<td><code class="path">config/</code></td>
+<td>пустые заготовки для того, что вы создадите через интерфейс</td>
+</tr>
+
+</tbody>
+</table></div>
+</section>
+<section id="automation">
+<h2>Автоматизации</h2>
+<p>Реестр включает дополнительные пакеты. Наличие записи в таблице не означает, что соответствующий профиль включён.</p>
+<h3>Реестр всех автоматизаций</h3>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Идентификатор</th><th>Условие и ожидаемое поведение</th></tr></thead>
+<tbody>
+<tr><td><code>mon_service_down</code></td><td>HTTP off 5 минут; отдельное критическое сообщение для каждого сервиса</td></tr>
+<tr><td><code>mon_service_up</code></td><td>HTTP on 1 минуту после off не короче 5 минут; короткие рестарты молчат</td></tr>
+<tr><td><code>mon_dsm_refresh</code></td><td>Каждые 5 минут обновляет группу показателей DSM, пока доступна температура NAS</td></tr>
+<tr><td><code>mon_nas_temperature</code></td><td>Температура &gt;60 °C 10 минут; повтор в 10:00, пока признак on</td></tr>
+<tr><td><code>mon_nas_cpu</code></td><td>CPU NAS &gt;90 % 20 минут; повтор в 10:00</td></tr>
+<tr><td><code>mon_volume_space</code></td><td>Том &gt;85 % предупреждение, &gt;93 % критический уровень; повтор в 10:00</td></tr>
+<tr><td><code>mon_disk_health</code></td><td>Общий статус или SMART любого из двух дисков отклоняется от normal 5 минут. Недоступные показания отмечаются в сводке</td></tr>
+<tr><td><code>docker_container_down</code></td><td>Список остановленных изменился и стабилен 2 минуты; учитывает повторное падение другого контейнера</td></tr>
+<tr><td><code>docker_container_restarting</code></td><td>Хотя бы один restarting наблюдается 3 минуты; короткие промежутки между минутными опросами не видны</td></tr>
+<tr><td><code>docker_container_recovered</code></td><td>Признак проблемы on→off плюс 1 минута; проверяется доступность прокси и ненулевое число наблюдаемых контейнеров</td></tr>
+<tr><td><code>docker_proxy_unreachable</code></td><td>Атрибут error непустой или сенсор unknown/unavailable 5 минут; отдельное предупреждение о потере наблюдения</td></tr>
+<tr><td><code>docker_container_cpu_hog</code></td><td>Максимум CPU контейнеров &gt;150 % 65 минут; значение на часовых измерениях, после перехода через порог</td></tr>
+<tr><td><code>slack_ha_started</code></td><td>Старт HA, задержка 2 минуты; подтверждает запуск HA, не здоровье всего стека</td></tr>
+<tr><td><code>slack_notifier_failed</code></td><td>При недоступности очереди 3 минуты отправляет тревогу напрямую в Slack</td></tr>
+<tr><td><code>slack_daily_report</code></td><td>Сводка в 09:00 по Europe/Moscow; неизвестные данные перечисляются отдельно</td></tr>
+<tr><td><code>tv_lg_wol</code></td><td>Вызов tv_wake с карточки LG</td></tr>
+<tr><td><code>tv_refresh_resume</code></td><td>Обновляет сохранённую позицию после остановки на GX1</td></tr>
+<tr><td><code>tv_clear_shutdown</code></td><td>Сбрасывает подтверждение сна после включения LG</td></tr>
+<tr><td><code>tv_night_idle_off</code></td><td>Отключено в 1.6.0. Ночное выключение при длительном простое</td></tr>
+<tr><td><code>tv_night_sleep_check</code></td><td>Отключено в 1.6.0. Запрос о продолжении просмотра и проверка паузы</td></tr>
+<tr><td><code>tv_reset_no_auto_off</code></td><td>Отключено в 1.6.0. Утренний сброс разовой защиты от выключения</td></tr>
+</tbody>
+</table></div>
+</section>
+</main>
+</div>
+<footer>hh-homelab · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://github.com/hhypest/hh-homelab/blob/main/NOTICE.md">Лицензии</a> · <a href="https://github.com/hhypest/hh-homelab/releases">Выпуски</a> · <a href="https://github.com/hhypest/hh-homelab/issues">Сообщить об ошибке</a></footer>
+</body>
+</html>
