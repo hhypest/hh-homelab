@@ -1,0 +1,50 @@
+# Дополнение к alice_tv. HA объединяет списки include_entities из обоих пакетов.
+# Параметрический скрипт остаётся локальным. Яндекс запускает только фиксированные действия.
+yandex_smart_home:
+  filter:
+    include_entities:
+      - script.tv_jellyfin_stop
+      - script.tv_back_30
+      - script.tv_forward_30
+      - script.tv_back_120
+      - script.tv_forward_120
+  entity_config:
+    script.tv_jellyfin_stop:
+      name: Остановка фильма
+    script.tv_back_30:
+      name: Назад на полминуты
+    script.tv_forward_30:
+      name: Вперёд на полминуты
+    script.tv_back_120:
+      name: Назад на две минуты
+    script.tv_forward_120:
+      name: Вперёд на две минуты
+
+script:
+  tv_back_30:
+    alias: "Кино — назад на 30 секунд"
+    mode: single
+    sequence:
+      - action: script.tv_jellyfin_seek
+        data: {offset: -30}
+
+  tv_forward_30:
+    alias: "Кино — вперёд на 30 секунд"
+    mode: single
+    sequence:
+      - action: script.tv_jellyfin_seek
+        data: {offset: 30}
+
+  tv_back_120:
+    alias: "Кино — назад на две минуты"
+    mode: single
+    sequence:
+      - action: script.tv_jellyfin_seek
+        data: {offset: -120}
+
+  tv_forward_120:
+    alias: "Кино — вперёд на две минуты"
+    mode: single
+    sequence:
+      - action: script.tv_jellyfin_seek
+        data: {offset: 120}

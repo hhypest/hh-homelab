@@ -266,7 +266,8 @@ script:
              and state_attr('media_player.lg_tv', 'source') == 'HDMI 2'
              and not is_state('script.tv_on', 'on')
              and not is_state('script.tv_jellyfin', 'on') and not is_state('script.tv_youtube', 'on')
-             and not is_state('script.tv_jellyfin_resume', 'on') and not is_state('script.tv_jellyfin_seek', 'on') }}
+             and not is_state('script.tv_jellyfin_resume', 'on') and not is_state('script.tv_jellyfin_seek', 'on')
+             and is_state('script.tv_jellyfin_stop', 'off') }}
       - action: media_player.turn_off
         target:
           entity_id: media_player.lg_tv
@@ -302,6 +303,7 @@ script:
       - condition: template
         value_template: >-
           {{ is_state('script.tv_youtube', 'off') and is_state('script.tv_off', 'off')
+             and is_state('script.tv_jellyfin_stop', 'off')
              and is_state('script.tv_on', 'off') and is_state('script.tv_jellyfin_seek', 'off') }}
       - action: script.tv_on
       - variables:
@@ -361,6 +363,7 @@ script:
       - condition: template
         value_template: >-
           {{ is_state('script.tv_jellyfin', 'off') and is_state('script.tv_off', 'off')
+             and is_state('script.tv_jellyfin_stop', 'off')
              and is_state('script.tv_on', 'off') and is_state('script.tv_jellyfin_resume', 'off')
              and is_state('script.tv_jellyfin_seek', 'off') }}
       - action: script.tv_on
@@ -421,6 +424,7 @@ script:
       - condition: template
         value_template: >-
           {{ is_state('script.tv_youtube', 'off') and is_state('script.tv_jellyfin', 'off')
+             and is_state('script.tv_jellyfin_stop', 'off')
              and is_state('script.tv_jellyfin_seek', 'off') and is_state('script.tv_off', 'off') }}
       - action: script.tv_jellyfin
         response_variable: launch
@@ -553,6 +557,9 @@ script:
           {{ is_state('binary_sensor.tv_ready', 'on')
              and state_attr('media_player.rocktek_gx1', 'app_id') == 'org.jellyfin.androidtv'
              and states('media_player.jellyfin_rocktek_gx1') in ['playing', 'paused']
+             and state_attr('media_player.jellyfin_rocktek_gx1', 'media_content_id') not in [none, '']
+             and is_state('script.tv_jellyfin', 'off') and is_state('script.tv_youtube', 'off')
+             and is_state('script.tv_off', 'off') and is_state('script.tv_on', 'off')
              and is_state('script.tv_jellyfin_resume', 'off') and is_state('script.tv_jellyfin_seek', 'off') }}
       - action: media_player.media_stop
         target:
@@ -595,6 +602,9 @@ script:
       - condition: template
         value_template: >-
           {{ is_state('binary_sensor.tv_ready', 'on') and is_state('script.tv_jellyfin_resume', 'off')
+             and is_state('script.tv_jellyfin_stop', 'off')
+             and is_state('script.tv_jellyfin', 'off') and is_state('script.tv_youtube', 'off')
+             and is_state('script.tv_off', 'off') and is_state('script.tv_on', 'off')
              and state_attr('media_player.rocktek_gx1', 'app_id') == 'org.jellyfin.androidtv'
              and states(player) in ['paused', 'playing'] and item not in [none, '']
              and duration > position >= 0 and is_number(offset) and 0 < offset | float | abs <= 600

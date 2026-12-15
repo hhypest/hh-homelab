@@ -67,22 +67,35 @@ EOF
     python3 -m homeassistant --script check_config --fail-on-warnings -c /config
     python3 -m zipfile -e /alice.zip custom_components/yandex_smart_home
     echo "alice_tv: !include ../packages/alice_tv.yaml" >>profiles/local.yaml
+    python3 -m homeassistant --script check_config --fail-on-warnings -c /config
+    echo "alice_playback: !include ../packages/alice_playback.yaml" >>profiles/local.yaml
     python3 - <<PY
 import asyncio
 from pathlib import Path
 
 import yaml
+from homeassistant import loader
+from homeassistant.config import merge_packages_config
 from homeassistant.core import HomeAssistant
 from custom_components.yandex_smart_home import CONFIG_SCHEMA, YandexSmartHome
 
 async def check_filter():
-    raw = yaml.safe_load(Path("packages/alice_tv.yaml").read_text(encoding="utf-8"))
+    hass = HomeAssistant("/config")
+    loader.async_setup(hass)
+    packages = {key: yaml.safe_load(Path(f"packages/{key}.yaml").read_text(encoding="utf-8"))
+                for key in ("alice_tv", "alice_playback")}
+    raw = await merge_packages_config(hass, {}, packages)
     config = CONFIG_SCHEMA(raw)["yandex_smart_home"]
-    allowed = YandexSmartHome(HomeAssistant("/config"), config).get_entity_filter_from_yaml()
+    allowed = YandexSmartHome(hass, config).get_entity_filter_from_yaml()
     assert allowed is not None
-    for script in ("tv_jellyfin", "tv_youtube", "tv_jellyfin_resume"):
-        assert allowed("script." + script), script
-    for entity in ("script.tv_off", "script.tv_on", "script.tv_wake", "script.alice_server_report",
+    jumps = {"tv_back_30", "tv_forward_30", "tv_back_120", "tv_forward_120"}
+    assert set(raw["script"]) == jumps
+    expected = {"script." + name for name in jumps | {"tv_jellyfin", "tv_youtube", "tv_jellyfin_resume", "tv_jellyfin_stop"}}
+    assert sorted(config["filter"]["include_entities"]) == sorted(expected)
+    assert set(config["entity_config"]) == expected
+    for entity in expected:
+        assert allowed(entity), entity
+    for entity in ("script.tv_off", "script.tv_on", "script.tv_wake", "script.tv_jellyfin_seek", "script.alice_server_report",
                    "script.slack_report", "remote.rocktek_gx1", "sensor.jellyfin_resume", "media_player.lg_tv"):
         assert not allowed(entity), entity
 

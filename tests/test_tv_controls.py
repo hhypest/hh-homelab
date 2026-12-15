@@ -139,11 +139,13 @@ def test_seek_has_position_check_and_pause_recovery():
 ])
 def test_stop_only_on_active_jellyfin_session(session, app, ready, busy, allowed):
     guard, stop, wait, warning = steps("tv_jellyfin_stop")
-    values = {JF: session, "binary_sensor.tv_ready": ready,
+    values = {JF: session, "binary_sensor.tv_ready": ready, "script.tv_on": "off", "script.tv_off": "off",
+              "script.tv_jellyfin": "off", "script.tv_youtube": "off",
               "script.tv_jellyfin_seek": busy, "script.tv_jellyfin_resume": "off"}
-    assert render(guard["value_template"], values, {(GX, "app_id"): app}) == str(allowed)
+    attrs = {(GX, "app_id"): app, (JF, "media_content_id"): "item"}
+    assert render(guard["value_template"], values, attrs) == str(allowed)
     values["script.tv_jellyfin_resume"] = "on"
-    assert render(guard["value_template"], values, {(GX, "app_id"): app}) == "False"
+    assert render(guard["value_template"], values, attrs) == "False"
     assert stop == {"action": "media_player.media_stop", "target": {"entity_id": JF}}
     assert render(wait["wait_template"], {JF: "idle"}) == "True"
     assert render(wait["wait_template"], {JF: "idle"}, {(JF, "media_content_id"): "item"}) == "False"
