@@ -53,7 +53,7 @@ class States:
         return self.values.get(entity, "unknown")
 
 
-def render(source, values=None, attrs=None, rows=(), **extra):
+def render(template, values=None, attrs=None, rows=(), **extra):
     env = jinja2.Environment()
     env.tests["search"] = lambda value, pattern: re.search(pattern, value) is not None
     env.globals.update(
@@ -62,7 +62,7 @@ def render(source, values=None, attrs=None, rows=(), **extra):
         is_state=lambda entity, state: (values or {}).get(entity) == state,
         is_number=lambda value: number(value),
     )
-    return env.from_string(source).render(**extra).strip()
+    return env.from_string(template).render(**extra).strip()
 
 
 def number(value):
@@ -187,7 +187,7 @@ def test_smart_affects_daily_summary(drive, value):
 
 def test_night_conditions_are_checked_again_before_pause():
     steps = automation("media_tv.yaml", "tv_night_sleep_check")["actions"]
-    delay = next(i for i, step in enumerate(steps) if step.get("delay") == "00:03:00")
+    delay = next(i for i, step in enumerate(steps) if step.get("timeout") == "00:03:00")
     pause = next(i for i, step in enumerate(steps) if step.get("action") == "media_player.media_pause")
     guards = {(s.get("entity_id"), s.get("state")) for s in steps[delay + 1:pause]
               if s.get("condition") == "state"}
@@ -204,7 +204,8 @@ def test_idle_shutdown_rechecks_playback():
     ("org.jellyfin.androidtv", "idle", "unavailable", False),
     ("org.jellyfin.androidtv", "idle", "paused", True),
     ("com.google.android.youtube.tv", "unavailable", "off", False),
-    ("com.google.android.youtube.tv", "paused", "unavailable", True),
+    ("com.google.android.youtube.tv", "paused", "unavailable", False),
+    ("com.google.android.youtube.tv", "idle", "idle", False),
     (None, "idle", "unavailable", False),
     (None, "playing", "unavailable", True),
 ])

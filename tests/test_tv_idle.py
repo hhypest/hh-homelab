@@ -29,7 +29,7 @@ Cast закрывает не всё, и это измерено: клиент Je
 интеграции Jellyfin в тот же момент показывает playing и верное название.
 Значит источников просмотра два, и оба обязательны:
 
-    YouTube на приставке  → Cast: playing, Jellyfin: сессии нет
+    YouTube на приставке  → Cast: playing или даже idle во время ролика
     Jellyfin на приставке → Cast: idle,    Jellyfin: playing
 
 Сессия Jellyfin берётся ровно одна и именно этой приставки: обход всех
@@ -109,13 +109,14 @@ def watching(tv: str, cast: str, jellyfin: str | None = None,
 
 
 def idle(tv: str, cast: str, jellyfin: str | None = None,
-            other_jellyfin: str | None = None) -> bool:
+         other_jellyfin: str | None = None, *, app: str | None = None) -> bool:
     """binary_sensor.tv_idle — он же, но с оглядкой на состояние телевизора."""
     playing = watching(tv, cast, jellyfin, other_jellyfin)
     data = yaml.load(PACKAGE.read_text(encoding="utf-8"), Loader=Loader)
     entry = next(e for block in data["template"] for e in block.get("binary_sensor", [])
                  if e.get("unique_id") == "tv_watching")
-    app = "org.jellyfin.androidtv" if jellyfin is not None else "com.google.android.youtube.tv"
+    if app is None:
+        app = "org.jellyfin.androidtv" if jellyfin is not None else "com.google.android.youtube.tv"
     snapshot = {TV: tv, CAST: cast, JELLYFIN: jellyfin or "unknown",
                 "binary_sensor.tv_ready": "on" if tv == "on" else "off"}
     available = as_bool(render(entry["availability"], snapshot, app=app))
@@ -131,8 +132,8 @@ def idle(tv: str, cast: str, jellyfin: str | None = None,
     [
         ("on", "playing", False, "фильм через приставку — тот самый случай, ради которого всё"),
         ("on", "buffering", False, "буферизация — это тоже просмотр"),
-        ("on", "paused", True, "двадцать минут на паузе — вышел и забыл"),
-        ("on", "idle", True, "приставка на домашнем экране"),
+        ("on", "paused", False, "пауза Cast в YouTube не доказывает простой"),
+        ("on", "idle", False, "во время ролика YouTube Cast уже сообщал idle"),
         ("on", "off", False, "нет подтверждения состояния YouTube"),
         ("on", "unavailable", False, "потеря источника состояния не доказывает простой"),
         ("playing", "off", False, "телевизор играет сам, из своего приложения"),
@@ -187,7 +188,8 @@ def test_foreign_jellyfin_session_does_not_hold_the_tv() -> None:
     Jellyfin на телефоне или в браузере: сенсор простоя не взводился,
     и забытый телевизор горел до конца чужого сеанса.
     """
-    assert idle("on", "idle", other_jellyfin="playing") is True
+    assert idle("on", "idle", jellyfin="off", other_jellyfin="playing",
+                app="com.google.android.apps.tv.launcherx") is True
     assert watching("on", "idle", other_jellyfin="playing") is False
 
 
@@ -216,18 +218,18 @@ def test_night_check_knows_jellyfin_without_cast() -> None:
 
     expected = [tpl for tpl in night["actions"] if "wait_for_trigger" in tpl]
     assert expected, "пропало ожидание возврата к просмотру"
-    trigger = expected[0]["wait_for_trigger"][0]
+    trigger = expected[-1]["wait_for_trigger"][0]
     assert trigger["entity_id"] == WATCHING and trigger["to"] == "on", (
         "ждём возврата не того признака, по которому решили, что просмотр шёл"
     )
 
 
-def test_pause_is_sent_with_the_remote() -> None:
-    """Кнопка работает в любом приложении — в отличие от команды Cast."""
+def test_pause_is_sent_only_to_jellyfin() -> None:
+    """Общая кнопка пульта могла бы поставить на паузу другое приложение."""
     data = yaml.load(PACKAGE.read_text(encoding="utf-8"), Loader=Loader)
     night = next(a for a in data["automation"] if a.get("id") == "tv_night_sleep_check")
     pause = [tpl for tpl in night["actions"] if tpl.get("action") == "media_player.media_pause"]
-    assert pause and pause[0]["target"]["entity_id"] == REMOTE
+    assert pause and pause[0]["target"]["entity_id"] == JELLYFIN
 
 
 def test_night_check_confirms_pause_before_waiting_for_play() -> None:
@@ -237,7 +239,7 @@ def test_night_check_confirms_pause_before_waiting_for_play() -> None:
                  if a.get("id") == "tv_night_sleep_check")["actions"]
     pause = next(i for i, step in enumerate(steps)
                  if step.get("action") == "media_player.media_pause")
-    resume = next(i for i, step in enumerate(steps) if "wait_for_trigger" in step)
+    resume = next(i for i, step in enumerate(steps) if i > pause and "wait_for_trigger" in step)
     confirmations = [step for step in steps[pause + 1:resume] if "wait_template" in step]
     assert confirmations, "без подтверждения паузы отсутствие нового on ничего не доказывает"
     env = jinja2.Environment()
@@ -320,6 +322,8 @@ def test_warning_goes_out_as_a_webos_toast() -> None:
     assert result.render(toast={TV: {"returnValue": True}}).strip() == "True"
     assert result.render(toast={TV: {"returnValue": False}}).strip() == "False"
     assert result.render(toast={}).strip() == "False"
+    assert result.render(toast={TV: None}).strip() == "False"
+    assert result.render(toast={"returnValue": 1}).strip() == "False"
 
 
 def test_no_automation_calls_notify_by_device_name() -> None:

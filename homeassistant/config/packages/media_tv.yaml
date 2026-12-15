@@ -110,7 +110,8 @@ template:
              and state_attr('media_player.rocktek_gx1', 'app_id')
                  not in [none, '', 'unknown', 'unavailable', 'com.android.systemui'] }}
 
-      # Отдельная сессия Jellyfin на GX1. Cast во время фильма может показывать off.
+      # Cast может сообщать idle даже во время ролика YouTube.
+      # В таком случае просмотр неизвестен. Считать его завершённым нельзя.
       - name: TV watching
         unique_id: tv_watching
         availability: >-
@@ -121,8 +122,7 @@ template:
              and (states('media_player.lg_tv') in ['off', 'standby', 'playing']
                   or cast in ['playing', 'buffering'] or jf in ['playing', 'buffering']
                   or (app == 'org.jellyfin.androidtv' and jf in ['idle', 'paused'])
-                  or (app == 'com.google.android.apps.tv.launcherx' and cast in ['idle', 'off'])
-                  or (app == 'com.google.android.youtube.tv' and cast in ['idle', 'paused'])) }}
+                  or (app == 'com.google.android.apps.tv.launcherx' and cast in ['idle', 'off'])) }}
         state: >-
           {% set tv = states('media_player.lg_tv') %}
           {{ tv not in ['off', 'standby', 'unknown', 'unavailable']
@@ -137,9 +137,10 @@ template:
           {% set cast = states('media_player.rocktek_gx1_cast') %}
           {% set jf = states('media_player.jellyfin_rocktek_gx1') %}
           {{ is_state('binary_sensor.tv_ready', 'on')
+             and cast in ['idle', 'off']
              and ((app == 'org.jellyfin.androidtv' and jf in ['idle', 'playing', 'paused'])
-                  or (app == 'com.google.android.youtube.tv' and cast in ['idle', 'playing', 'paused'])
-                  or (app == 'com.google.android.apps.tv.launcherx' and cast in ['idle', 'off'])) }}
+                  or (app == 'com.google.android.apps.tv.launcherx'
+                      and jf in ['idle', 'off'])) }}
 
       - name: TV idle
         unique_id: tv_idle_20min
@@ -749,17 +750,15 @@ automation:
       - *no_override
       - *watching
       - variables:
-          app: "{{ state_attr('media_player.rocktek_gx1', 'app_id') }}"
-          source: >-
-            {{ 'media_player.jellyfin_rocktek_gx1' if app == 'org.jellyfin.androidtv'
-               else 'media_player.rocktek_gx1_cast' }}
+          app: org.jellyfin.androidtv
+          source: media_player.jellyfin_rocktek_gx1
           item: "{{ state_attr(source, 'media_content_id') }}"
       - &same_playback
         condition: template
         value_template: >-
-          {{ app in ['org.jellyfin.androidtv', 'com.google.android.youtube.tv']
-             and state_attr('media_player.rocktek_gx1', 'app_id') == app
-             and item not in [none, ''] and state_attr(source, 'media_content_id') == item
+          {{ state_attr('media_player.rocktek_gx1', 'app_id') == app
+             and item is string and item | trim not in ['', 'unknown', 'unavailable']
+             and state_attr(source, 'media_content_id') == item
              and is_state(source, 'playing') }}
       - action: webostv.command
         data:
@@ -770,16 +769,50 @@ automation:
         response_variable: toast
       - condition: template
         value_template: >-
-          {{ toast is mapping and toast.get('media_player.lg_tv', toast).get('returnValue') == true }}
-      - delay: "00:03:00"
+          {% set response = toast.get('media_player.lg_tv', toast) if toast is mapping else none %}
+          {{ response is mapping and response.get('returnValue') is true }}
       - *permission
+      - *safe
+      - *no_override
+      - *watching
+      - *same_playback
+      # Даже если зритель вернётся к тому же фильму, прежний отсчёт отменён.
+      - wait_for_trigger:
+          - trigger: state
+            entity_id: binary_sensor.tv_watching
+            from: "on"
+          - trigger: state
+            entity_id: media_player.jellyfin_rocktek_gx1
+            from: "playing"
+          - &night_disabled
+            trigger: state
+            entity_id: [binary_sensor.tv_night_safe, input_boolean.tv_night_enabled]
+            from: "on"
+          - &night_override
+            trigger: state
+            entity_id: input_boolean.tv_no_auto_off
+            from: "off"
+          - &app_changed
+            trigger: state
+            entity_id: media_player.rocktek_gx1
+            attribute: app_id
+          - &item_changed
+            trigger: state
+            entity_id: media_player.jellyfin_rocktek_gx1
+            attribute: media_content_id
+        timeout: "00:03:00"
+        continue_on_timeout: true
+      - condition: template
+        value_template: "{{ wait.trigger is none }}"
+      - *permission
+      - *night_time
       - *safe
       - *no_override
       - *watching
       - *same_playback
       - action: media_player.media_pause
         target:
-          entity_id: media_player.rocktek_gx1
+          entity_id: media_player.jellyfin_rocktek_gx1
       - wait_template: >-
           {{ is_state('binary_sensor.tv_watching', 'off') and is_state(source, 'paused')
              and state_attr(source, 'media_content_id') == item }}
@@ -790,6 +823,12 @@ automation:
             value_template: "{{ not wait.completed }}"
         then:
           - stop: "Нет подтверждённой паузы"
+      - *permission
+      - *night_time
+      - *safe
+      - *no_override
+      - condition: template
+        value_template: "{{ state_attr('media_player.rocktek_gx1', 'app_id') == app }}"
       - wait_for_trigger:
           - trigger: state
             entity_id: binary_sensor.tv_watching
@@ -798,14 +837,12 @@ automation:
             entity_id: binary_sensor.tv_watching
             from: "off"
           - trigger: state
-            entity_id: [binary_sensor.tv_night_safe, input_boolean.tv_night_enabled]
-            from: "on"
-          - trigger: state
-            entity_id: input_boolean.tv_no_auto_off
-            from: "off"
-          - trigger: state
-            entity_id: media_player.rocktek_gx1
-            attribute: app_id
+            entity_id: media_player.jellyfin_rocktek_gx1
+            from: "paused"
+          - *night_disabled
+          - *night_override
+          - *app_changed
+          - *item_changed
         timeout: "00:05:00"
         continue_on_timeout: true
       - condition: template
@@ -814,6 +851,7 @@ automation:
              and state_attr(source, 'media_content_id') == item
              and state_attr('media_player.rocktek_gx1', 'app_id') == app }}
       - *permission
+      - *night_time
       - *safe
       - *not_watching
       - *no_override

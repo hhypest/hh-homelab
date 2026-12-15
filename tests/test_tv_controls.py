@@ -51,12 +51,17 @@ def test_ready_requires_hdmi_and_foreground(source, box, app, ready):
 
 
 @pytest.mark.parametrize("app,cast,jellyfin,allowed", [
-    (HOME, "off", "unavailable", True),
+    (HOME, "off", "unavailable", False),
     (APP, "off", "paused", True),
     (APP, "off", "unavailable", False),
     (APP, "off", "off", False),
     (YT, "unavailable", "idle", False),
     (YT, "off", "idle", False),
+    (YT, "idle", "idle", False),
+    (YT, "paused", "idle", False),
+    (YT, "playing", "idle", False),
+    (APP, "playing", "idle", False),
+    (HOME, "idle", "paused", False),
     ("other.app", "idle", "idle", False),
 ])
 def test_night_needs_known_source(app, cast, jellyfin, allowed):
@@ -66,6 +71,43 @@ def test_night_needs_known_source(app, cast, jellyfin, allowed):
     assert render(expr, values, attrs) == str(allowed)
     values["binary_sensor.tv_ready"] = "off"
     assert render(expr, values, attrs) == "False"
+
+
+@pytest.mark.parametrize("duration,player_state,watching,action", [
+    ("00:03:00", "playing", "on", "media_player.media_pause"),
+    ("00:05:00", "paused", "off", "script.tv_off"),
+])
+def test_night_interruptions_cancel_pending_command(duration, player_state, watching, action):
+    seq = automation(FILE, "tv_night_sleep_check")["actions"]
+    start = next(i for i, step in enumerate(seq) if step.get("timeout") == duration)
+    end = next(i for i, step in enumerate(seq) if step.get("action") == action)
+    events = seq[start]["wait_for_trigger"]
+    for entity, state in [(JF, player_state), ("binary_sensor.tv_watching", watching),
+                          ("binary_sensor.tv_night_safe", "on"), (NIGHT, "on"),
+                          ("input_boolean.tv_no_auto_off", "off")]:
+        assert any(e.get("from") == state and
+                   (entity == e["entity_id"] or (isinstance(e["entity_id"], list) and entity in e["entity_id"]))
+                   for e in events)
+    for entity, key in [(GX, "app_id"), (JF, "media_content_id")]:
+        assert any(e["entity_id"] == entity and e.get("attribute") == key for e in events)
+    guards = seq[start + 1:end]
+    assert any(step.get("condition") == "time" and step["before"] == "06:00:00" for step in guards)
+    guard = next(s["value_template"] for s in guards if "wait.trigger" in s.get("value_template", ""))
+    attrs = {(GX, "app_id"): APP, (JF, "media_content_id"): "film"}
+    for trigger in (None, {"platform": "state"}):
+        assert render(guard, {JF: player_state}, attrs, wait={"trigger": trigger},
+                      source=JF, item="film", app=APP) == str(trigger is None)
+
+
+@pytest.mark.parametrize("item", ["unknown", "unavailable", "  "])
+def test_night_never_warns_for_invalid_item(item):
+    seq = automation(FILE, "tv_night_sleep_check")["actions"]
+    warn = next(i for i, step in enumerate(seq) if step.get("action") == "webostv.command")
+    expr = seq[warn - 1]["value_template"]
+    attrs = {(GX, "app_id"): APP, (JF, "media_content_id"): item}
+    assert render(expr, {JF: "playing"}, attrs, source=JF, app=APP, item=item) == "False"
+    attrs[JF, "media_content_id"] = "film"
+    assert render(expr, {JF: "playing"}, attrs, source=JF, app=APP, item="film") == "True"
 
 
 @pytest.mark.parametrize("name", ["tv_night_idle_off", "tv_night_sleep_check", "tv_reset_no_auto_off"])
