@@ -51,6 +51,7 @@ flowchart TB
 | Разместить медиатеку на сетевом томе | [Монтаж, права и отказ NAS](docs/podman.html#mount) | [Образец путей](media/.env.example) |
 | Настроить мониторинг, панель и внешний контроль | [Home Assistant](docs/homeassistant.html) | [Compose](homeassistant/compose.yaml) · [Профили](homeassistant/config/profiles/) |
 | Связать LG, Android TV и Jellyfin | [Телевизор](docs/homeassistant.html#tv) | [Пакет ТВ](homeassistant/config/packages/media_tv.yaml) · [ADB и запуск приложений](homeassistant/adb/README.md) |
+| Управлять кинотеатром через Алису | [Голосовые сценарии](docs/homeassistant.html#alice-tv) | [Запуск](homeassistant/config/packages/alice_tv.yaml) · [Остановка и перемотка](homeassistant/config/packages/alice_playback.yaml) |
 | Подключить каналы уведомлений | [Slack](docs/slack.html) | [Обработчик](slack/notifier/) |
 | Разобрать сбой, проверить журналы | [Диагностика](docs/logs.html) | [Проверки](scripts/) |
 | Обновить работающий сервер | [Сравнение настроек](docs/homeassistant.html#upgrade) | [История версий](docs/changelog.html) |
