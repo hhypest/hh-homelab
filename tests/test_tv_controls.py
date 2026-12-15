@@ -66,9 +66,12 @@ def test_ready_requires_hdmi_and_foreground(source, box, app, ready):
 ])
 def test_night_needs_known_source(app, cast, jellyfin, allowed):
     expr = sensor(FILE, "tv_night_safe")["state"]
-    values = {"binary_sensor.tv_ready": "on", CAST: cast, JF: jellyfin}
+    values = {"binary_sensor.tv_ready": "on", "binary_sensor.tv_activity_valid": "on", CAST: cast, JF: jellyfin}
     attrs = {(GX, "app_id"): app}
     assert render(expr, values, attrs) == str(allowed)
+    values["binary_sensor.tv_activity_valid"] = "off"
+    assert render(expr, values, attrs) == "False"
+    values["binary_sensor.tv_activity_valid"] = "on"
     values["binary_sensor.tv_ready"] = "off"
     assert render(expr, values, attrs) == "False"
 
@@ -269,3 +272,148 @@ def test_resume_session_is_scoped_and_atomic(tmp_path, monkeypatch, capsys, admi
         assert b"password-test" not in path.read_bytes()
         assert calls == ["/Users/AuthenticateByName", "/UserItems/Resume"]
     assert capsys.readouterr() == ("", "")
+
+
+def triggered(name):
+    return next(block for block in package(FILE)["template"] if any(
+        entry["unique_id"] == name for entry in block.get("sensor", [])
+    ))
+
+
+@pytest.mark.parametrize("window,app,player,audio,age,expected", [
+    ("home", HOME, "off", "silent", 1, True),
+    ("home", HOME, "off", "started", 1, False),
+    ("home", HOME, "paused", "silent", 1, False),
+    ("home", HOME, "off", "silent", -3, False),
+    ("home", HOME, "off", "silent", 46, False),
+    ("home", HOME, "off", "silent", 0, True),
+    ("home", HOME, "off", "unknown", 1, False),
+    ("jellyfin", APP, "idle", "silent", 1, True),
+    ("jellyfin", APP, "playing", "started", 1, True),
+    ("jellyfin", APP, "playing", "paused", 1, False),
+    ("jellyfin", APP, "paused", "paused", 1, True),
+    ("jellyfin", APP, "paused", "started", 1, False),
+    ("jellyfin", HOME, "idle", "silent", 1, False),
+    ("protected", YT, "idle", "silent", 1, False),
+    ("dream", "com.google.android.apps.tv.dreamx", "idle", "silent", 1, False),
+])
+def test_valid_activity_requires_matching_fresh_evidence(window, app, player, audio, age, expected):
+    expr = sensor(FILE, "tv_activity_valid")["state"]
+    values = {"binary_sensor.tv_ready": "on", JF: player, CAST: "idle"}
+    attrs = {(GX, "app_id"): app, (JF, "media_content_id"): "movie" if player != "idle" else None}
+    for key, value in {"window": window, "audio": audio, "sampled": 500 - age, "hint": 123, "result": "ok"}.items():
+        attrs["sensor.gx1_activity", key] = value
+
+    def check():
+        return render(expr, values, attrs, as_timestamp=float, now=lambda: 500)
+
+    assert check() == str(expected)
+    attrs["sensor.gx1_activity", "result"] = "busy"
+    assert check() == "False"
+    attrs["sensor.gx1_activity", "result"] = "ok"
+    values[CAST] = "playing"
+    assert check() == "False"
+
+
+@pytest.mark.parametrize("state,audio,safe,expected", [
+    ("home", "silent", "on", True), ("home", "started", "on", False),
+    ("navigation", "silent", "on", False), ("paused", "paused", "on", True),
+    ("playing", "started", "on", False), ("library", "silent", "off", False),
+    ("protected", "silent", "on", False), ("unknown", "silent", "on", False),
+])
+def test_idle_is_cancelled_by_navigation_and_audio(state, audio, safe, expected):
+    values = {"sensor.tv_activity": state, "sensor.gx1_audio": audio,
+              "binary_sensor.tv_night_safe": safe, "binary_sensor.tv_watching": "off"}
+    assert render(sensor(FILE, "tv_idle_20min")["state"], values) == str(expected)
+
+
+@pytest.mark.parametrize("minute,ready,expected", [
+    (29, "on", False), (30, "on", True), (359, "on", True),
+    (360, "on", False), (90, "off", False), (90, "unavailable", False),
+])
+def test_observation_schedule(minute, ready, expected):
+    from types import SimpleNamespace
+
+    seq = triggered("gx1_activity")["actions"]
+    cond = next(step["if"] for step in seq if "if" in step)
+    values = {"binary_sensor.tv_ready": ready, **{"script.tv_" + key: "off" for key in
+              ("jellyfin", "youtube", "jellyfin_resume", "on", "off")}}
+
+    def eligible(event):
+        return render(cond, values, {(GX, "app_id"): HOME}, trigger={"id": event},
+                      now=lambda: SimpleNamespace(hour=minute // 60, minute=minute % 60))
+
+    assert eligible("poll") == str(expected)
+    assert eligible("reset") == "False"
+    values["script.tv_jellyfin"] = "on"
+    assert eligible("poll") == "False"
+
+
+def test_interactions_cover_alice_panel_and_remote_without_automatic_pause():
+    block = triggered("tv_last_interaction")
+    assert any(t.get("attribute") == "hint" for t in block["triggers"])
+    expr = block["conditions"][0]["value_template"]
+
+    def matches(source, entity, user=None):
+        data = {"entity_id": entity, "service_data": {"entity_id": [entity]}}
+        event = {"data": data, "context": {"user_id": user}}
+        return render(expr, trigger={"id": source, "event": event}) == "True"
+
+    for profile in ("alice_tv.yaml", "alice_playback.yaml"):
+        for entity in package(profile)["yandex_smart_home"]["filter"]["include_entities"]:
+            assert matches("script", entity)
+    assert matches("script", "script.tv_jellyfin_seek")
+    assert matches("script", "script.tv_on", "owner")
+    assert not matches("script", "script.tv_off")
+    assert not matches("script", "script.tv_wake")
+    assert matches("toggle", JF, "owner") and not matches("toggle", JF)
+    assert not matches("toggle", TV, "owner")
+    assert not matches("script", "script.slack_report", "owner")
+
+
+@pytest.mark.parametrize("rule", ["tv_night_idle_off", "tv_night_sleep_check"])
+def test_observation_cannot_run_legacy_night_actions(rule):
+    steps = automation(FILE, rule)["actions"]
+    assert "stop" in steps[1]
+
+
+
+@pytest.mark.parametrize("app,window,player,last,valid,expected", [
+    (HOME, "home", "off", 440, "on", "home"),
+    (APP, "jellyfin", "playing", 490, "on", "playing"),
+    (APP, "jellyfin", "paused", 440, "on", "paused"),
+    (APP, "jellyfin", "idle", 440, "on", "library"),
+    (APP, "jellyfin", "idle", 499, "on", "navigation"),
+    (APP, "jellyfin", "idle", 0, "on", "unknown"),
+    (HOME, "home", "off", 440, "off", "unknown"),
+    (YT, "home", "idle", 470, "off", "protected"),
+    ("com.google.android.apps.tv.dreamx", "dream", "idle", 455, "off", "dream"),
+])
+def test_observed_state_labels(app, window, player, last, valid, expected):
+    expr = sensor(FILE, "tv_activity")["state"]
+    values = {TV: "on", "binary_sensor.tv_ready": "on", JF: player, "sensor.gx1_window": window,
+              "sensor.tv_last_interaction": last, "binary_sensor.tv_activity_valid": valid}
+
+    def label():
+        return render(expr, values, {(GX, "app_id"): app}, now=lambda: 500, as_timestamp=lambda t, *_: t)
+
+    assert label() == expected
+    values[TV] = "off"
+    assert label() == "off"
+
+
+def test_observation_rejects_bad_sample_and_resets_at_start():
+    config = triggered("gx1_activity")
+    assert any(t["trigger"] == "homeassistant" and t["id"] == "reset" for t in config["triggers"])
+    expr = config["actions"][-1]["variables"]["ok"]
+    row = {"result": "ok", "at": 499, "hint": 10, "age_ms": 8, "window": "home", "audio": "silent"}
+    for key in row:
+        assert render(expr, sample={**row, key: None}, now=lambda: 500, as_timestamp=float) == "False"
+    for age in (-1, 0, 15, 16):
+        assert render(expr, sample={**row, "at": 500 - age}, now=lambda: 500,
+                      as_timestamp=float) == str(0 <= age <= 15)
+    gate = config["conditions"][0]["value_template"]
+    for sec in (0, 5, 25, 30, 55):
+        trigger = {"id": "poll", "now": {"second": sec}}
+        assert render(gate, trigger=trigger) == str(sec % 30 == 0)
+        assert render(gate, {"input_boolean.tv_night_warning": "on"}, trigger=trigger) == "True"

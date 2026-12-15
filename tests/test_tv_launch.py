@@ -18,7 +18,7 @@ def scenario(name):
 def test_fixed_actions_only_and_confirmation_after_launch():
     tv = package("media_tv.yaml")
     assert tv["shell_command"] == {
-        "gx1_" + app: "python3 -IB /config/bin/gx1.py " + app for app in ("jellyfin", "youtube")
+        "gx1_" + app: "python3 -IB /config/bin/gx1.py " + app for app in ("jellyfin", "youtube", "observe")
     }
     for app in ("jellyfin", "youtube"):
         steps = scenario("tv_" + app)

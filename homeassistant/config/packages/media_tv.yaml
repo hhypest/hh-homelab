@@ -2,10 +2,11 @@
 # Ночные правила требуют отдельной приёмки. Не включайте их при установке.
 wake_on_lan:
 
-# Доступны только две команды с постоянными аргументами. Опрос не подключается к Android.
+# Два запуска и отдельное чтение с постоянными аргументами. status остаётся локальным.
 shell_command:
   gx1_jellyfin: "python3 -IB /config/bin/gx1.py jellyfin"
   gx1_youtube: "python3 -IB /config/bin/gx1.py youtube"
+  gx1_observe: "python3 -IB /config/bin/gx1.py observe"
 
 command_line:
   - sensor:
@@ -37,6 +38,9 @@ lovelace:
       filename: dashboards/cinema.yaml
 
 input_boolean:
+  tv_night_warning:
+    name: "ТВ — идёт ночное предупреждение"
+    initial: false
   tv_night_enabled:
     name: "ТВ — разрешить ночные действия"
     icon: mdi:shield-moon
@@ -91,6 +95,121 @@ rest:
         json_attributes: [Id, Name, Type, SeriesName, IndexNumber, ParentIndexNumber, UserData]
 
 template:
+  # Без предупреждения — два опроса в минуту. Сброс не открывает соединение.
+  - triggers:
+      - trigger: time_pattern
+        seconds: "/5"
+        id: poll
+      - trigger: event
+        event_type: gx1_refresh
+        id: refresh
+      - trigger: homeassistant
+        event: start
+        id: reset
+      - trigger: state
+        entity_id: binary_sensor.tv_ready
+        from: "on"
+        id: reset
+      - trigger: state
+        entity_id: media_player.rocktek_gx1
+        attribute: app_id
+        id: reset
+      - trigger: state
+        entity_id: media_player.jellyfin_rocktek_gx1
+        attribute: media_content_id
+        id: reset
+    conditions:
+      - condition: template
+        value_template: >-
+          {{ trigger.id != 'poll' or trigger.now.second % 30 == 0
+             or is_state('input_boolean.tv_night_warning', 'on') }}
+    actions:
+      - variables:
+          reply: {}
+      - if: >-
+          {% set clock = now() %}
+          {{ trigger.id in ['poll', 'refresh'] and 30 <= clock.hour * 60 + clock.minute < 360
+             and is_state('binary_sensor.tv_ready', 'on')
+             and state_attr('media_player.rocktek_gx1', 'app_id') in
+                 ['com.google.android.apps.tv.launcherx', 'org.jellyfin.androidtv', 'com.google.android.apps.tv.dreamx']
+             and is_state('script.tv_jellyfin', 'off') and is_state('script.tv_youtube', 'off')
+             and is_state('script.tv_jellyfin_resume', 'off')
+             and is_state('script.tv_on', 'off') and is_state('script.tv_off', 'off') }}
+        then:
+          - action: shell_command.gx1_observe
+            response_variable: reply
+            continue_on_error: true
+      - variables:
+          sample: >-
+            {% set body = reply.get('stdout') if reply is mapping and reply.get('returncode') == 0 else none %}
+            {% set data = body | from_json({}) if body is string else body %}
+            {{ data if data is mapping else {} }}
+          ok: >-
+            {{ sample.get('result') == 'ok' and sample.get('at') is integer
+               and 0 <= as_timestamp(now()) - sample.at <= 15
+               and sample.get('hint') is integer and sample.hint > 0
+               and sample.get('age_ms') is integer and 0 <= sample.age_ms < sample.at * 1000
+               and sample.get('window') in ['home', 'jellyfin', 'dream', 'protected']
+               and sample.get('audio') in ['started', 'paused', 'silent'] }}
+    sensor:
+      - name: GX1 activity
+        unique_id: gx1_activity
+        device_class: timestamp
+        state: "{{ as_datetime(sample.at - sample.age_ms / 1000) if ok else none }}"
+        attributes:
+          sampled: "{{ sample.at if ok else none }}"
+          hint: "{{ sample.hint if ok else none }}"
+          window: "{{ sample.window if ok else none }}"
+          audio: "{{ sample.audio if ok else none }}"
+          result: "{{ 'ok' if ok else ('inactive' if not reply else 'unconfirmed') }}"
+
+  # Алиса и панель вызывают одни и те же сценарии. Кнопка паузы идёт прямо в плеер.
+  - triggers:
+      - trigger: state
+        entity_id: sensor.gx1_activity
+        attribute: hint
+        id: remote
+      - trigger: event
+        event_type: script_started
+        id: script
+      - trigger: event
+        event_type: call_service
+        event_data: {domain: media_player, service: media_play_pause}
+        id: toggle
+      - trigger: homeassistant
+        event: start
+        id: reset
+    conditions:
+      - condition: template
+        value_template: >-
+          {% if trigger.id == 'script' %}
+            {% set name = trigger.event.data.get('entity_id') %}
+            {{ name in ['script.tv_jellyfin', 'script.tv_youtube', 'script.tv_jellyfin_resume',
+                        'script.tv_jellyfin_stop', 'script.tv_jellyfin_seek',
+                        'script.tv_forward_30', 'script.tv_back_30', 'script.tv_forward_120', 'script.tv_back_120']
+               or (name in ['script.tv_on', 'script.tv_off'] and trigger.event.context.user_id is not none) }}
+          {% elif trigger.id == 'toggle' %}
+            {% set targets = trigger.event.data.get('service_data', {}).get('entity_id') %}
+            {{ trigger.event.context.user_id is not none and
+               (targets == 'media_player.jellyfin_rocktek_gx1' or
+                (targets is sequence and targets is not string and targets is not mapping
+                 and 'media_player.jellyfin_rocktek_gx1' in targets)) }}
+          {% elif trigger.id == 'remote' %}
+            {{ trigger.to_state is not none and trigger.to_state.attributes.get('hint') is integer }}
+          {% else %}
+            {{ trigger.id == 'reset' }}
+          {% endif %}
+    sensor:
+      - name: TV last interaction
+        unique_id: tv_last_interaction
+        device_class: timestamp
+        state: "{{ now().isoformat() }}"
+        attributes:
+          source: >-
+            {{ 'baseline' if trigger.id == 'reset' or (trigger.id == 'remote' and
+               (trigger.from_state is none or trigger.from_state.attributes.get('hint') is not integer))
+               else trigger.id }}
+
   - binary_sensor:
       - name: GX1 available
         unique_id: gx1_available
@@ -130,6 +249,28 @@ template:
                   or states('media_player.rocktek_gx1_cast') in ['playing', 'buffering']
                   or states('media_player.jellyfin_rocktek_gx1') in ['playing', 'buffering']) }}
 
+      - name: TV activity valid
+        unique_id: tv_activity_valid
+        state: >-
+          {% set src = 'sensor.gx1_activity' %}
+          {% set stamp = state_attr(src, 'sampled') %}
+          {% set window = state_attr(src, 'window') %}
+          {% set audio = state_attr(src, 'audio') %}
+          {% set app = state_attr('media_player.rocktek_gx1', 'app_id') %}
+          {% set jf = states('media_player.jellyfin_rocktek_gx1') %}
+          {% set item = state_attr('media_player.jellyfin_rocktek_gx1', 'media_content_id') %}
+          {% set identified = item is string and item | trim not in ['', 'unknown', 'unavailable'] %}
+          {{ is_state('binary_sensor.tv_ready', 'on') and state_attr(src, 'result') == 'ok'
+             and stamp is integer and 0 <= as_timestamp(now()) - stamp <= 45
+             and state_attr(src, 'hint') is integer
+             and states('media_player.rocktek_gx1_cast') in ['idle', 'off']
+             and ((window == 'home' and app == 'com.google.android.apps.tv.launcherx'
+                   and jf in ['idle', 'off'] and audio == 'silent')
+                  or (window == 'jellyfin' and app == 'org.jellyfin.androidtv'
+                      and ((jf == 'idle' and item in [none, ''] and audio == 'silent')
+                           or (identified and jf == 'playing' and audio == 'started')
+                           or (identified and jf == 'paused' and audio in ['silent', 'paused'])))) }}
+
       - name: TV night safe
         unique_id: tv_night_safe
         state: >-
@@ -137,6 +278,7 @@ template:
           {% set cast = states('media_player.rocktek_gx1_cast') %}
           {% set jf = states('media_player.jellyfin_rocktek_gx1') %}
           {{ is_state('binary_sensor.tv_ready', 'on')
+             and is_state('binary_sensor.tv_activity_valid', 'on')
              and cast in ['idle', 'off']
              and ((app == 'org.jellyfin.androidtv' and jf in ['idle', 'playing', 'paused'])
                   or (app == 'com.google.android.apps.tv.launcherx'
@@ -145,10 +287,39 @@ template:
       - name: TV idle
         unique_id: tv_idle_20min
         state: >-
-          {{ is_state('binary_sensor.tv_night_safe', 'on') and is_state('binary_sensor.tv_watching', 'off') }}
+          {{ is_state('binary_sensor.tv_night_safe', 'on') and is_state('binary_sensor.tv_watching', 'off')
+             and states('sensor.gx1_audio') in ['silent', 'paused']
+             and states('sensor.tv_activity') in ['home', 'paused', 'library'] }}
         delay_on: "00:20:00"
 
     sensor:
+      - name: GX1 window
+        unique_id: gx1_window
+        state: "{{ state_attr('sensor.gx1_activity', 'window') }}"
+      - name: GX1 audio
+        unique_id: gx1_audio
+        state: "{{ state_attr('sensor.gx1_activity', 'audio') }}"
+      - name: TV activity
+        unique_id: tv_activity
+        state: >-
+          {% set app = state_attr('media_player.rocktek_gx1', 'app_id') %}
+          {% set jf = states('media_player.jellyfin_rocktek_gx1') %}
+          {% set window = states('sensor.gx1_window') %}
+          {% set last = as_timestamp(states('sensor.tv_last_interaction'), 0) %}
+          {% if states('media_player.lg_tv') in ['off', 'standby'] %}off
+          {% elif not is_state('binary_sensor.tv_ready', 'on') %}unknown
+          {% elif window == 'protected' or app not in
+                   ['org.jellyfin.androidtv', 'com.google.android.apps.tv.launcherx',
+                    'com.google.android.apps.tv.dreamx'] %}protected
+          {% elif window == 'dream' and app == 'com.google.android.apps.tv.dreamx' %}dream
+          {% elif not is_state('binary_sensor.tv_activity_valid', 'on') or last <= 0 %}unknown
+          {% elif jf == 'playing' %}playing
+          {% elif as_timestamp(now()) - last < 30 %}navigation
+          {% elif jf == 'paused' %}paused
+          {% elif window == 'home' %}home
+          {% elif window == 'jellyfin' %}library
+          {% else %}unknown{% endif %}
+
       - name: TV app
         unique_id: tv_app
         state: >-
@@ -685,8 +856,8 @@ automation:
         target:
           entity_id: input_boolean.tv_shutdown_confirmed
 
-  # Два независимых барьера. Даже запуск вручную с пропуском conditions
-  # не обходит разрешение в actions. После рестарта нужна новая приёмка.
+  # Этап наблюдения. Даже ручной запуск с пропуском conditions останавливается
+  # до первой команды. Снять блокировку только после отдельной приёмки.
   - id: tv_night_idle_off
     alias: "ТВ — ночью выключить простаивающий"
     initial_state: false
@@ -721,6 +892,8 @@ automation:
         state: "off"
     actions:
       - *permission
+      - &observe_only
+        stop: "Режим наблюдения. Выключение заблокировано"
       - *night_time
       - *safe
       - *no_override
@@ -745,6 +918,7 @@ automation:
         state: "on"
     actions:
       - *permission
+      - *observe_only
       - *night_time
       - *safe
       - *no_override
