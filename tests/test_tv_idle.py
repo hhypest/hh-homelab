@@ -117,7 +117,8 @@ def idle(tv: str, cast: str, jellyfin: str | None = None,
                  if e.get("unique_id") == "tv_watching")
     if app is None:
         app = "org.jellyfin.androidtv" if jellyfin is not None else "com.google.android.youtube.tv"
-    snapshot = {TV: tv, CAST: cast, JELLYFIN: jellyfin or "unknown", "binary_sensor.tv_activity_valid": "on",
+    snapshot = {"binary_sensor.svc_jellyfin": "on", TV: tv, CAST: cast, JELLYFIN: jellyfin or "unknown",
+                "binary_sensor.tv_activity_valid": "on",
                 "binary_sensor.tv_ready": "on" if tv == "on" else "off"}
     available = as_bool(render(entry["availability"], snapshot, app=app))
     safe = as_bool(render(sensor_template("tv_night_safe"), snapshot, app=app))

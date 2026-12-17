@@ -282,6 +282,12 @@ def triggered(name):
 
 @pytest.mark.parametrize("window,app,player,audio,age,expected", [
     ("home", HOME, "off", "silent", 1, True),
+    ("home", HOME, "unavailable", "silent", 1, True),
+    ("home", HOME, "unavailable", "started", 1, False),
+    ("home", HOME, "unavailable", "silent", 46, False),
+    ("home", HOME, "unavailable", "silent", -1, False),
+    ("home", APP, "unavailable", "silent", 1, False),
+    ("home", HOME, "unknown", "silent", 1, False),
     ("home", HOME, "off", "started", 1, False),
     ("home", HOME, "paused", "silent", 1, False),
     ("home", HOME, "off", "silent", -3, False),
@@ -405,7 +411,7 @@ def test_observed_state_labels(app, window, player, last, valid, expected):
 def test_observation_rejects_bad_sample_and_resets_at_start():
     config = triggered("gx1_activity")
     assert any(t["trigger"] == "homeassistant" and t["id"] == "reset" for t in config["triggers"])
-    expr = config["actions"][-1]["variables"]["ok"]
+    expr = next(a["variables"]["ok"] for a in config["actions"] if "ok" in a.get("variables", {}))
     row = {"result": "ok", "at": 499, "hint": 10, "age_ms": 8, "window": "home", "audio": "silent"}
     for key in row:
         assert render(expr, sample={**row, key: None}, now=lambda: 500, as_timestamp=float) == "False"
@@ -417,3 +423,76 @@ def test_observation_rejects_bad_sample_and_resets_at_start():
         trigger = {"id": "poll", "now": {"second": sec}}
         assert render(gate, trigger=trigger) == str(sec % 30 == 0)
         assert render(gate, {"input_boolean.tv_night_warning": "on"}, trigger=trigger) == "True"
+
+
+@pytest.mark.parametrize("server,clear,allowed", [
+    ("on", True, True), ("on", False, False), ("on", None, False), ("on", "True", False),
+    ("off", True, False), ("unavailable", True, False),
+])
+def test_home_with_closed_client_separates_screen_from_shutdown(server, clear, allowed):
+    values = {TV: "on", JF: "unavailable", CAST: "off", "binary_sensor.tv_ready": "on",
+              "binary_sensor.svc_jellyfin": server, "sensor.gx1_window": "home", "sensor.tv_last_interaction": 450}
+    attrs = {(GX, "app_id"): HOME}
+    sample = {"window": "home", "sampled": 496, "hint": 42, "audio": "silent", "result": "ok", "session_clear": clear}
+    for k, v in sample.items():
+        attrs["sensor.gx1_activity", k] = v
+
+    def evaluate(name):
+        return render(sensor(FILE, name)["state"], values, attrs, now=lambda: 500, as_timestamp=lambda t, *_: t)
+
+    assert evaluate("tv_activity_valid") == "True"
+    values["binary_sensor.tv_activity_valid"] = "on"
+    assert evaluate("tv_activity") == "home"
+    values["sensor.tv_last_interaction"] = 499
+    assert evaluate("tv_activity") == "navigation"
+    assert evaluate("tv_night_safe") == str(allowed)
+    for key, value in [(CAST, "playing"), (JF, "playing"), (GX, "off")]:
+        changed = {(GX, "app_id"): YT} if key == GX else {}
+        assert render(sensor(FILE, "tv_night_safe")["state"], values | {key: value}, attrs | changed) == "False"
+
+
+@pytest.mark.parametrize("status,rows,devices,clear", [
+    (200, [{"DeviceId": "phone", "NowPlayingItem": {}}], ["box"], True),
+    (200, [{"DeviceId": "box"}], ["box"], False),
+    (200, [{"DeviceId": "phone"}, {"DeviceId": "box", "NowPlayingItem": {}}], ["box"], False),
+    (200, [{"DeviceId": "phone"}], [], False),
+    (200, [{"DeviceId": "phone"}], ["box", "other"], False),
+    (200, [{"DeviceId": "phone"}], [""], False),
+    (200, [{}], ["box"], False), (200, [None], ["box"], False),
+    (200, [{"DeviceId": " "}], ["box"], False), (200, [], ["box"], False),
+    (200, "[]", ["box"], False), (200, {}, ["box"], False),
+    (403, [{"DeviceId": "phone"}], ["box"], False), (200, None, ["box"], False),
+])
+def test_session_evidence_is_scoped_to_gx1(status, rows, devices, clear):
+    expr = sensor(FILE, "gx1_activity")["attributes"]["session_clear"]
+    params = {"ok": True, "sample": {"window": "home", "audio": "silent"},
+              "device_attr": lambda entity, key: [("jellyfin", dev) for dev in devices]
+              if entity == JF and key == "identifiers" else [],
+              "sessions": {"status": status, "content": rows}}
+    assert render(expr, **params) == str(clear)
+    assert render(expr, **(params | {"ok": False})) == "False"
+    assert render(expr, **(params | {"sessions": None})) == "False"
+    assert render(expr, **(params | {"sample": {"window": "jellyfin"}})) == "False"
+
+
+def test_session_query_only_with_confirmed_home_and_missing_client():
+    actions = triggered("gx1_activity")["actions"]
+    assert actions[0]["variables"]["sessions"] == {}
+    step = next(a for a in actions if "rest_command.jellyfin_sessions" in str(a))
+    assert step["then"] == [{"action": "rest_command.jellyfin_sessions", "response_variable": "sessions",
+                              "continue_on_error": True}]
+    request = package(FILE)["rest_command"]["jellyfin_sessions"]
+    assert request["method"] == "GET" and request["url"] == "http://media-nas:8096/Sessions"
+    assert request["headers"]["Authorization"] == "jellyfin_auth_header"
+    values = {JF: "unavailable", CAST: "off", "binary_sensor.tv_ready": "on", "binary_sensor.svc_jellyfin": "on"}
+
+    def eligible(*, app=HOME, ok=True, audio="silent", window="home", changes=None):
+        return render(step["if"], values | (changes or {}), {(GX, "app_id"): app},
+                      ok=ok, sample={"window": window, "audio": audio})
+
+    assert eligible() == "True"
+    for change in [{JF: "idle"}, {JF: "playing"}, {CAST: "playing"}, {"binary_sensor.svc_jellyfin": "off"},
+                   {"binary_sensor.tv_ready": "off"}]:
+        assert eligible(changes=change) == "False"
+    assert eligible(ok=False) == eligible(app=YT) == "False"
+    assert eligible(window="protected") == eligible(audio="started") == "False"

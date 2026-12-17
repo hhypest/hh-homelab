@@ -52,6 +52,16 @@ input_boolean:
     name: "ТВ — последнее выключение подтверждено"
     initial: false
 
+# Запрашиваем только при свёрнутом клиенте на главном экране.
+rest_command:
+  jellyfin_sessions:
+    url: "http://media-nas:8096/Sessions"
+    method: GET
+    timeout: 4
+    headers:
+      Authorization: !secret jellyfin_auth_header
+      Accept: application/json
+
 rest:
   - resource: "http://media-nas:8096/UserItems/Resume"
     scan_interval: 300
@@ -126,6 +136,7 @@ template:
     actions:
       - variables:
           reply: {}
+          sessions: {}
       - if: >-
           {% set clock = now() %}
           {{ trigger.id in ['poll', 'refresh'] and 30 <= clock.hour * 60 + clock.minute < 360
@@ -151,6 +162,17 @@ template:
                and sample.get('age_ms') is integer and 0 <= sample.age_ms < sample.at * 1000
                and sample.get('window') in ['home', 'jellyfin', 'dream', 'protected']
                and sample.get('audio') in ['started', 'paused', 'silent'] }}
+      - if: >-
+          {{ ok and sample.window == 'home' and sample.audio == 'silent'
+             and is_state('media_player.jellyfin_rocktek_gx1', 'unavailable')
+             and is_state('binary_sensor.svc_jellyfin', 'on')
+             and is_state('binary_sensor.tv_ready', 'on')
+             and state_attr('media_player.rocktek_gx1', 'app_id') == 'com.google.android.apps.tv.launcherx'
+             and states('media_player.rocktek_gx1_cast') in ['off', 'idle'] }}
+        then:
+          - action: rest_command.jellyfin_sessions
+            response_variable: sessions
+            continue_on_error: true
     sensor:
       - name: GX1 activity
         unique_id: gx1_activity
@@ -158,6 +180,25 @@ template:
         state: "{{ as_datetime(sample.at - sample.age_ms / 1000) if ok else none }}"
         attributes:
           sampled: "{{ sample.at if ok else none }}"
+          # Сохраняем только результат сверки этого замера. Пустой ответ не доказывает отсутствие сеанса.
+          session_clear: >-
+            {% set ids = (device_attr('media_player.jellyfin_rocktek_gx1', 'identifiers') or [])
+               | selectattr('0', 'eq', 'jellyfin') | map(attribute='1') | list %}
+            {% set rows = sessions.get('content') if sessions is mapping else none %}
+            {% set check = namespace(clear=false) %}
+            {% if ok and sample.window == 'home' and sample.audio == 'silent'
+                  and ids | length == 1 and ids[0] is string and ids[0] | trim
+                  and rows is sequence and rows is not string and rows is not mapping
+                  and rows | length > 0 and sessions.get('status') == 200 %}
+              {% set check.clear = true %}
+              {% for row in rows %}
+                {% if row is not mapping or row.get('DeviceId') is not string or not row.DeviceId | trim
+                      or row.DeviceId | trim | lower == ids[0] | trim | lower %}
+                  {% set check.clear = false %}
+                {% endif %}
+              {% endfor %}
+            {% endif %}
+            {{ check.clear }}
           hint: "{{ sample.hint if ok else none }}"
           window: "{{ sample.window if ok else none }}"
           audio: "{{ sample.audio if ok else none }}"
@@ -265,7 +306,7 @@ template:
              and state_attr(src, 'hint') is integer
              and states('media_player.rocktek_gx1_cast') in ['idle', 'off']
              and ((window == 'home' and app == 'com.google.android.apps.tv.launcherx'
-                   and jf in ['idle', 'off'] and audio == 'silent')
+                   and jf in ['idle', 'off', 'unavailable'] and audio == 'silent')
                   or (window == 'jellyfin' and app == 'org.jellyfin.androidtv'
                       and ((jf == 'idle' and item in [none, ''] and audio == 'silent')
                            or (identified and jf == 'playing' and audio == 'started')
@@ -282,7 +323,9 @@ template:
              and cast in ['idle', 'off']
              and ((app == 'org.jellyfin.androidtv' and jf in ['idle', 'playing', 'paused'])
                   or (app == 'com.google.android.apps.tv.launcherx'
-                      and jf in ['idle', 'off'])) }}
+                      and is_state('binary_sensor.svc_jellyfin', 'on')
+                      and (jf in ['idle', 'off'] or (jf == 'unavailable'
+                           and state_attr('sensor.gx1_activity', 'session_clear') is true)))) }}
 
       - name: TV idle
         unique_id: tv_idle_20min
