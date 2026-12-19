@@ -41,9 +41,13 @@ def test_profile_is_separate():
 def test_manifest_only_dm():
     manifest = yaml.safe_load((APP / "app-manifest.yaml").read_text(encoding="utf-8"))
     assert manifest["display_information"]["name"] == "HH Cinema"
+    assert manifest["display_information"]["background_color"] == "#111827"
+    assert manifest["features"]["bot_user"] == {"display_name": "HH Cinema", "always_online": False}
+    assert set(manifest["features"]) == {"app_home", "bot_user"}
     assert manifest["oauth_config"]["scopes"] == {"bot": ["im:history", "chat:write"]}
     settings = manifest["settings"]
     assert settings["socket_mode_enabled"] is True
+    assert settings["org_deploy_enabled"] is False
     assert settings["interactivity"] == {"is_enabled": True}
     assert settings["event_subscriptions"] == {"bot_events": ["message.im", "app_home_opened"]}
     assert manifest["features"]["app_home"] == {

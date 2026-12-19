@@ -1,5 +1,6 @@
 display_information:
   name: HH Cinema
+  background_color: "#111827"
   description: Личный помощник для поиска фильмов и сериалов в домашней медиатеке
 features:
   app_home:

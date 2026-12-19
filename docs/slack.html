@@ -36,6 +36,7 @@
 <a href="#sources">Адреса источников</a>
 <a href="#episodes">Ошибки нумерации серий в Jellyfin</a>
 <a href="#cinema">HH Cinema</a>
+<a href="#cinema-app">Регистрация HH Cinema</a>
 <a href="#delivery">Доставка и переход с 1.3.0</a>
 </nav>
 <section id="channels">
@@ -97,8 +98,30 @@ docker compose --profile cinema logs --tail 10 hh-cinema</code></pre></div>
 <div class="code"><pre><code>docker compose --profile cinema stop hh-cinema
 docker compose --profile cinema rm -f hh-cinema</code></pre></div>
 <p>Минутный датчик Docker в Home Assistant учитывает HH Cinema, пока контейнер существует. При остановке или статусе <code>unhealthy</code> он сообщает о проблеме. После удаления контейнера датчик возвращается к обычному числу сервисов. Часовые метрики остаются у основного набора.</p>
-<h3>Подготовка приложения Slack</h3>
-<p>Файл <code>slack/cinema/app-manifest.yaml</code> подготовлен для отдельного приложения HH Cinema. Манифест включает Socket Mode, личные сообщения и интерактивные элементы. Боту запрошены <code>im:history</code> и <code>chat:write</code>. Для соединения позднее понадобится отдельный токен приложения с <code>connections:write</code>. Установка приложения, ограничение доступа владельцем и проверка сообщений предстоят на следующих этапах. Не используйте ключи очереди уведомлений.</p>
+</section>
+<section id="cinema-app">
+<h2>Регистрация HH Cinema</h2>
+<p>Для диалога создайте отдельное приложение. Оставьте входящие вебхуки и права приложения для уведомлений без изменений. Для регистрации достаточно браузера и учётной записи Slack с правом добавлять приложения в нужное рабочее пространство.</p>
+<h3>Создание приложения из манифеста</h3>
+<ol>
+<li>Откройте <a href="https://api.slack.com/apps">Your Apps</a>. Проверьте название пространства. Если HH Cinema уже есть, откройте его настройки и сверьте манифест. Повторно создавать приложение не нужно.</li>
+<li>Выберите <strong>Create New App → Paste a manifest → Continue</strong>. Укажите рабочее пространство. После создания приложения этот выбор изменить нельзя.</li>
+<li>На вкладке <strong>YAML</strong> замените весь пример содержимым <code>slack/cinema/app-manifest.yaml</code> из вашей копии репозитория. Нажмите <strong>Next</strong>.</li>
+<li>Раскройте обе группы на экране проверки и сверьте их с таблицей. Если состав совпадает, нажмите <strong>Create</strong>.</li>
+</ol>
+<div class="tablewrap"><div class="scroller" tabindex="0"><table>
+<thead><tr><th>Группа</th><th>Ожидаемые значения</th><th>Назначение</th></tr></thead>
+<tbody>
+<tr><td>Права бота</td><td><code>im:history</code>, <code>chat:write</code></td><td>Чтение личных диалогов с приложением и отправка сообщений от имени бота.</td></tr>
+<tr><td>События</td><td><code>message.im</code>, <code>app_home_opened</code></td><td>Получение личного сообщения и открытие приложения.</td></tr>
+</tbody>
+</table></div></div>
+<h3>Оформление и установка</h3>
+<p><a href="hh-cinema.png"><img src="hh-cinema.png" width="88" height="88" alt="Иконка Premiere для HH Cinema — билет со звездой на тёмном фоне"></a></p>
+<p>В <strong>Basic Information → Display Information</strong> нажмите на значок приложения и загрузите <a href="hh-cinema.png">иконку Premiere</a> из <code>docs/hh-cinema.png</code>. Проверьте предпросмотр, название HH Cinema, русское описание и цвет фона <code>#111827</code>. Сохраните изменения, если кнопка доступна.</p>
+<p>В <strong>App Manifest</strong> проверьте, что Socket Mode и Interactivity включены, вкладки Home и Messages доступны, а режим только для чтения у Messages выключен. Затем откройте <strong>Install App</strong>, выберите установку в своё пространство и ещё раз проверьте права перед <strong>Allow</strong>. Если Slack запросит согласование, дождитесь решения администратора.</p>
+<p>Найдите HH Cinema в разделе приложений Slack. Проверьте вкладки Home и Messages и доступность поля ввода. Установка выдаёт токен бота. Оставьте его в настройках Slack. Не помещайте токены в манифест, журнал, переписку или <code>config.json</code>.</p>
+<p>Режим <code>diagnostic</code> не отвечает на сообщения. Отдельный токен приложения с правом <code>connections:write</code>, подключение Socket Mode и проверка идентификаторов владельца и пространства относятся к следующей части настройки. Сам по себе манифест не ограничивает доступ одним человеком.</p>
 </section>
 <section id="delivery">
 <h2>Доставка и переход с 1.3.0</h2>
