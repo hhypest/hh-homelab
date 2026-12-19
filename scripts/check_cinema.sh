@@ -35,6 +35,7 @@ fi
 compose+=(--profile cinema)
 "${compose[@]}" up --build --wait --wait-timeout 60 --no-deps hh-cinema
 run=("${compose[@]}" exec -T hh-cinema python -B)
+"${compose[@]}" exec -T -e TMPDIR=/state hh-cinema python -B - < scripts/check_cinema_bolt.py
 "${run[@]}" -c 'import httpx, os
 from slack_bolt.adapter.socket_mode import SocketModeHandler
 from cinema.database import DATABASE, remember_event

@@ -5,3 +5,5 @@
 !database.py
 !healthcheck.py
 !main.py
+!dialog.py
+!transport.py

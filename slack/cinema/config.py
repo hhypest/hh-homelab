@@ -1,7 +1,10 @@
 """Строгая проверка локальных настроек до открытия базы."""
 
 import json
-from dataclasses import dataclass, fields
+import os
+import re
+import stat
+from dataclasses import dataclass
 from pathlib import Path
 
 STATE = Path("/state")
@@ -13,6 +16,15 @@ class Config:
     result_limit: int
     selection_seconds: int
     confirmation_seconds: int
+    workspace_id: str = ""
+    owner_id: str = ""
+    app_id: str = ""
+
+
+@dataclass(frozen=True, repr=False)
+class Credentials:
+    bot_token: str
+    app_token: str
 
 
 def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
@@ -24,11 +36,17 @@ def _unique(pairs: list[tuple[str, object]]) -> dict[str, object]:
 
 def load_config(state: Path) -> Config:
     data = json.loads((state / "config.json").read_text(encoding="utf-8"), object_pairs_hook=_unique)
-    if not isinstance(data, dict) or set(data) != {field.name for field in fields(Config)}:
+    required = {"mode", "result_limit", "selection_seconds", "confirmation_seconds"}
+    if not isinstance(data, dict) or data.get("mode") not in ("diagnostic", "socket"):
+        raise ValueError("Неизвестный режим")
+    if data["mode"] == "socket":
+        for key, prefix in (("workspace_id", "T"), ("owner_id", "[UW]"), ("app_id", "A")):
+            required.add(key)
+            if not isinstance(data.get(key), str) or not re.fullmatch(prefix + "[A-Z0-9]{8,20}", data[key]):
+                raise ValueError("Проверьте идентификаторы Slack")
+    if set(data) != required:
         raise ValueError("Неверный набор параметров")
     config = Config(**data)
-    if config.mode != "diagnostic":
-        raise ValueError("Доступна только автономная диагностика")
     for value, low, high in (
         (config.result_limit, 3, 5),
         (config.selection_seconds, 60, 1800),
@@ -39,3 +57,19 @@ def load_config(state: Path) -> Config:
     if config.confirmation_seconds > config.selection_seconds:
         raise ValueError("Подтверждение действует дольше выбора")
     return config
+
+
+def load_credentials(state: Path, config: Config) -> Credentials:
+    path = state / "secrets.json"
+    info = path.lstat()
+    if not stat.S_ISREG(info.st_mode) or (os.name == "posix" and info.st_mode & 0o077):
+        raise ValueError("Требуется закрытый файл")
+    data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique)
+    if not isinstance(data, dict) or set(data) != {"bot_token", "app_token"}:
+        raise ValueError("Проверьте состав файла")
+    for name, prefix in (("bot_token", "xoxb-"), ("app_token", f"xapp-1-{config.app_id}-")):
+        if not isinstance(data[name], str) or not re.fullmatch(
+            re.escape(prefix) + r"[A-Za-z0-9_-]{12,512}", data[name]
+        ):
+            raise ValueError("Проверьте типы ключей и приложение")
+    return Credentials(**data)

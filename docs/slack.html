@@ -37,6 +37,7 @@
 <a href="#episodes">Ошибки нумерации серий в Jellyfin</a>
 <a href="#cinema">HH Cinema</a>
 <a href="#cinema-app">Регистрация HH Cinema</a>
+<a href="#cinema-socket">Подключение Socket Mode</a>
 <a href="#delivery">Доставка и переход с 1.3.0</a>
 </nav>
 <section id="channels">
@@ -93,7 +94,7 @@ docker compose --profile cinema up -d --build --no-deps --wait hh-cinema
 docker compose --profile cinema ps hh-cinema
 docker compose --profile cinema logs --tail 10 hh-cinema</code></pre></div>
 <p>Ожидайте статус <code>healthy</code> и строку <code>SQLite готова</code>. Процесс обновляет отметку в <code>config/hh-cinema/cinema.sqlite3</code> каждые 30 секунд. Проверка открывает базу только для чтения и принимает отметку возрастом до 90 секунд. Это проверка процесса и хранилища. Подключений к Slack, Jellyfin и Seerr пока нет.</p>
-<p>В <code>config.json</code> обязательны четыре поля. Допустимый режим <code>mode</code> — только <code>diagnostic</code>. Для будущего диалога заданы число результатов <code>result_limit</code> от 3 до 5, время выбора <code>selection_seconds</code> от 60 до 1800 секунд и подтверждения <code>confirmation_seconds</code> от 60 до 600 секунд в пределах времени выбора. Неизвестные и повторяющиеся поля отклоняются. Секреты здесь не нужны.</p>
+<p>В режиме <code>diagnostic</code> в <code>config.json</code> обязательны четыре поля. Для будущего поиска заданы число результатов <code>result_limit</code> от 3 до 5, время выбора <code>selection_seconds</code> от 60 до 1800 секунд и подтверждения <code>confirmation_seconds</code> от 60 до 600 секунд в пределах времени выбора. Неизвестные и повторяющиеся поля отклоняются. Секреты здесь не нужны.</p>
 <p>При ошибке проверьте JSON и права записи в каталог. При несовместимой версии базы остановите сервис и сохраните каталог для диагностики. Для отключения выполните команды ниже. Они сохраняют базу и оставляют очередь уведомлений включённой, если она работала.</p>
 <div class="code"><pre><code>docker compose --profile cinema stop hh-cinema
 docker compose --profile cinema rm -f hh-cinema</code></pre></div>
@@ -121,7 +122,32 @@ docker compose --profile cinema rm -f hh-cinema</code></pre></div>
 <p>В <strong>Basic Information → Display Information</strong> нажмите на значок приложения и загрузите <a href="hh-cinema.png">иконку Premiere</a> из <code>docs/hh-cinema.png</code>. Проверьте предпросмотр, название HH Cinema, русское описание и цвет фона <code>#111827</code>. Сохраните изменения, если кнопка доступна.</p>
 <p>В <strong>App Manifest</strong> проверьте, что Socket Mode и Interactivity включены, вкладки Home и Messages доступны, а режим только для чтения у Messages выключен. Затем откройте <strong>Install App</strong>, выберите установку в своё пространство и ещё раз проверьте права перед <strong>Allow</strong>. Если Slack запросит согласование, дождитесь решения администратора.</p>
 <p>Найдите HH Cinema в разделе приложений Slack. Проверьте вкладки Home и Messages и доступность поля ввода. Установка выдаёт токен бота. Оставьте его в настройках Slack. Не помещайте токены в манифест, журнал, переписку или <code>config.json</code>.</p>
-<p>Режим <code>diagnostic</code> не отвечает на сообщения. Отдельный токен приложения с правом <code>connections:write</code>, подключение Socket Mode и проверка идентификаторов владельца и пространства относятся к следующей части настройки. Сам по себе манифест не ограничивает доступ одним человеком.</p>
+<p>Режим <code>diagnostic</code> не отвечает на сообщения. Сам по себе манифест не ограничивает доступ одним человеком.</p>
+</section>
+<section id="cinema-socket">
+<h2>Подключение Socket Mode</h2>
+<p>Выполняйте настройку на сервере из каталога <code>media</code> от имени владельца каталога состояния. Сначала пройдите <a href="#cinema">автономную диагностику</a> и <a href="#cinema-app">установку в Slack</a>. Разрешите исходящие HTTPS и WebSocket через TLS к Slack. Входящие порты не требуются.</p>
+<ol>
+<li>В веб-клиенте Slack откройте своё пространство. Идентификатор после <code>/client/</code> начинается с T. В своём профиле выберите <strong>More → Copy member ID</strong>. Используйте ID владельца, а не бота.</li>
+<li>В настройках HH Cinema откройте <strong>Basic Information</strong> и найдите App ID. В локальном <code>config/hh-cinema/config.json</code> сохраните числовые параметры образца, замените значение <code>mode</code> на <code>socket</code> и добавьте строки <code>workspace_id</code>, <code>owner_id</code>, <code>app_id</code> с этими тремя идентификаторами.</li>
+<li>На той же странице в <strong>App-Level Tokens → Generate Token and Scopes</strong> создайте токен с единственным правом <code>connections:write</code>. В <strong>OAuth &amp; Permissions</strong> найдите Bot User OAuth Token. Оба должны принадлежать HH Cinema.</li>
+</ol>
+<p>Для первого ввода на Linux с Python 3 откройте интерактивный терминал. Скрипт запрашивает два значения без эха и отказывается перезаписывать существующий файл. Не публикуйте содержимое файла. После вставки очистите буфер обмена.</p>
+<div class="code"><pre><code>python3 - &lt;&lt;'PY'
+import getpass, json, os
+os.umask(0o077)
+app = getpass.getpass("App token (xapp): ")
+bot = getpass.getpass("Bot token (xoxb): ")
+with open("config/hh-cinema/secrets.json", "x") as f:
+    json.dump({"app_token": app, "bot_token": bot}, f)
+PY
+docker compose --profile cinema build hh-cinema
+docker compose --profile cinema run --rm --no-deps hh-cinema python -B -m cinema.main --once
+docker compose --profile cinema up -d --no-deps --wait --wait-timeout 90 hh-cinema
+docker compose --profile cinema ps hh-cinema</code></pre></div>
+<p>Проверка с <code>--once</code> выполняется без выхода в сеть. При запуске HH Cinema сверяет пространство через <code>auth.test</code>. Каждые 10 секунд проверяет состояние соединения SDK и обновляет отметку SQLite. При разрыве снимает отметку, а после 90 секунд без восстановления завершает процесс для перезапуска Docker.</p>
+<p>Напишите боту лично <strong>Привет</strong>. Должны появиться кнопки «Статус» и «Помощь». Проверьте также <code>ping</code>. Обработчик принимает команды только в личном диалоге владельца в выбранном пространстве. События других пользователей игнорируются. Идентификатор каждого принятого события сохраняется на сутки до отправки ответа. Если Slack не подтвердил отправку, повторите команду новым сообщением.</p>
+<p>Пока доступны только диагностические команды. Если бот молчит, проверьте состояние контейнера, права файла <code>secrets.json</code> (0600), три идентификатора и журнал <code>docker compose --profile cinema logs --tail 10 hh-cinema</code>. Для остановки выполните <code>docker compose --profile cinema stop hh-cinema</code>. При раскрытии ключа отзовите его в настройках Slack и замените в закрытом файле до следующего запуска.</p>
 </section>
 <section id="delivery">
 <h2>Доставка и переход с 1.3.0</h2>

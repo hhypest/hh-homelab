@@ -1,4 +1,4 @@
-"""Автономная диагностика HH Cinema. Внешних подключений нет."""
+"""Автономная проверка или личный диалог HH Cinema через Socket Mode."""
 
 import argparse
 import os
@@ -10,19 +10,26 @@ from contextlib import closing
 from pathlib import Path
 from threading import Event
 
-from .config import STATE, load_config
+from .config import STATE, load_config, load_credentials
 from .database import DATABASE, INTERVAL, heartbeat, initialize
+from .transport import serve
 
 
 def run(state: Path, stop: Event, *, once: bool = False) -> int:
     try:
         config = load_config(state)
+        credentials = load_credentials(state, config) if config.mode == "socket" else None
     except (OSError, ValueError, RecursionError):
-        print("HH Cinema · проверьте config.json и права чтения", file=sys.stderr)
+        print("HH Cinema · проверьте config.json, secrets.json и права чтения", file=sys.stderr)
         return 1
     try:
         with closing(sqlite3.connect(state / DATABASE)) as db:
             initialize(db)
+            if credentials:
+                if once:
+                    print("HH Cinema · настройки и SQLite проверены без подключения")
+                    return 0
+                return serve(config, state, credentials, db, stop)
             heartbeat(db, int(time.time()))
             print(f"HH Cinema · {config.mode} · SQLite готова · внешние подключения выключены")
             if not once:

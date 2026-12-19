@@ -39,10 +39,13 @@ def remember_event(db: sqlite3.Connection, event_id: str, expires: int) -> bool:
         )
 
 
-def heartbeat(db: sqlite3.Connection, now: int) -> None:
+def heartbeat(db: sqlite3.Connection, now: int, *, ready: bool = True) -> None:
     with db:
         db.execute("DELETE FROM events WHERE expires <= ?", (now,))
-        db.execute("INSERT OR REPLACE INTO health (id, updated) VALUES (1, ?)", (now,))
+        if ready:
+            db.execute("INSERT OR REPLACE INTO health (id, updated) VALUES (1, ?)", (now,))
+        else:
+            db.execute("DELETE FROM health")
 
 
 def healthy(state: Path, now: int) -> bool:
