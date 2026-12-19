@@ -229,13 +229,40 @@ def test_watched_matches_compose_files() -> None:
 
     module = load(SCRIPT)
     from_compose = container_names_from_compose()
-    watched = set(module.WATCHED)
+    assert set(module.OPTIONAL) == {"hh-cinema"}
+    assert not set(module.WATCHED).intersection(module.OPTIONAL)
+    watched = set(module.WATCHED).union(module.OPTIONAL)
 
     assert watched == from_compose, (
         f"WATCHED разошёлся с compose-файлами. "
         f"Нет под надзором: {sorted(from_compose - watched) or '—'}. "
         f"Под надзором, но нет в compose: {sorted(watched - from_compose) or '—'}"
     )
+
+
+@pytest.mark.parametrize(("state", "status", "down"), [
+    (None, "", False),
+    ("running", "Up 3 minutes (healthy)", False),
+    ("running", "Up 3 minutes (unhealthy)", True),
+    ("exited", "Exited (1)", True),
+])
+def test_optional_cinema(state, status, down):
+    from conftest import load
+
+    baseline = load(SCRIPT).WATCHED
+    containers = [dict(RUNNING, Names=["/" + name]) for name in baseline]
+    if state:
+        containers.append({"Names": ["/hh-cinema"], "State": state, "Status": status})
+    url, httpd = make_server(containers)
+    try:
+        data = run(url)
+        assert data["error"] == ""
+        assert data["total"] == len(containers)
+        assert data["down_names"] == (["hh-cinema"] if down else [])
+        assert data["running"] == len(containers) - int(down)
+        assert run(url, "jellyfin")["total"] == 1
+    finally:
+        httpd.shutdown()
 
 
 @pytest.mark.parametrize("names", [("jellyfin",), ("jellyfin", "radarr", "seerr")])

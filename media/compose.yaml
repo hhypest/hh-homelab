@@ -2,7 +2,7 @@
 #  Медиа-стек для Synology DS725+ (192.168.3.53)
 #  Проект Container Manager: /volume1/docker/hh-homelab/media
 # =============================================================================
-#  Семь контейнеров в общей bridge-сети `media`. Все веб-интерфейсы
+#  Семь основных контейнеров и два по профилям slack и cinema. Все веб-интерфейсы
 #  опубликованы на хосте, поэтому Home Assistant, работающий в host-сети,
 #  достаёт их по 127.0.0.1 — см. homeassistant/config/packages/monitoring.yaml.
 #
@@ -278,6 +278,37 @@ services:
       interval: 30s
       timeout: 8s
       retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+  hh-cinema:
+    profiles: [cinema]
+    build:
+      context: ../slack/cinema
+      args:
+        BASE_IMAGE: docker.io/library/python:3.13.18-alpine3.24@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
+    container_name: hh-cinema
+    restart: unless-stopped
+    user: "${PUID:?см. .env.example}:${PGID:?см. .env.example}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - type: bind
+        source: ./config/hh-cinema
+        target: /state
+        bind:
+          create_host_path: false
+    networks: [media]
+    healthcheck:
+      test: ["CMD", "python", "-B", "-m", "cinema.healthcheck"]
+      interval: 15s
+      timeout: 5s
+      start_period: 5s
+      retries: 2
     logging:
       driver: json-file
       options:

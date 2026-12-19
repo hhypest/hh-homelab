@@ -1,0 +1,6 @@
+{
+  "mode": "diagnostic",
+  "result_limit": 5,
+  "selection_seconds": 1800,
+  "confirmation_seconds": 600
+}

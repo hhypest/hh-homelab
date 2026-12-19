@@ -13,6 +13,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from . import episodes
 from .cards import SERVICES, card, event, number, obj, route
 
 LOG = logging.getLogger("slack")
@@ -125,12 +126,16 @@ class Queue:
                 ).rowcount
             ):
                 return
-            if db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] >= 5000:
-                raise OverflowError
-            db.execute(
-                "INSERT INTO jobs(channel,body,due,batch) VALUES(?,?,?,?)",
-                (channel, json.dumps(message, ensure_ascii=False), now + (30 if batch else 0), batch),
-            )
+            self.enqueue(db, channel, message, now + (30 if batch else 0), batch)
+
+    @staticmethod
+    def enqueue(db, channel, message, due, batch):
+        if db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] >= 5000:
+            raise OverflowError
+        db.execute(
+            "INSERT INTO jobs(channel,body,due,batch) VALUES(?,?,?,?)",
+            (channel, json.dumps(message, ensure_ascii=False), due, batch),
+        )
 
     def step(self, send=post):
         now = time.time()
@@ -228,4 +233,7 @@ if __name__ == "__main__":
     server = ThreadingHTTPServer(("0.0.0.0", 8796), Handler)
     server.queue = queue
     threading.Thread(target=queue.run, daemon=True).start()
+    if episodes.SESSION.exists():
+        logging.basicConfig()
+        threading.Thread(target=episodes.run, args=(queue,), daemon=True).start()
     server.serve_forever()

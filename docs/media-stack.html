@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Медиатека · hh-homelab</title>
-<meta name="description" content="Семь приложений для заявок, загрузки, импорта и просмотра. Базовая схема использует Docker Compose на одном узле. Профиль Slack добавляет восьмой контейнер.">
+<meta name="description" content="Семь приложений для заявок, загрузки, импорта и просмотра. Базовая схема использует Docker Compose на одном узле. Профили slack и cinema добавляют по одному контейнеру.">
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
@@ -28,8 +28,8 @@
 <main>
 <div class="eyebrow">Сервисы</div>
 <h1>Медиатека</h1>
-<p class="lead">Семь приложений для заявок, загрузки, импорта и просмотра. Базовая схема использует Docker Compose на одном узле. Профиль Slack добавляет восьмой контейнер.</p>
-<span class="fact">контейнеров <b>8</b></span>
+<p class="lead">Семь приложений для заявок, загрузки, импорта и просмотра. Базовая схема использует Docker Compose на одном узле. Профили slack и cinema добавляют по одному контейнеру.</p>
+<span class="fact">контейнеров <b>9</b></span>
 <nav aria-label="На странице">
 <a href="#data">Каталоги и права</a>
 <a href="#compose">Переменные и запуск</a>
@@ -136,6 +136,12 @@ docker compose exec sonarr ls -ld /data/torrents/tv /data/media/tv
 </section>
 <section id="downloads">
 <h2>Загрузки и импорт</h2>
+<h3>Имена новых серий в Sonarr</h3>
+<p>После сверки библиотеки откройте Settings → Media Management → Show Advanced и включите Rename Episodes. Для Standard Episode Format и Anime Episode Format укажите первый шаблон, для Daily Episode Format второй, для Season Folder Format третий.</p>
+<div class="code"><pre><code>{Series TitleYear} - S{season:00}E{episode:00} - {Episode Title} [{Quality Full}]{-Release Group}
+{Series TitleYear} - S{season:00}E{episode:00} - {Air-Date} - {Episode Title} [{Quality Full}]{-Release Group}
+Season {season:00}</code></pre></div>
+<p>В предпросмотре проверьте год, S01E01, диапазон S01E01-E03 и Season 01. В Seerr включите Season Folders для новых сериалов. Не запускайте массовое переименование. Уже импортированные файлы сохраняют пути. Если существующий сериал использует Season 1, следующий импорт в тот же сезон может создать рядом Season 01. Учитывайте это при пополнении старой библиотеки. Для <a href="slack.html#episodes">проверки нумерации в Slack</a> нужен отдельный сеанс Jellyfin.</p>
 <h3>qBittorrent</h3>
 <p>При первом запуске найдите временный пароль в локальном журнале qBittorrent, войдите на порт 9080 и сразу смените пароль. Не отправляйте этот журнал в общие каналы. Для VueTorrent проверьте, что мод загрузился, прежде чем менять путь альтернативного интерфейса.</p>
 <div class="scroller" tabindex="0"><table>
@@ -174,7 +180,7 @@ docker compose exec sonarr ls -ld /data/torrents/tv /data/media/tv
 </section>
 <section id="service">
 <h2>Эксплуатация</h2>
-<p>Для исходной схемы с профилем Slack и HA ожидаются 10 контейнеров и 7 HTTP-проверок. Процедура <a href="homeassistant.html#upgrade">обновления</a> учитывает изменения переменных окружения. При переносе сервера сохраните настройки <code>media/config</code>, пути внутри контейнеров и файлы, используемые для раздачи.</p>
+<p>Для исходной схемы с профилем Slack и HA ожидаются 10 контейнеров и 7 HTTP-проверок. С дополнительным профилем <a href="slack.html#cinema">cinema</a> ожидаются 11 контейнеров и 7 HTTP-проверок. Процедура <a href="homeassistant.html#upgrade">обновления</a> учитывает изменения переменных окружения. При переносе сервера сохраните настройки <code>media/config</code>, пути внутри контейнеров и файлы, используемые для раздачи.</p>
 </section>
 </main>
 </div>

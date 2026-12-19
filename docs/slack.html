@@ -34,6 +34,9 @@
 <a href="#channels">Назначение каналов</a>
 <a href="#queue">Очередь на NAS</a>
 <a href="#sources">Адреса источников</a>
+<a href="#episodes">Ошибки нумерации серий в Jellyfin</a>
+<a href="#cinema">HH Cinema</a>
+<a href="#cinema-app">Регистрация HH Cinema</a>
 <a href="#delivery">Доставка и переход с 1.3.0</a>
 </nav>
 <section id="channels">
@@ -68,6 +71,57 @@ curl -f http://127.0.0.1:8796/health</code></pre></div>
 <tr><td>seerr</td><td>Settings → Notifications → Webhook. Используйте slack/payloads/seerr.json. Включите все события заявок и обращений.</td></tr>
 <tr><td>jellyfin</td><td>Установите Webhook из официального каталога. Когда нет просмотров, перезапустите Jellyfin. Добавьте Generic Destination с шаблоном slack/payloads/jellyfin.handlebars и Content-Type application/json. Выберите ItemAdded, PlaybackStart, AuthenticationFailure, UserLockedOut и PluginInstalled. В интерфейсе плагина вставьте исходный текст шаблона. При настройке через API плагина Webhook 22 поле Template должно содержать этот текст в UTF-8, закодированный в Base64.</td></tr>
 <tr><td>homeassistant</td><td>В secrets.yaml задайте slack_webhook_url с адресом http://127.0.0.1:8796/homeassistant/КЛЮЧ и slack_emergency_url с прямым вебхуком #monitoring. После перезагрузки вызовите script.slack_report. Отдельная автоматизация обходит очередь при её отказе дольше трёх минут.</td></tr></tbody></table></div></div>
+</section>
+<section id="episodes">
+<h2>Ошибки нумерации серий в Jellyfin</h2>
+<p>Дополнительная проверка работает внутри slack-notifier. Из каталога media укажите вместо viewer профиль Jellyfin без прав администратора с доступом к сериалам. Введите пароль только в терминале. Отдельный сеанс HH Episodes хранится в закрытом файле config/slack/episodes.json с правами 0600. Контейнер получает полномочия выбранного профиля. Сам проверяющий процесс только запрашивает список серий.</p>
+<div class="code"><pre><code>docker compose exec slack-notifier python -B -m notifier.episodes viewer
+docker compose restart slack-notifier
+docker compose logs --tail 10 slack-notifier</code></pre></div>
+<p>После запуска и каждые пять минут проверяются повторы, отсутствующие номера сезона или эпизода и расхождения с S01E01 в именах файлов. После двух одинаковых замеров в #media уходит одно сообщение на проблемный сезон. Повтор подавляется даже после перезапуска, пока ошибка остаётся той же. После исправления повторное появление ошибки снова вызовет уведомление. Пропуски между номерами допустимы. Разные версии одной серии могут потребовать ручной сверки. Файлы, полностью пропущенные Jellyfin, и содержание видео проверка не видит.</p>
+<p>В журнале проверьте число записей и сезонов с ошибками. Сбой опроса сбрасывает подтверждение и записывается в журнал. Чтобы отключить проверку, отзовите сеанс HH Episodes в Jellyfin, уберите только episodes.json и перезапустите slack-notifier. Для повторного подключения выполните команды выше.</p>
+</section>
+<section id="cinema">
+<h2>HH Cinema</h2>
+<p>Этап 1.7.2.2-А позволяет проверить контейнер и локальную базу без учётных записей. При обычном запуске стека профиль <code>cinema</code> выключен. Уведомления и проверка серий остаются в отдельном профиле <code>slack</code>.</p>
+<h3>Первый запуск диагностики</h3>
+<p>Откройте каталог <code>media</code> с подготовленным <code>.env</code>. Выполняйте команды от имени владельца с указанными в нём PUID и PGID. Базу храните на локальном диске. Если каталог уже есть, сохраните его настройки. Для сборки нужен доступ к Docker Hub и PyPI.</p>
+<div class="code"><pre><code>mkdir -m 700 config/hh-cinema &amp;&amp; \
+  cp ../slack/cinema/config.example.json config/hh-cinema/config.json
+docker compose --profile cinema config --quiet
+docker compose --profile cinema up -d --build --no-deps --wait hh-cinema
+docker compose --profile cinema ps hh-cinema
+docker compose --profile cinema logs --tail 10 hh-cinema</code></pre></div>
+<p>Ожидайте статус <code>healthy</code> и строку <code>SQLite готова</code>. Процесс обновляет отметку в <code>config/hh-cinema/cinema.sqlite3</code> каждые 30 секунд. Проверка открывает базу только для чтения и принимает отметку возрастом до 90 секунд. Это проверка процесса и хранилища. Подключений к Slack, Jellyfin и Seerr пока нет.</p>
+<p>В <code>config.json</code> обязательны четыре поля. Допустимый режим <code>mode</code> — только <code>diagnostic</code>. Для будущего диалога заданы число результатов <code>result_limit</code> от 3 до 5, время выбора <code>selection_seconds</code> от 60 до 1800 секунд и подтверждения <code>confirmation_seconds</code> от 60 до 600 секунд в пределах времени выбора. Неизвестные и повторяющиеся поля отклоняются. Секреты здесь не нужны.</p>
+<p>При ошибке проверьте JSON и права записи в каталог. При несовместимой версии базы остановите сервис и сохраните каталог для диагностики. Для отключения выполните команды ниже. Они сохраняют базу и оставляют очередь уведомлений включённой, если она работала.</p>
+<div class="code"><pre><code>docker compose --profile cinema stop hh-cinema
+docker compose --profile cinema rm -f hh-cinema</code></pre></div>
+<p>Минутный датчик Docker в Home Assistant учитывает HH Cinema, пока контейнер существует. При остановке или статусе <code>unhealthy</code> он сообщает о проблеме. После удаления контейнера датчик возвращается к обычному числу сервисов. Часовые метрики остаются у основного набора.</p>
+</section>
+<section id="cinema-app">
+<h2>Регистрация HH Cinema</h2>
+<p>Для диалога создайте отдельное приложение. Оставьте входящие вебхуки и права приложения для уведомлений без изменений. Для регистрации достаточно браузера и учётной записи Slack с правом добавлять приложения в нужное рабочее пространство.</p>
+<h3>Создание приложения из манифеста</h3>
+<ol>
+<li>Откройте <a href="https://api.slack.com/apps">Your Apps</a>. Проверьте название пространства. Если HH Cinema уже есть, откройте его настройки и сверьте манифест. Повторно создавать приложение не нужно.</li>
+<li>Выберите <strong>Create New App → Paste a manifest → Continue</strong>. Укажите рабочее пространство. После создания приложения этот выбор изменить нельзя.</li>
+<li>На вкладке <strong>YAML</strong> замените весь пример содержимым <code>slack/cinema/app-manifest.yaml</code> из вашей копии репозитория. Нажмите <strong>Next</strong>.</li>
+<li>Раскройте обе группы на экране проверки и сверьте их с таблицей. Если состав совпадает, нажмите <strong>Create</strong>.</li>
+</ol>
+<div class="tablewrap"><div class="scroller" tabindex="0"><table>
+<thead><tr><th>Группа</th><th>Ожидаемые значения</th><th>Назначение</th></tr></thead>
+<tbody>
+<tr><td>Права бота</td><td><code>im:history</code>, <code>chat:write</code></td><td>Чтение личных диалогов с приложением и отправка сообщений от имени бота.</td></tr>
+<tr><td>События</td><td><code>message.im</code>, <code>app_home_opened</code></td><td>Получение личного сообщения и открытие приложения.</td></tr>
+</tbody>
+</table></div></div>
+<h3>Оформление и установка</h3>
+<p><a href="hh-cinema.png"><img src="hh-cinema.png" width="88" height="88" alt="Иконка Premiere для HH Cinema — билет со звездой на тёмном фоне"></a></p>
+<p>В <strong>Basic Information → Display Information</strong> нажмите на значок приложения и загрузите <a href="hh-cinema.png">иконку Premiere</a> из <code>docs/hh-cinema.png</code>. Проверьте предпросмотр, название HH Cinema, русское описание и цвет фона <code>#111827</code>. Сохраните изменения, если кнопка доступна.</p>
+<p>В <strong>App Manifest</strong> проверьте, что Socket Mode и Interactivity включены, вкладки Home и Messages доступны, а режим только для чтения у Messages выключен. Затем откройте <strong>Install App</strong>, выберите установку в своё пространство и ещё раз проверьте права перед <strong>Allow</strong>. Если Slack запросит согласование, дождитесь решения администратора.</p>
+<p>Найдите HH Cinema в разделе приложений Slack. Проверьте вкладки Home и Messages и доступность поля ввода. Установка выдаёт токен бота. Оставьте его в настройках Slack. Не помещайте токены в манифест, журнал, переписку или <code>config.json</code>.</p>
+<p>Режим <code>diagnostic</code> не отвечает на сообщения. Отдельный токен приложения с правом <code>connections:write</code>, подключение Socket Mode и проверка идентификаторов владельца и пространства относятся к следующей части настройки. Сам по себе манифест не ограничивает доступ одним человеком.</p>
 </section>
 <section id="delivery">
 <h2>Доставка и переход с 1.3.0</h2>

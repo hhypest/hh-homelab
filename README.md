@@ -53,6 +53,7 @@ flowchart TB
 | Связать LG, Android TV и Jellyfin | [Телевизор](docs/homeassistant.html#tv) | [Пакет ТВ](homeassistant/config/packages/media_tv.yaml) · [ADB и запуск приложений](homeassistant/adb/README.md) |
 | Управлять кинотеатром через Алису | [Голосовые сценарии](docs/homeassistant.html#alice-tv) | [Запуск](homeassistant/config/packages/alice_tv.yaml) · [Остановка и перемотка](homeassistant/config/packages/alice_playback.yaml) |
 | Подключить каналы уведомлений | [Slack](docs/slack.html) | [Обработчик](slack/notifier/) |
+| Проверить HH Cinema без подключения к Slack | [Автономная диагностика](docs/slack.html#cinema) | [Приложение](slack/cinema/) |
 | Разобрать сбой, проверить журналы | [Диагностика](docs/logs.html) | [Проверки](scripts/) |
 | Обновить работающий сервер | [Сравнение настроек](docs/homeassistant.html#upgrade) | [История версий](docs/changelog.html) |
 
@@ -76,7 +77,7 @@ Git хранит конфигурацию, исходники обработчи
 
 [Планы](docs/roadmap.html) · [Участие в проекте](CONTRIBUTING.md) · [Проверки CI](.github/workflows/validate.yml)
 
-В проверку входят линтер и 886 тестов на Python, валидация конфигурации, сущностей, ссылок и обезличивания. Для локального запуска см. [команды проекта](CLAUDE.md). В CI отдельно проверяются [голосовые профили кинотеатра](docs/homeassistant.html#alice-tv) с закреплённой версией Yandex Smart Home.
+В проверку входят линтер и 1041 тест на Python, валидация конфигурации, сущностей, ссылок и обезличивания. Для локального запуска см. [команды проекта](CLAUDE.md). В CI отдельно проверяются [голосовые профили кинотеатра](docs/homeassistant.html#alice-tv) с закреплённой версией Yandex Smart Home.
 
 ## Лицензия
 
