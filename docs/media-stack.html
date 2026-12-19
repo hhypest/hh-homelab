@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Медиатека · hh-homelab</title>
-<meta name="description" content="Семь приложений для заявок, загрузки, импорта и просмотра. Базовая схема использует Docker Compose на одном узле. Профиль Slack добавляет восьмой контейнер.">
+<meta name="description" content="Семь приложений для заявок, загрузки, импорта и просмотра. Базовая схема использует Docker Compose на одном узле. Профили slack и cinema добавляют по одному контейнеру.">
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
@@ -28,8 +28,8 @@
 <main>
 <div class="eyebrow">Сервисы</div>
 <h1>Медиатека</h1>
-<p class="lead">Семь приложений для заявок, загрузки, импорта и просмотра. Базовая схема использует Docker Compose на одном узле. Профиль Slack добавляет восьмой контейнер.</p>
-<span class="fact">контейнеров <b>8</b></span>
+<p class="lead">Семь приложений для заявок, загрузки, импорта и просмотра. Базовая схема использует Docker Compose на одном узле. Профили slack и cinema добавляют по одному контейнеру.</p>
+<span class="fact">контейнеров <b>9</b></span>
 <nav aria-label="На странице">
 <a href="#data">Каталоги и права</a>
 <a href="#compose">Переменные и запуск</a>
@@ -180,7 +180,7 @@ Season {season:00}</code></pre></div>
 </section>
 <section id="service">
 <h2>Эксплуатация</h2>
-<p>Для исходной схемы с профилем Slack и HA ожидаются 10 контейнеров и 7 HTTP-проверок. Процедура <a href="homeassistant.html#upgrade">обновления</a> учитывает изменения переменных окружения. При переносе сервера сохраните настройки <code>media/config</code>, пути внутри контейнеров и файлы, используемые для раздачи.</p>
+<p>Для исходной схемы с профилем Slack и HA ожидаются 10 контейнеров и 7 HTTP-проверок. С дополнительным профилем <a href="slack.html#cinema">cinema</a> ожидаются 11 контейнеров и 7 HTTP-проверок. Процедура <a href="homeassistant.html#upgrade">обновления</a> учитывает изменения переменных окружения. При переносе сервера сохраните настройки <code>media/config</code>, пути внутри контейнеров и файлы, используемые для раздачи.</p>
 </section>
 </main>
 </div>
