@@ -136,6 +136,12 @@ docker compose exec sonarr ls -ld /data/torrents/tv /data/media/tv
 </section>
 <section id="downloads">
 <h2>Загрузки и импорт</h2>
+<h3>Имена новых серий в Sonarr</h3>
+<p>После сверки библиотеки откройте Settings → Media Management → Show Advanced и включите Rename Episodes. Для Standard Episode Format и Anime Episode Format укажите первый шаблон, для Daily Episode Format второй, для Season Folder Format третий.</p>
+<div class="code"><pre><code>{Series TitleYear} - S{season:00}E{episode:00} - {Episode Title} [{Quality Full}]{-Release Group}
+{Series TitleYear} - S{season:00}E{episode:00} - {Air-Date} - {Episode Title} [{Quality Full}]{-Release Group}
+Season {season:00}</code></pre></div>
+<p>В предпросмотре проверьте год, S01E01, диапазон S01E01-E03 и Season 01. В Seerr включите Season Folders для новых сериалов. Не запускайте массовое переименование. Уже импортированные файлы сохраняют пути. Если существующий сериал использует Season 1, следующий импорт в тот же сезон может создать рядом Season 01. Учитывайте это при пополнении старой библиотеки. Для <a href="slack.html#episodes">проверки нумерации в Slack</a> нужен отдельный сеанс Jellyfin.</p>
 <h3>qBittorrent</h3>
 <p>При первом запуске найдите временный пароль в локальном журнале qBittorrent, войдите на порт 9080 и сразу смените пароль. Не отправляйте этот журнал в общие каналы. Для VueTorrent проверьте, что мод загрузился, прежде чем менять путь альтернативного интерфейса.</p>
 <div class="scroller" tabindex="0"><table>
