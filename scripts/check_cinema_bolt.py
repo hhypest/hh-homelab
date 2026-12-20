@@ -7,8 +7,10 @@ from pathlib import Path
 from queue import Queue
 from unittest.mock import patch
 
+import httpx
 from cinema.config import Config
 from cinema.database import DATABASE, initialize
+from cinema.seerr import connect
 from cinema.transport import application
 from slack_bolt.request import BoltRequest
 from slack_sdk import WebClient
@@ -35,7 +37,36 @@ def main():
     ):
         with closing(sqlite3.connect(Path(folder) / DATABASE)) as db:
             initialize(db)
-        app = application(config, Path(folder), client)
+        account = {"email": "cinema@example.invalid", "password": "local-test"}
+
+        def backend(request):
+            assert request.url.host == "seerr"
+            if request.url.path == "/api/v1/auth/local":
+                assert request.method == "POST"
+                return httpx.Response(200, json={}, headers={"Set-Cookie": "connect.sid=test; Path=/"})
+            assert request.method == "GET" and request.headers.get("cookie") == "connect.sid=test"
+            if request.url.path == "/api/v1/auth/me":
+                return httpx.Response(200, json={"id": 8, "permissions": 0, "email": account["email"]})
+            assert request.url.path == "/api/v1/search" and b"The%20Batman%20year%3A2022" in request.url.query
+            return httpx.Response(
+                200,
+                json={
+                    "results": [
+                        {
+                            "id": 42,
+                            "mediaType": "movie",
+                            "title": "Бэтмен",
+                            "posterPath": "/poster.jpg",
+                            "releaseDate": "2022-03-01",
+                        }
+                    ]
+                },
+            )
+
+        transport = httpx.MockTransport(backend)
+        with patch("httpx.Client", return_value=httpx.Client(transport=transport)):
+            catalog = connect(account)
+        app = application(config, Path(folder), client, catalog)
         channel = "D123456789"
         body = {
             "type": "event_callback",
@@ -89,6 +120,14 @@ def main():
         }
         assert app.dispatch(BoltRequest(body=view_click, mode="socket_mode")).status == 200
         assert "очищен" in str(published.get(timeout=3)) and sent.empty()
+        query = body | {
+            "event_id": "Ev1236",
+            "event": body["event"] | {"text": "The Batman 2022", "ts": "1700000004.100000"},
+        }
+        assert app.dispatch(BoltRequest(body=query, mode="socket_mode")).status == 200
+        output = sent.get(timeout=3)
+        assert "Бэтмен (2022)" in output["text"] and "w342/poster.jpg" in str(output["blocks"])
+        catalog.close()
         auth["team_id"] = "T111111111"
         try:
             application(config, Path(folder), client)

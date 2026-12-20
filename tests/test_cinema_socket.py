@@ -369,3 +369,45 @@ def test_revoked_owner_and_upgrade(state):
     handle(event(type="app_home_opened", tab="home", user=other.owner_id), other, BOT, state, Mock(), publish)
     assert publish.call_args.kwargs["user_id"] == other.owner_id
     assert "Кин-дза-дза!" not in str(publish.call_args.kwargs)
+
+
+def test_catalog_navigation(state):
+    catalog = Mock()
+    row = {"mediaType": "movie", "id": 42, "title": "Дюна"}
+    catalog.search.return_value = [row]
+    catalog.detail.return_value = row | {"runtime": 155}
+    send, publish = Mock(), Mock()
+
+    def dispatch(body):
+        handle(body, CONFIG, BOT, state, send, publish, catalog)
+
+    dispatch(event(text="Фильм Дюна 2021"))
+    catalog.search.assert_called_once_with(Draft("movie", "Дюна", 2021), 5)
+    value = button_value(send.call_args.kwargs, "cinema_detail")
+    dispatch(click("cinema_detail", value))
+    catalog.detail.assert_called_once_with("movie", "42")
+    assert "155 мин" in send.call_args.kwargs["text"]
+    rev = button_value(send.call_args.kwargs, "cinema_back")
+    dispatch(click("cinema_back", rev, home=True))
+    assert button_value(publish.call_args.kwargs["view"], "cinema_detail") == value
+    dispatch(click("cinema_cancel", rev))
+    dispatch(click("cinema_detail", value, "1700000001.123456"))
+    assert "устарела" in send.call_args.kwargs["text"]
+    assert catalog.detail.call_count == 1
+
+
+def test_cancel_in_flight(state):
+    catalog = Mock()
+    catalog.search.side_effect = lambda *_: (dm(state, "Отмена", 2), [])[1]
+    send = Mock()
+    handle(event(text="Dune"), CONFIG, BOT, state, send, catalog=catalog)
+    catalog.search.assert_called_once()
+    send.assert_not_called()
+
+
+@pytest.mark.parametrize("value", ["", "a" * 24 + ":user:1", "a" * 24 + ":tv:../1", "a" * 24 + ":movie:0"])
+def test_bad_detail_action(state, value):
+    send, catalog = Mock(), Mock()
+    handle(click("cinema_detail", value), CONFIG, BOT, state, send, catalog=catalog)
+    send.assert_not_called()
+    catalog.detail.assert_not_called()

@@ -6,13 +6,14 @@ import time
 from pathlib import Path
 from threading import Event
 
-from .config import Config, Credentials
+from .config import Config, Credentials, load_account
 from .database import heartbeat
 from .dialog import handle
 from .menu import BUTTONS
+from .seerr import connect as connect_catalog
 
 
-def application(config: Config, state: Path, client):
+def application(config: Config, state: Path, client, catalog=None):
     from slack_bolt import App
 
     auth = client.auth_test()
@@ -22,7 +23,7 @@ def application(config: Config, state: Path, client):
 
     def dispatch(body):
         try:
-            handle(body, config, auth["user_id"], state, client.chat_postMessage, client.views_publish)
+            handle(body, config, auth["user_id"], state, client.chat_postMessage, client.views_publish, catalog)
         except Exception:
             print("HH Cinema · ошибка обработки события", flush=True)
 
@@ -43,13 +44,13 @@ def application(config: Config, state: Path, client):
     return app
 
 
-def connect(config: Config, state: Path, credentials: Credentials):
+def connect(config: Config, state: Path, credentials: Credentials, catalog=None):
     from slack_bolt.adapter.socket_mode import SocketModeHandler
     from slack_sdk import WebClient
 
     client = WebClient(token=credentials.bot_token, timeout=10, retry_handlers=[])
     handler = SocketModeHandler(
-        application(config, state, client),
+        application(config, state, client, catalog),
         app_token=credentials.app_token,
         ping_interval=5,
         auto_reconnect_enabled=True,
@@ -69,8 +70,12 @@ def serve(config: Config, state: Path, credentials: Credentials, db: sqlite3.Con
     logging.disable(logging.CRITICAL)
     heartbeat(db, int(time.time()), ready=False)
     handler = None
+    catalog = None
     try:
-        handler = connect(config, state, credentials)
+        account = load_account(state)
+        if account:
+            catalog = connect_catalog(account)
+        handler = connect(config, state, credentials, catalog)
         last_ok = time.monotonic()
         previous = None
         while not stop.is_set():
@@ -94,3 +99,5 @@ def serve(config: Config, state: Path, credentials: Credentials, db: sqlite3.Con
         heartbeat(db, int(time.time()), ready=False)
         if handler:
             handler.close()
+        if catalog:
+            catalog.close()

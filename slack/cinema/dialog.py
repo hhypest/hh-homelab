@@ -7,11 +7,13 @@ from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
+from .cards import catalog_page
 from .config import Config
 from .database import DATABASE, load_draft, reserve_event, save_draft
 from .menu import BUTTONS, MUTATIONS, STALE, render, transition
 
 DAY = 86400
+BROWSE = {"cinema_detail", "cinema_back", "cinema_retry"}
 
 
 @dataclass(frozen=True)
@@ -21,6 +23,7 @@ class Request:
     text: str = ""
     action: str = ""
     revision: str = ""
+    target: tuple[str, str] | None = None
 
 
 def identify(body: dict, config: Config, bot_user: str) -> Request | None:
@@ -71,7 +74,15 @@ def identify(body: dict, config: Config, bot_user: str) -> Request | None:
             return None
         if not isinstance(stamp, str) or not re.fullmatch(r"[0-9]{10}\.[0-9]{1,9}", stamp):
             return None
-        if not isinstance(revision, str) or (action in MUTATIONS and not re.fullmatch("[a-f0-9]{24}", revision)):
+        target = None
+        if not isinstance(revision, str):
+            return None
+        if action == "cinema_detail":
+            parts = re.fullmatch(r"([a-f0-9]{24}):(tv|movie):([1-9][0-9]{0,9})", revision)
+            if not parts:
+                return None
+            revision, target = parts[1], (parts[2], parts[3])
+        if action in MUTATIONS | BROWSE and not re.fullmatch("[a-f0-9]{24}", revision):
             return None
         key = f"{action}:{stamp}"
         container = body["container"]
@@ -87,7 +98,7 @@ def identify(body: dict, config: Config, bot_user: str) -> Request | None:
                 or view.get("team_id", config.workspace_id) != config.workspace_id
             ):
                 return None
-            return Request(key, action=action, revision=revision)
+            return Request(key, action=action, revision=revision, target=target)
         if not all(isinstance(body.get(k), dict) for k in ("message", "channel")):
             return None
         channel = body["channel"].get("id")
@@ -98,7 +109,7 @@ def identify(body: dict, config: Config, bot_user: str) -> Request | None:
             or action == "cinema_refresh"
         ):
             return None
-        request = Request(key, channel, action=action, revision=revision)
+        request = Request(key, channel, action=action, revision=revision, target=target)
     else:
         return None
     if isinstance(channel, str) and re.fullmatch("D[A-Z0-9]{8,20}", channel):
@@ -106,7 +117,7 @@ def identify(body: dict, config: Config, bot_user: str) -> Request | None:
     return None
 
 
-def handle(body: dict, config: Config, bot_user: str, state: Path, send, publish=None) -> None:
+def handle(body: dict, config: Config, bot_user: str, state: Path, send, publish=None, catalog=None) -> None:
     request = identify(body, config, bot_user)
     if request is None or (not request.channel and publish is None):
         return
@@ -121,19 +132,35 @@ def handle(body: dict, config: Config, bot_user: str, state: Path, send, publish
             return
         revision, draft = load_draft(db, scope, now)
         changed = None
-        if request.action in MUTATIONS and request.revision != revision:
+        if request.action in MUTATIONS | BROWSE and request.revision != revision:
             note = STALE
+        elif request.action in BROWSE:
+            note = "" if catalog and draft.title else STALE
         else:
             changed, note = transition(draft, request.text, request.action)
             if changed is not None:
                 draft = changed
                 revision = save_draft(db, scope, draft, now + config.selection_seconds)
-    if request.channel:
-        if changed is None and note not in {"", STALE, "Текущий запрос"}:
-            send(channel=request.channel, text=note)
-        else:
-            send(channel=request.channel, **render(draft, revision, note, False))
-        print("HH Cinema · ответ отправлен", flush=True)
+    home = not request.channel
+    if catalog and draft.title and note in {"", "Текущий запрос"}:
+        page = catalog_page(catalog, draft, revision, request.target, config.result_limit, home)
+        # Отмена или замена запроса во время поиска должна победить поздний ответ.
+        with closing(sqlite3.connect(state / DATABASE)) as db:
+            if not db.execute(
+                "SELECT 1 FROM draft WHERE scope=? AND revision=? AND expires>?", (scope, revision, int(time.time()))
+            ).fetchone():
+                return
+    elif not home and changed is None and note not in {"", STALE, "Текущий запрос"}:
+        if catalog:
+            note = note.replace(
+                "Seerr и Jellyfin ожидают подключения", "Поиск Seerr настроен · Jellyfin ещё не подключён"
+            )
+        page = {"text": note}
     else:
-        publish(user_id=config.owner_id, view=render(draft, revision, note, True))
+        page = render(draft, revision, note, home, search=bool(catalog))
+    if home:
+        publish(user_id=config.owner_id, view=page)
         print("HH Cinema · главная обновлена", flush=True)
+    else:
+        send(channel=request.channel, **page)
+        print("HH Cinema · ответ отправлен", flush=True)

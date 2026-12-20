@@ -9,7 +9,7 @@ HELP = (
     "Напиши название на русском или английском. Можно добавить тип и год.\n"
     "Например, «Фильм Дюна 2021», «Сериал Чернобыль» или «Spider-Man 1994».\n"
     "Если год входит в название, возьми его целиком в кавычки.\n"
-    "«Мой запрос» покажет черновик, «Отмена» очистит его. Новый запрос заменит прежний."
+    "«Мой запрос» вернёт текущий запрос, «Отмена» очистит его. Новый запрос заменит прежний."
 )
 STATUS = (
     "🎟 *Состояние HH Cinema*\n"
@@ -20,6 +20,9 @@ NOTICE = "Пока доступна подготовка запроса. Пои�
 STALE = "Эта кнопка устарела. Текущий запрос не изменён."
 KINDS = {"movie": "Фильм", "tv": "Сериал", "": "Фильм или сериал"}
 BUTTONS = {
+    "cinema_detail": "Подробнее",
+    "cinema_back": "К результатам",
+    "cinema_retry": "Повторить",
     "cinema_status": "Статус",
     "cinema_help": "Помощь",
     "cinema_movie": "🎬 Фильм",
@@ -99,7 +102,8 @@ def buttons(names: list[str], revision: str) -> dict:
     return {"type": "actions", "elements": elements}
 
 
-def render(draft: Draft, revision: str, note: str, home: bool) -> dict:
+def render(draft: Draft, revision: str, note: str, home: bool, search=False) -> dict:
+    notice = "Поиск в Seerr · До пяти вариантов · Заявки и скачивания отключены" if search else NOTICE
     active = draft != Draft()
     title = "Твой запрос" if active else "Что посмотрим сегодня?"
     heading = "🎟️ HH Cinema" if home or active or note else "🎟️ Добро пожаловать в HH Cinema!"
@@ -115,6 +119,8 @@ def render(draft: Draft, revision: str, note: str, home: bool) -> dict:
         choices = [key for key in choices if key != "cinema_" + draft.kind]
         if draft.kind:
             choices.append("cinema_any")
+        if search:
+            choices.append("cinema_back")
         choices.append("cinema_new")
     if draft.kind and not draft.title:
         choices.remove("cinema_" + draft.kind)
@@ -128,7 +134,7 @@ def render(draft: Draft, revision: str, note: str, home: bool) -> dict:
             {"type": "section", "text": {"type": "mrkdwn", "text": f"*{title}*"}},
             {"type": "section", "text": plain(info)},
             buttons(choices, revision),
-            {"type": "context", "elements": [plain(NOTICE)]},
+            {"type": "context", "elements": [plain(notice)]},
         ]
     )
     if home:
@@ -142,5 +148,5 @@ def render(draft: Draft, revision: str, note: str, home: bool) -> dict:
         return {"type": "home", "callback_id": "cinema_home", "blocks": blocks}
     if not active:
         blocks.append(buttons(["cinema_status", "cinema_help"], revision))
-    fallback = "\n".join(filter(None, (note, heading, info, NOTICE)))
+    fallback = "\n".join(filter(None, (note, heading, info, notice)))
     return {"text": fallback, "mrkdwn": False, "unfurl_links": False, "unfurl_media": False, "blocks": blocks}

@@ -59,13 +59,35 @@ def load_config(state: Path) -> Config:
     return config
 
 
-def load_credentials(state: Path, config: Config) -> Credentials:
-    path = state / "secrets.json"
+def _closed_json(path: Path) -> dict:
     info = path.lstat()
     if not stat.S_ISREG(info.st_mode) or (os.name == "posix" and info.st_mode & 0o077):
         raise ValueError("Требуется закрытый файл")
     data = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=_unique)
-    if not isinstance(data, dict) or set(data) != {"bot_token", "app_token"}:
+    if not isinstance(data, dict):
+        raise ValueError("Неверный формат файла")
+    return data
+
+
+def load_account(state: Path) -> dict | None:
+    path = state / "seerr.json"
+    if not os.path.lexists(path):
+        return None
+    data = _closed_json(path)
+    if (
+        set(data) != {"email", "password"}
+        or not isinstance(data["email"], str)
+        or not re.fullmatch(r"[^@\s]+@[^@\s]+", data["email"])
+        or not isinstance(data["password"], str)
+        or not data["password"].strip()
+    ):
+        raise ValueError("Проверьте учётную запись Seerr")
+    return data
+
+
+def load_credentials(state: Path, config: Config) -> Credentials:
+    data = _closed_json(state / "secrets.json")
+    if set(data) != {"bot_token", "app_token"}:
         raise ValueError("Проверьте состав файла")
     for name, prefix in (("bot_token", "xoxb-"), ("app_token", f"xapp-1-{config.app_id}-")):
         if not isinstance(data[name], str) or not re.fullmatch(
