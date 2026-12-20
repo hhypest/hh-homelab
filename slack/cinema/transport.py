@@ -8,7 +8,8 @@ from threading import Event
 
 from .config import Config, Credentials
 from .database import heartbeat
-from .dialog import BUTTONS, handle
+from .dialog import handle
+from .menu import BUTTONS
 
 
 def application(config: Config, state: Path, client):
@@ -21,7 +22,7 @@ def application(config: Config, state: Path, client):
 
     def dispatch(body):
         try:
-            handle(body, config, auth["user_id"], state, client.chat_postMessage)
+            handle(body, config, auth["user_id"], state, client.chat_postMessage, client.views_publish)
         except Exception:
             print("HH Cinema · ошибка обработки события", flush=True)
 
@@ -30,9 +31,8 @@ def application(config: Config, state: Path, client):
         dispatch(body)
 
     @app.event("app_home_opened")
-    def home():
-        # Открытие приложения не должно отправлять сообщение.
-        return
+    def home(body):
+        dispatch(body)
 
     def click(ack, body):
         ack()

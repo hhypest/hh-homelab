@@ -20,6 +20,7 @@ def main():
     auth = {"ok": True, "team_id": config.workspace_id, "user_id": "U999999999", "bot_id": "B123456789"}
     client = WebClient(token="local-test")
     sent = Queue()
+    published = Queue()
     with (
         tempfile.TemporaryDirectory() as folder,
         patch.object(
@@ -29,6 +30,7 @@ def main():
                 client=client, http_verb="POST", api_url="test", req_args={}, data=auth, headers={}, status_code=200
             ),
         ),
+        patch.object(client, "views_publish", side_effect=lambda **kw: published.put(kw)),
         patch.object(client, "chat_postMessage", side_effect=lambda **kw: sent.put(kw)),
     ):
         with closing(sqlite3.connect(Path(folder) / DATABASE)) as db:
@@ -52,7 +54,9 @@ def main():
         assert app.dispatch(BoltRequest(body=body, mode="socket_mode")).status == 200
         greeting = sent.get(timeout=3)
         assert greeting["channel"] == channel
-        for button in greeting["blocks"][1]["elements"]:
+        buttons = [e for b in greeting["blocks"] if b["type"] == "actions" for e in b["elements"]]
+        assert len(buttons) == 4
+        for button in buttons:
             action = {
                 "type": "block_actions",
                 "api_app_id": config.app_id,
@@ -65,6 +69,26 @@ def main():
             }
             assert app.dispatch(BoltRequest(body=action, mode="socket_mode")).status == 200
             assert sent.get(timeout=3)["channel"] == channel
+        opened = body | {
+            "event_id": "Ev1235",
+            "event": {"type": "app_home_opened", "user": config.owner_id, "tab": "home"},
+        }
+        assert app.dispatch(BoltRequest(body=opened, mode="socket_mode")).status == 200
+        page = published.get(timeout=3)
+        assert page["user_id"] == config.owner_id and page["view"]["type"] == "home"
+        choices = [e for b in page["view"]["blocks"] if b["type"] == "actions" for e in b["elements"]]
+        cancel = next(e for e in choices if e["action_id"] == "cinema_cancel")
+        view_click = {
+            "type": "block_actions",
+            "api_app_id": config.app_id,
+            "team": {"id": config.workspace_id},
+            "user": {"id": config.owner_id},
+            "container": {"type": "view", "view_id": "V123456789"},
+            "view": page["view"] | {"id": "V123456789"},
+            "actions": [dict(cancel, action_ts="1700000002.100000")],
+        }
+        assert app.dispatch(BoltRequest(body=view_click, mode="socket_mode")).status == 200
+        assert "очищен" in str(published.get(timeout=3)) and sent.empty()
         auth["team_id"] = "T111111111"
         try:
             application(config, Path(folder), client)

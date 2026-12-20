@@ -1,59 +1,64 @@
-"""Личные диагностические команды. Текст запросов не сохраняется."""
+"""Проверка источника и атомарные переходы личного диалога HH Cinema."""
 
 import re
 import sqlite3
 import time
 from contextlib import closing
+from dataclasses import dataclass
 from pathlib import Path
 
 from .config import Config
-from .database import DATABASE, remember_event
+from .database import DATABASE, load_draft, reserve_event, save_draft
+from .menu import BUTTONS, MUTATIONS, STALE, render, transition
 
 DAY = 86400
-HELP = "Напиши «статус», «помощь» или ping. Поиск фильмов и сериалов пока в разработке."
-STATUS = (
-    "🎟 *Состояние HH Cinema*\n"
-    "🟢 Slack подключён\n🟢 База данных доступна\n🟢 Владелец подтверждён\n"
-    "⚪ Seerr и Jellyfin ожидают подключения\n\nВерсия 1.7.0 · разработка"
-)
-BUTTONS = {"cinema_status": "Статус", "cinema_help": "Помощь"}
 
 
-def identify(body: dict, config: Config, bot_user: str) -> tuple[str, str, str] | None:
-    """Доверяем только событиям собственного Socket Mode после проверки источника."""
-    if config.mode != "socket" or body.get("api_app_id") != config.app_id:
+@dataclass(frozen=True)
+class Request:
+    key: str
+    channel: str = ""
+    text: str = ""
+    action: str = ""
+    revision: str = ""
+
+
+def identify(body: dict, config: Config, bot_user: str) -> Request | None:
+    if (
+        config.mode != "socket"
+        or body.get("api_app_id") != config.app_id
+        or body.get("is_ext_shared_channel")
+        or config.owner_id == bot_user
+    ):
         return None
     if body.get("type") == "event_callback":
-        event = body.get("event")
-        if not isinstance(event, dict) or body.get("team_id") != config.workspace_id:
-            return None
+        event, key = body.get("event"), body.get("event_id")
         if (
-            event.get("type") != "message"
-            or event.get("channel_type") != "im"
+            not isinstance(event, dict)
+            or body.get("team_id") != config.workspace_id
             or event.get("user") != config.owner_id
-            or event.get("user") == bot_user
             or event.get("team", config.workspace_id) != config.workspace_id
-            or any(key in event for key in ("subtype", "bot_id", "bot_profile", "app_id", "hidden"))
-            or body.get("is_ext_shared_channel")
+            or any(k in event for k in ("subtype", "bot_id", "bot_profile", "app_id", "hidden"))
+            or not isinstance(key, str)
+            or not re.fullmatch(r"Ev[A-Za-z0-9]{1,64}", key)
         ):
             return None
-        key, channel, text = body.get("event_id"), event.get("channel"), event.get("text")
-        if not isinstance(key, str) or not re.fullmatch(r"Ev[A-Za-z0-9]{1,64}", key):
+        if event.get("type") == "app_home_opened":
+            return Request(key, action="cinema_refresh") if event.get("tab") == "home" else None
+        if event.get("type") != "message" or event.get("channel_type") != "im":
             return None
+        channel, text = event.get("channel"), event.get("text")
         if not isinstance(text, str) or not text.strip():
             return None
+        request = Request(key, channel, text.strip())
     elif body.get("type") == "block_actions":
-        if not all(isinstance(body.get(k), dict) for k in ("team", "user", "message", "channel", "container")):
+        if not all(isinstance(body.get(k), dict) for k in ("team", "user", "container")):
             return None
-        channel = body["channel"].get("id")
         actions = body.get("actions")
         if (
             body["team"].get("id") != config.workspace_id
             or body["user"].get("id") != config.owner_id
             or body["user"].get("team_id", config.workspace_id) != config.workspace_id
-            or body["message"].get("user") != bot_user
-            or body["container"].get("type") != "message"
-            or body["container"].get("channel_id") != channel
             or not isinstance(actions, list)
             or len(actions) != 1
             or not isinstance(actions[0], dict)
@@ -61,52 +66,74 @@ def identify(body: dict, config: Config, bot_user: str) -> tuple[str, str, str] 
         ):
             return None
         action, stamp = actions[0].get("action_id"), actions[0].get("action_ts")
+        revision = actions[0].get("value", "")
         if not isinstance(action, str) or action not in BUTTONS:
             return None
         if not isinstance(stamp, str) or not re.fullmatch(r"[0-9]{10}\.[0-9]{1,9}", stamp):
             return None
-        key, text = f"{action}:{stamp}", BUTTONS[action]
+        if not isinstance(revision, str) or (action in MUTATIONS and not re.fullmatch("[a-f0-9]{24}", revision)):
+            return None
+        key = f"{action}:{stamp}"
+        container = body["container"]
+        if container.get("type") == "view":
+            view = body.get("view")
+            if (
+                not isinstance(view, dict)
+                or view.get("type") != "home"
+                or view.get("callback_id") != "cinema_home"
+                or not view.get("id")
+                or container.get("view_id") != view["id"]
+                or view.get("app_id", config.app_id) != config.app_id
+                or view.get("team_id", config.workspace_id) != config.workspace_id
+            ):
+                return None
+            return Request(key, action=action, revision=revision)
+        if not all(isinstance(body.get(k), dict) for k in ("message", "channel")):
+            return None
+        channel = body["channel"].get("id")
+        if (
+            body["message"].get("user") != bot_user
+            or container.get("type") != "message"
+            or container.get("channel_id") != channel
+            or action == "cinema_refresh"
+        ):
+            return None
+        request = Request(key, channel, action=action, revision=revision)
     else:
         return None
-    if not isinstance(channel, str) or not re.fullmatch("D[A-Z0-9]{8,20}", channel):
-        return None
-    return key, channel, text.strip().casefold()
+    if isinstance(channel, str) and re.fullmatch("D[A-Z0-9]{8,20}", channel):
+        return request
+    return None
 
 
-def reply(command: str) -> dict:
-    if command == "ping":
-        return {"text": "Pong 🟢 HH Cinema на связи."}
-    if command == "статус":
-        return {"text": STATUS}
-    if command == "помощь":
-        return {"text": HELP}
-    if command not in {"привет", "старт", "start"}:
-        return {"text": "Пока такой команды нет. " + HELP}
-    text = "🎟 *Добро пожаловать в HH Cinema!*\n\nЯ твой помощник в домашнем кинотеатре.\n" + HELP
-    return {
-        "text": text,
-        "blocks": [
-            {"type": "section", "text": {"type": "mrkdwn", "text": text}},
-            {
-                "type": "actions",
-                "elements": [
-                    {"type": "button", "action_id": key, "text": {"type": "plain_text", "text": label}}
-                    for key, label in BUTTONS.items()
-                ],
-            },
-        ],
-    }
-
-
-def handle(body: dict, config: Config, bot_user: str, state: Path, send) -> None:
+def handle(body: dict, config: Config, bot_user: str, state: Path, send, publish=None) -> None:
     request = identify(body, config, bot_user)
-    if request is None:
+    if request is None or (not request.channel and publish is None):
         return
-    key, channel, text = request
-    # У потока Bolt своё соединение. Сначала резервируем событие, затем отправляем
-    # один ответ. При неопределённом исходе отправки не повторяем её вслепую.
-    with closing(sqlite3.connect(state / DATABASE)) as db:
-        if not remember_event(db, key, int(time.time()) + DAY):
+    scope = f"{config.workspace_id}:{config.app_id}:{config.owner_id}"
+    # Один писатель проверяет ревизию и меняет черновик вместе с резервированием события.
+    # Сетевой вызов выполняется после фиксации изменений, без блокировки базы.
+    with closing(sqlite3.connect(state / DATABASE)) as db, db:
+        db.execute("PRAGMA secure_delete = ON")
+        db.execute("BEGIN IMMEDIATE")
+        now = int(time.time())
+        if not reserve_event(db, request.key, now + DAY):
             return
-    send(channel=channel, **reply(text))
-    print("HH Cinema · ответ отправлен", flush=True)
+        revision, draft = load_draft(db, scope, now)
+        changed = None
+        if request.action in MUTATIONS and request.revision != revision:
+            note = STALE
+        else:
+            changed, note = transition(draft, request.text, request.action)
+            if changed is not None:
+                draft = changed
+                revision = save_draft(db, scope, draft, now + config.selection_seconds)
+    if request.channel:
+        if changed is None and note not in {"", STALE, "Текущий запрос"}:
+            send(channel=request.channel, text=note)
+        else:
+            send(channel=request.channel, **render(draft, revision, note, False))
+        print("HH Cinema · ответ отправлен", flush=True)
+    else:
+        publish(user_id=config.owner_id, view=render(draft, revision, note, True))
+        print("HH Cinema · главная обновлена", flush=True)

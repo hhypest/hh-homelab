@@ -5,6 +5,6 @@ WORKDIR /app
 COPY requirements.txt .
 RUN python -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: \
     --require-hashes -r requirements.txt && python -m pip check
-COPY __init__.py config.py database.py healthcheck.py main.py dialog.py transport.py ./cinema/
+COPY __init__.py config.py database.py healthcheck.py main.py dialog.py menu.py transport.py ./cinema/
 USER 65534:65534
 CMD ["python", "-Bu", "-m", "cinema.main"]

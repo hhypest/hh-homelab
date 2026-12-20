@@ -13,9 +13,10 @@ from unittest.mock import Mock
 import pytest
 from cinema import transport
 from cinema.config import Config, Credentials, load_config, load_credentials
-from cinema.database import DATABASE, healthy, initialize
+from cinema.database import DATABASE, Draft, healthy, heartbeat, initialize
 from cinema.dialog import handle
 from cinema.main import run
+from cinema.menu import parse
 
 CONFIG = Config("socket", 5, 1800, 600, "T123456789", "U123456789", "A123456789")
 BOT = "U999999999"
@@ -153,7 +154,7 @@ def test_rejected_no_write_no_send(state, body):
         ("Статус", "Состояние"),
         ("помощь", "Напиши"),
         ("Привет", "Добро пожаловать"),
-        ("личный запрос", "такой команды нет"),
+        ("Мои заявки", "после подключения"),
     ],
 )
 def test_private_response(state, text, expected, capsys):
@@ -163,7 +164,9 @@ def test_private_response(state, text, expected, capsys):
     kwargs = send.call_args.kwargs
     assert kwargs["channel"] == CHAT and expected in kwargs["text"]
     if text == "Привет":
-        assert [b["action_id"] for b in kwargs["blocks"][1]["elements"]] == ["cinema_status", "cinema_help"]
+        assert [
+            b["action_id"] for block in kwargs["blocks"] for b in block.get("elements", []) if "action_id" in b
+        ] == ["cinema_movie", "cinema_tv", "cinema_status", "cinema_help"]
     assert text not in capsys.readouterr().out
     assert text.encode() not in (state / DATABASE).read_bytes()
 
@@ -201,3 +204,168 @@ def test_no_log_of_exceptions(state, monkeypatch, capsys):
     monkeypatch.setattr(transport, "connect", Mock(side_effect=RuntimeError(KEYS.app_token)))
     assert run(state, Event()) == 1
     assert KEYS.app_token not in str(capsys.readouterr())
+
+
+def open_home():
+    return event(type="app_home_opened", tab="home")
+
+
+def click(key, revision, stamp="1700000000.234567", *, home=False):
+    payload = action()
+    payload["actions"] = [{"type": "button", "action_ts": stamp, "action_id": key, "value": revision}]
+    if home:
+        del payload["message"], payload["channel"]
+        payload["container"] = {"type": "view", "view_id": "V123"}
+        payload["view"] = {"type": "home", "id": "V123", "callback_id": "cinema_home"}
+    return payload
+
+
+def button_value(reply, name):
+    return next(
+        e["value"] for block in reply["blocks"] for e in block.get("elements", []) if e.get("action_id") == name
+    )
+
+
+def dm(state, text, number=1):
+    send = Mock()
+    handle(event(text=text) | {"event_id": f"Ev{number}"}, CONFIG, BOT, state, send)
+    send.assert_called_once()
+    return send.call_args.kwargs
+
+
+@pytest.mark.parametrize(
+    ("text", "draft"),
+    [
+        (" Интерстеллар ", Draft("", "Интерстеллар")),
+        ("ФИЛЬМ Дюна 2021", Draft("movie", "Дюна", 2021)),
+        ("Сериал: Чернобыль", Draft("tv", "Чернобыль")),
+        ("Spider-Man 1994", Draft("", "Spider-Man", 1994)),
+        ("TV  Dark (2017)", Draft("tv", "Dark", 2017)),
+        ("Movie 1917", Draft("movie", "1917")),
+        ("1984 (1984)", Draft("", "1984", 1984)),
+        ("«Бегущий по лезвию 2049»", Draft("", "Бегущий по лезвию 2049")),
+        ('"Класс 1999" 1990', Draft("", "Класс 1999", 1990)),
+        ("Сериализация", Draft("", "Сериализация")),
+        ("Dune: Part Two", Draft("", "Dune: Part Two")),
+        ("Tom &amp; Jerry", Draft("", "Tom & Jerry")),
+        ("Сериал", Draft("tv")),
+        ("123", Draft("", "123")),
+        ("«»", None),
+        ("<@U1234567>", None),
+        ("&lt;!channel&gt;", None),
+        ("https://example.com", None),
+        ("а" * 201, None),
+        ("!!!", None),
+        ("xapp-" + "s" * 20, None),
+    ],
+)
+def test_title(text, draft):
+    assert parse(text, Draft()) == draft
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        open_home() | {"team_id": "T000000000"},
+        open_home() | {"api_app_id": "A000000000"},
+        event(type="app_home_opened", tab="messages"),
+        event(type="app_home_opened", user=BOT, tab="home"),
+        click("cinema_movie", "a" * 24, home=True) | {"user": {"id": "U111111111"}},
+        click("cinema_movie", "a" * 24, home=True) | {"team": {"id": "T111111111"}},
+        click("cinema_movie", "a" * 24, home=True) | {"container": {"type": "view", "view_id": "V124"}},
+        click("cinema_movie", "a" * 24, home=True) | {"view": {"type": "modal", "id": "V123"}},
+        click("cinema_movie", "", home=True),
+    ],
+)
+def test_home_owner_only(state, bad):
+    send, publish = Mock(), Mock()
+    handle(bad, CONFIG, BOT, state, send, publish)
+    send.assert_not_called()
+    publish.assert_not_called()
+    with closing(sqlite3.connect(state / DATABASE)) as db:
+        assert db.execute("SELECT count(*) FROM events").fetchone() == (0,)
+
+
+def test_home_and_messages_restart(state, capsys):
+    send, publish = Mock(), Mock()
+    handle(open_home(), CONFIG, BOT, state, send, publish)
+    handle(open_home(), CONFIG, BOT, state, send, publish)
+    publish.assert_called_once()
+    page = publish.call_args.kwargs
+    assert page["user_id"] == CONFIG.owner_id
+    assert page["view"]["type"] == "home"
+    rev = button_value(page["view"], "cinema_tv")
+    handle(click("cinema_tv", rev, home=True), CONFIG, BOT, state, send, publish)
+    assert "Сериал" in str(publish.call_args.kwargs)
+    send.assert_not_called()
+    with closing(sqlite3.connect(state / DATABASE)) as db:
+        initialize(db)
+    reply = dm(state, "Dark 2017")
+    assert "Dark\nСериал · 2017" in reply["text"]
+    assert reply["mrkdwn"] is False and reply["unfurl_links"] is False
+    rev = button_value(reply, "cinema_cancel")
+    assert "Dark" in dm(state, "Мой запрос", 2)["text"]
+    with closing(sqlite3.connect(state / DATABASE)) as db:
+        initialize(db)
+        assert db.execute("SELECT title, kind, year FROM draft").fetchall() == [("Dark", "tv", 2017)]
+    assert "Dark" in dm(state, "Мой запрос", 3)["text"]
+    handle(click("cinema_cancel", rev), CONFIG, BOT, state, send, publish)
+    assert "очищен" in send.call_args.kwargs["text"]
+    assert "Dark" not in dm(state, "Мой запрос", 4)["text"]
+    assert "Dark" not in capsys.readouterr().out
+
+
+def test_new_query_protected_from_old_click(state):
+    old = button_value(dm(state, "Фильм Бэтмен"), "cinema_cancel")
+    fresh = dm(state, "Сериал Чернобыль", 2)
+    send = Mock()
+    handle(click("cinema_cancel", old), CONFIG, BOT, state, send)
+    assert "устарела" in send.call_args.kwargs["text"]
+    assert button_value(fresh, "cinema_cancel") == button_value(dm(state, "Мой запрос", 3), "cinema_cancel")
+    assert "Чернобыль" in send.call_args.kwargs["text"]
+    assert "Бэтмен" not in send.call_args.kwargs["text"]
+    assert "очищен" in dm(state, "Отмена", 4)["text"]
+
+
+def test_parallel_different_clicks_single_change(state):
+    rev = button_value(dm(state, "Spider-Man 1994"), "cinema_movie")
+    send = Mock()
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        futures = [
+            workers.submit(handle, click("cinema_movie", rev, f"1700000000.{i}"), CONFIG, BOT, state, send)
+            for i in (1, 2)
+        ]
+        for future in futures:
+            future.result()
+    assert send.call_count == 2
+    assert sum("устарела" in c.kwargs["text"] for c in send.call_args_list) == 1
+    assert "Spider-Man\nФильм · 1994" in dm(state, "Мой запрос", 2)["text"]
+
+
+def test_expiry_and_purge(state, monkeypatch):
+    monkeypatch.setattr("cinema.dialog.time.time", lambda: 100)
+    rev = button_value(dm(state, "Солярис"), "cinema_cancel")
+    monkeypatch.setattr("cinema.dialog.time.time", lambda: 1899)
+    assert "Солярис" in dm(state, "Мой запрос", 2)["text"]
+    with closing(sqlite3.connect(state / DATABASE)) as db:
+        heartbeat(db, 1900)
+        assert db.execute("SELECT count(*) FROM draft").fetchone() == (0,)
+    monkeypatch.setattr("cinema.dialog.time.time", lambda: 1900)
+    send = Mock()
+    handle(click("cinema_cancel", rev), CONFIG, BOT, state, send)
+    assert "устарела" in send.call_args.kwargs["text"] and "Солярис" not in send.call_args.kwargs["text"]
+
+
+def test_revoked_owner_and_upgrade(state):
+    with closing(sqlite3.connect(state / DATABASE)) as db:
+        db.execute("DROP TABLE draft")
+        db.execute("INSERT INTO events VALUES ('EvOld', 9999999999)")
+        db.commit()
+        initialize(db)
+        assert db.execute("SELECT event_id FROM events").fetchall() == [("EvOld",)]
+    dm(state, "Кин-дза-дза!")
+    other = Config("socket", 5, 1800, 600, CONFIG.workspace_id, "U777777777", CONFIG.app_id)
+    publish = Mock()
+    handle(event(type="app_home_opened", tab="home", user=other.owner_id), other, BOT, state, Mock(), publish)
+    assert publish.call_args.kwargs["user_id"] == other.owner_id
+    assert "Кин-дза-дза!" not in str(publish.call_args.kwargs)

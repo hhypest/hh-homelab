@@ -6,4 +6,5 @@
 !healthcheck.py
 !main.py
 !dialog.py
+!menu.py
 !transport.py
