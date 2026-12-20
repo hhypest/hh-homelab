@@ -10,3 +10,6 @@
 !cards.py
 !seerr.py
 !transport.py
+!availability.py
+!jellyfin.py
+!enroll.py

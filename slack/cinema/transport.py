@@ -9,6 +9,7 @@ from threading import Event
 from .config import Config, Credentials, load_account
 from .database import heartbeat
 from .dialog import handle
+from .jellyfin import connect_library
 from .menu import BUTTONS
 from .seerr import connect as connect_catalog
 
@@ -75,6 +76,7 @@ def serve(config: Config, state: Path, credentials: Credentials, db: sqlite3.Con
         account = load_account(state)
         if account:
             catalog = connect_catalog(account)
+            catalog.library = connect_library(state)
         handler = connect(config, state, credentials, catalog)
         last_ok = time.monotonic()
         previous = None

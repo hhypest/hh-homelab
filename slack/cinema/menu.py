@@ -21,6 +21,7 @@ STALE = "Эта кнопка устарела. Текущий запрос не 
 KINDS = {"movie": "Фильм", "tv": "Сериал", "": "Фильм или сериал"}
 BUTTONS = {
     "cinema_detail": "Подробнее",
+    "cinema_check": "Проверить снова",
     "cinema_back": "К результатам",
     "cinema_retry": "Повторить",
     "cinema_status": "Статус",

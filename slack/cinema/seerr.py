@@ -89,6 +89,8 @@ class Catalog:
         self.ready = False
         self.lock = Lock()
         self.genres = {}
+        self.library = None
+        self.seasons = {}
         self.retry_at = 0
 
     def _call(self, path, *, login=False):

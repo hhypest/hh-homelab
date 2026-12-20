@@ -85,6 +85,32 @@ def load_account(state: Path) -> dict | None:
     return data
 
 
+def validate_library(data):
+    if set(data) != {"token", "user", "device", "folders"}:
+        raise ValueError("Неверный состав файла")
+    folders = data["folders"]
+    if (
+        not isinstance(folders, list)
+        or len(folders) != 2
+        or folders[0] == folders[1]
+        or not all(
+            isinstance(v, str) and re.fullmatch("[a-f0-9]{32}", v) for v in [data["user"], data["device"], *folders]
+        )
+        or not isinstance(data["token"], str)
+        or not re.fullmatch("[a-zA-Z0-9_-]{24,256}", data["token"])
+    ):
+        raise ValueError("Неверный сеанс Jellyfin")
+
+
+def load_library(state: Path):
+    path = state / "jellyfin.json"
+    if not os.path.lexists(path):
+        return None
+    data = _closed_json(path)
+    validate_library(data)
+    return data
+
+
 def load_credentials(state: Path, config: Config) -> Credentials:
     data = _closed_json(state / "secrets.json")
     if set(data) != {"bot_token", "app_token"}:

@@ -372,7 +372,7 @@ def test_revoked_owner_and_upgrade(state):
 
 
 def test_catalog_navigation(state):
-    catalog = Mock()
+    catalog = Mock(library=None)
     row = {"mediaType": "movie", "id": 42, "title": "Дюна"}
     catalog.search.return_value = [row]
     catalog.detail.return_value = row | {"runtime": 155}
@@ -397,7 +397,7 @@ def test_catalog_navigation(state):
 
 
 def test_cancel_in_flight(state):
-    catalog = Mock()
+    catalog = Mock(library=None)
     catalog.search.side_effect = lambda *_: (dm(state, "Отмена", 2), [])[1]
     send = Mock()
     handle(event(text="Dune"), CONFIG, BOT, state, send, catalog=catalog)
@@ -407,7 +407,7 @@ def test_cancel_in_flight(state):
 
 @pytest.mark.parametrize("value", ["", "a" * 24 + ":user:1", "a" * 24 + ":tv:../1", "a" * 24 + ":movie:0"])
 def test_bad_detail_action(state, value):
-    send, catalog = Mock(), Mock()
+    send, catalog = Mock(), Mock(library=None)
     handle(click("cinema_detail", value), CONFIG, BOT, state, send, catalog=catalog)
     send.assert_not_called()
     catalog.detail.assert_not_called()

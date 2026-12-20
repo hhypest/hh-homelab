@@ -2,6 +2,7 @@
 
 import re
 
+from .availability import UNKNOWN, annotate
 from .menu import KINDS, buttons, plain
 from .seerr import CatalogError, clean, names, year
 
@@ -52,7 +53,12 @@ def info(item, detailed):
     lines.append(" · ".join(facts))
     media = item.get("mediaInfo")
     status = media.get("status") if isinstance(media, dict) else None
-    lines.append(STATES.get(status if type(status) is int else 0, "⚪ Наличие не подтверждено"))
+    if "_availability" in item:
+        lines.append(item["_availability"])
+        if type(status) is int and status in (2, 3, 6):
+            lines.append("Seerr · " + STATES[status])
+    else:
+        lines.append(STATES.get(status if type(status) is int else 0, "⚪ Наличие не подтверждено"))
     return "\n".join(lines)
 
 
@@ -69,7 +75,7 @@ def section(item, detailed):
     return block
 
 
-def catalog_page(catalog, draft, revision, target, limit, home):
+def catalog_page(catalog, draft, revision, target, limit, home, fresh=False):
     detail = bool(target)
     heading = "🎟️ Подробнее" if detail else "🔎 Результаты поиска"
     blocks = [{"type": "header", "text": plain(heading)}]
@@ -86,6 +92,11 @@ def catalog_page(catalog, draft, revision, target, limit, home):
     if not rows:
         summary.append(reason)
         blocks.append({"type": "section", "text": plain(reason)})
+    enabled = catalog.library is not None
+    if enabled:
+        rows = [r.copy() for r in rows]
+        annotate(catalog, rows, detail, fresh)
+    retry = any(r.get("_availability") == UNKNOWN for r in rows)
     for row in rows:
         card = section(row, detail)
         blocks.extend([{"type": "divider"}, card])
@@ -99,12 +110,19 @@ def catalog_page(catalog, draft, revision, target, limit, home):
             blocks.append(buttons(["cinema_detail"], value))
     blocks.append({"type": "divider"})
     if detail:
+        if retry:
+            blocks.append(buttons(["cinema_check"], f"{revision}:{target[0]}:{target[1]}"))
         controls = ["cinema_back"]
     else:
-        controls = ["cinema_retry"] if not rows else []
+        controls = ["cinema_retry"] if not rows or retry else []
         controls += ["cinema_any"] if draft.kind else ["cinema_movie", "cinema_tv"]
     blocks.append(buttons([*controls, "cinema_new", "cinema_cancel"], revision))
-    blocks.append({"type": "context", "elements": [plain(NOTICE)]})
+    blocks.append(
+        {
+            "type": "context",
+            "elements": [plain("Наличие по Jellyfin · Заявки и загрузки отключены" if enabled else NOTICE)],
+        }
+    )
     if home:
         blocks.append(buttons(["cinema_help", "cinema_refresh"], revision))
         return {"type": "home", "callback_id": "cinema_home", "blocks": blocks}

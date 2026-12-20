@@ -13,7 +13,7 @@ from .database import DATABASE, load_draft, reserve_event, save_draft
 from .menu import BUTTONS, MUTATIONS, STALE, render, transition
 
 DAY = 86400
-BROWSE = {"cinema_detail", "cinema_back", "cinema_retry"}
+BROWSE = {"cinema_check", "cinema_detail", "cinema_back", "cinema_retry"}
 
 
 @dataclass(frozen=True)
@@ -77,7 +77,7 @@ def identify(body: dict, config: Config, bot_user: str) -> Request | None:
         target = None
         if not isinstance(revision, str):
             return None
-        if action == "cinema_detail":
+        if action in {"cinema_detail", "cinema_check"}:
             parts = re.fullmatch(r"([a-f0-9]{24}):(tv|movie):([1-9][0-9]{0,9})", revision)
             if not parts:
                 return None
@@ -141,9 +141,30 @@ def handle(body: dict, config: Config, bot_user: str, state: Path, send, publish
             if changed is not None:
                 draft = changed
                 revision = save_draft(db, scope, draft, now + config.selection_seconds)
+    if catalog:
+        library = catalog.library is not None
+        note = note.replace(
+            "⚪ Seerr и Jellyfin ожидают подключения",
+            "Поиск Seerr и сверка Jellyfin настроены"
+            if library
+            else "Поиск Seerr настроен · Jellyfin ещё не подключён",
+        )
+        if library:
+            note = note.replace(
+                "Заявки и медиатека появятся после подключения Seerr и Jellyfin.",
+                "Наличие видно в результатах поиска. Отправь название фильма или сериала. Заявки пока отключены.",
+            )
     home = not request.channel
     if catalog and draft.title and note in {"", "Текущий запрос"}:
-        page = catalog_page(catalog, draft, revision, request.target, config.result_limit, home)
+        page = catalog_page(
+            catalog,
+            draft,
+            revision,
+            request.target,
+            config.result_limit,
+            home,
+            fresh=request.action in {"cinema_check", "cinema_retry"},
+        )
         # Отмена или замена запроса во время поиска должна победить поздний ответ.
         with closing(sqlite3.connect(state / DATABASE)) as db:
             if not db.execute(
@@ -151,10 +172,6 @@ def handle(body: dict, config: Config, bot_user: str, state: Path, send, publish
             ).fetchone():
                 return
     elif not home and changed is None and note not in {"", STALE, "Текущий запрос"}:
-        if catalog:
-            note = note.replace(
-                "Seerr и Jellyfin ожидают подключения", "Поиск Seerr настроен · Jellyfin ещё не подключён"
-            )
         page = {"text": note}
     else:
         page = render(draft, revision, note, home, search=bool(catalog))
