@@ -242,3 +242,39 @@ def test_approved(api, kind, seasons):
     if seasons:
         payload["seasons"] = seasons
     api.request.assert_called_with("POST", BASE + "request", json=payload)
+
+
+@pytest.mark.parametrize("date_value", ["", None])
+def test_empty_season_date_checks_episodes_twice(date_value, api, dialog):
+    seasons = [{"seasonNumber": n, "episodeCount": 1, "airDate": date_value} for n in (1, 2)]
+    api.get = Mock(
+        side_effect=[
+            {
+                "episodes": [
+                    {
+                        "episodeNumber": 1,
+                        "seasonNumber": sn,
+                        "showId": 42,
+                        "airDate": "2020-05-01" if sn == 1 else "2999-05-01",
+                    }
+                ]
+            }
+            for sn in (1, 2, 1, 2)
+        ]
+    )
+    page = dialog("choose", dialog(SHOW | {"seasons": seasons}))
+    assert "сезоны — 1" in page["text"] and "cinema_pick_1" not in str(page)
+    dialog("confirm", dialog("review", page))
+    api.submit.assert_called_once_with("tv", 42, [1])
+    assert api.get.call_count == 4
+
+
+@pytest.mark.parametrize("change", [{"airDate": ""}, {"seasonNumber": 2}, {"showId": 1}])
+def test_unreliable_episode_dates(change, api, dialog):
+    api.get = Mock(
+        return_value={"episodes": [{"episodeNumber": 1, "seasonNumber": 1, "airDate": "2008-01-20"} | change]}
+    )
+    show = SHOW | {"seasons": [{"seasonNumber": 1, "episodeCount": 1, "airDate": ""}]}
+    page = dialog("choose", dialog(show))
+    assert "Не удалось сверить" in page["text"]
+    api.submit.assert_not_called()

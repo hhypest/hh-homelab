@@ -6,7 +6,7 @@ import time
 from contextlib import closing
 from datetime import date, datetime
 
-from .availability import ABSENT, ERRORS, MOSCOW, UNKNOWN, episodes, match, number, number_id
+from .availability import ABSENT, ERRORS, MOSCOW, UNKNOWN, aired, episodes, match, number, number_id
 from .database import DATABASE, save_draft
 from .menu import STALE, buttons, plain
 from .seerr import CatalogError, names, year
@@ -89,6 +89,7 @@ def inspect_title(api, kind, ident):
         if row:
             present = {sn for sn, _ in episodes(api.library.rows("Episode", row["Id"], fresh=True))}
         seen = set()
+        deadline = time.monotonic() + 12
         for season in item["seasons"]:
             sn = number(season["seasonNumber"], 0)
             if not sn:
@@ -96,16 +97,26 @@ def inspect_title(api, kind, ident):
             if sn in seen:
                 raise ValueError
             seen.add(sn)
-            if sn in blocked or sn in present or not season.get("airDate"):
+            if len(seen) > 40:
+                raise CatalogError("Слишком много сезонов для выбора в Slack. Открой сериал в Seerr.")
+            if sn in blocked or sn in present:
                 continue
-            if date.fromisoformat(season["airDate"]) <= today and number(season["episodeCount"], 0):
+            count = number(season["episodeCount"], 0)
+            if not count:
+                continue
+            # В Seerr дата сезона иногда пустая даже у завершённых сериалов.
+            if season.get("airDate"):
+                started = date.fromisoformat(season["airDate"]) <= today
+            else:
+                if time.monotonic() > deadline:
+                    raise ValueError
+                started = bool(aired(api, ident, sn, count, today, fresh=True))
+            if started:
                 options.append(sn)
         if not present.issubset(seen):
             raise ValueError
         if not options:
             raise CatalogError("Нет вышедших сезонов для заказа. Уже начатые сезоны проверяй в Sonarr.")
-        if len(options) > 40:
-            raise CatalogError("Слишком много сезонов для выбора в Slack. Открой сериал в Seerr.")
         options.sort()
     return {"title": title, "year": year(item), "kind": kind, "id": ident, "options": options}
 
