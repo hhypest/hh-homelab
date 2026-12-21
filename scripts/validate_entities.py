@@ -58,6 +58,7 @@ OWNED = (
     "binary_sensor.docker_",
     "binary_sensor.nas_",
     "binary_sensor.tv_",
+    "image.gx1_",
     "sensor.docker_",
     "sensor.server_",
     "sensor.stack_",
@@ -76,7 +77,7 @@ DOCKER_GLOBAL = (
 
 ENTITY_RE = re.compile(
     r"\b(sensor|binary_sensor|script|input_boolean|media_player|remote|switch|button|"
-    r"input_number|input_text|automation|scene|notify)\.[a-z0-9_]+\b"
+    r"input_number|input_text|automation|scene|notify|image)\.[a-z0-9_]+\b"
 )
 
 
@@ -167,9 +168,9 @@ def collect_defined(docs: dict[pathlib.Path, dict]) -> tuple[set[str], list[str]
                 problems.append(f"id автоматизации «{ident}» повторяется: {automation_ids[ident]} и {path.name}")
             automation_ids[ident] = path.name
 
-        # template: список блоков, в каждом sensor / binary_sensor
+        # template: список блоков датчиков и изображений
         for block in data.get("template", []) or []:
-            for domain in ("sensor", "binary_sensor"):
+            for domain in ("sensor", "binary_sensor", "image"):
                 for item in (block or {}).get(domain, []) or []:
                     name = (item or {}).get("name")
                     if name:
@@ -209,7 +210,7 @@ def main() -> int:
     verbose = "--verbose" in sys.argv
     docs: dict[pathlib.Path, dict] = {}
 
-    for path in [*PACKAGES, DASHBOARD]:
+    for path in [*PACKAGES, DASHBOARD, *sorted((CONFIG / "dashboards").glob("*.yaml"))]:
         if not path.exists():
             continue
         try:

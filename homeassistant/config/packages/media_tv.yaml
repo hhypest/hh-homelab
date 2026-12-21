@@ -52,8 +52,19 @@ input_boolean:
     name: "ТВ — последнее выключение подтверждено"
     initial: false
 
-# Запрашиваем только при свёрнутом клиенте на главном экране.
 rest_command:
+  # У эпизода свой ID. Сверяем родительский сериал в сеансе профиля просмотра.
+  jellyfin_episode:
+    url: >-
+      http://media-nas:8096/Items?ids={{ video if video is string and video is match('^[a-fA-F0-9]{32}$')
+      else 'invalid' }}&limit=1&enableUserData=false&enableImages=false
+    method: GET
+    timeout: 4
+    headers:
+      Authorization: !secret jellyfin_auth_header
+      Accept: application/json
+
+  # Запрашиваем только при свёрнутом клиенте на главном экране.
   jellyfin_sessions:
     url: "http://media-nas:8096/Sessions"
     method: GET
@@ -410,6 +421,54 @@ template:
           {% else %}
             waiting_for_box
           {% endif %}
+
+  # Картинка обновляется при смене видео, приложения или готовности, без опроса по таймеру.
+  - triggers:
+      - trigger: homeassistant
+        event: start
+      - trigger: state
+        entity_id: media_player.jellyfin_rocktek_gx1
+        attribute: media_content_id
+      - trigger: state
+        entity_id: [binary_sensor.tv_ready, sensor.tv_app]
+        to: null
+    actions:
+      - variables:
+          video: >-
+            {% set key = state_attr('media_player.jellyfin_rocktek_gx1', 'media_content_id') %}
+            {{ key if key is string and key is match('^[a-fA-F0-9]{32}$')
+               and is_state('binary_sensor.tv_ready', 'on') and is_state('sensor.tv_app', 'Jellyfin')
+               and states('media_player.jellyfin_rocktek_gx1') in ['playing', 'paused', 'buffering'] else '' }}
+          kind: "{{ state_attr('media_player.jellyfin_rocktek_gx1', 'media_content_type') }}"
+          reply: {}
+      - if: "{{ video and kind == 'tvshow' }}"
+        then:
+          - action: rest_command.jellyfin_episode
+            data:
+              video: "{{ video }}"
+            response_variable: reply
+            continue_on_error: true
+      - variables:
+          poster: >-
+            {% set body = reply.get('content') if reply is mapping and reply.get('status') == 200 else none %}
+            {% set rows = body.get('Items') if body is mapping and body.get('TotalRecordCount') == 1 else none %}
+            {% set item = rows[0] if rows is sequence and rows is not mapping and rows | length == 1 else none %}
+            {% if kind == 'movie' %}
+              {{ video }}
+            {% elif kind == 'tvshow' and item is mapping and item.get('Type') == 'Episode'
+                  and item.get('Id') == video and item.get('SeriesId') is string
+                  and item.SeriesId is match('^[a-fA-F0-9]{32}$') %}
+              {{ item.SeriesId }}
+            {% endif %}
+    image:
+      - name: GX1 poster
+        unique_id: gx1_poster
+        availability: >-
+          {{ poster is string and poster is match('^[a-fA-F0-9]{32}$') and video != ''
+             and video == state_attr('media_player.jellyfin_rocktek_gx1', 'media_content_id') }}
+        url: "http://media-nas:8096/Items/{{ poster }}/Images/Primary?maxWidth=360"
+        attributes:
+          video: "jf-{{ video }}"
 
 script:
   tv_wake:

@@ -1,5 +1,9 @@
 """Прямой запуск, подтверждение медиатеки и сохранение активной сессии GX1."""
 
+import json
+import re
+import subprocess
+
 import jinja2
 import pytest
 import yaml
@@ -74,31 +78,113 @@ def test_cinema_panel_is_opt_in_and_confirms_power_off():
     actions = [card["tap_action"] for card in cards if "tap_action" in card]
     assert {act["perform_action"] for act in actions if "perform_action" in act} == {
         "script.tv_on", "script.tv_off", "script.tv_jellyfin", "script.tv_youtube", "script.tv_jellyfin_resume",
-        "script.tv_jellyfin_stop", "script.tv_jellyfin_seek", "media_player.media_play_pause",
     }
     assert next(a for a in actions if a.get("perform_action") == "script.tv_off")["confirmation"]["text"]
     panel = cinema_panel()
     assert "shell_command" not in str(panel) and "tv_night" not in str(panel)
 
 
+def cinema_player():
+    (card,) = [c for c in cinema_cards() if "film" in c.get("custom_fields", {})]
+    return card
+
+
 def test_cinema_transport_requires_active_player_and_exact_offsets():
-    player = "media_player.jellyfin_rocktek_gx1"
-    transport = {"script.tv_jellyfin_seek", "script.tv_jellyfin_stop", "media_player.media_play_pause"}
-    offsets = []
-    for card in cinema_cards():
-        action = card.get("tap_action", {})
-        if action.get("perform_action") not in transport:
-            continue
-        assert action["action"] == "perform-action"
-        checks = {c["entity"]: c["state"] for c in card["visibility"]}
-        assert checks["binary_sensor.tv_ready"] == "on"
-        assert checks["sensor.tv_app"] == "Jellyfin"
-        assert set(checks[player]) == {"playing", "paused"}
-        if action["perform_action"] == "script.tv_jellyfin_seek":
-            offsets.append(action["data"]["offset"])
-        if action["perform_action"] == "media_player.media_play_pause":
-            assert action["target"] == {"entity_id": player}
-    assert sorted(offsets) == [-120, -30, 30, 120]
+    card = cinema_player()
+    assert card["entity"] == "media_player.jellyfin_rocktek_gx1"
+    assert card["visibility"] == [{"condition": "state", "entity": "binary_sensor.tv_ready", "state": "on"}]
+    buttons = card["variables"]["controls"]
+    seek = "script.tv_jellyfin_seek"
+    assert [(c["service"], c.get("offset")) for c in buttons] == [
+        (seek, -120), (seek, -30), ("media_player.media_play_pause", None),
+        (seek, 30), (seek, 120), ("script.tv_jellyfin_stop", None),
+    ]
+    assert len({c["label"] for c in buttons}) == 6
+    assert all(c["icon"] for c in buttons)
+    assert "pointer-events:auto" in card["extra_styles"]
+    assert "aria-label=" in card["custom_fields"]["film"]
+    assert "jellyfin_auth_header" not in str(card)
+
+
+def test_live_cinema_template_in_node():
+    result = subprocess.run(
+        ["node", str(BIN.parents[2] / "tests" / "cinema_card.cjs")],
+        input=json.dumps(cinema_player()), capture_output=True, text=True, encoding="utf-8", timeout=15,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "OK"
+
+
+def poster_block():
+    return next(b for b in package("media_tv.yaml")["template"] if b.get("image"))
+
+
+def poster_render(template, **variables):
+    env = jinja2.Environment(undefined=jinja2.StrictUndefined)
+    env.tests["match"] = lambda value, pattern: re.match(pattern, value) is not None
+    env.globals.update(
+        is_state=lambda name, state: variables.get(name) == state,
+        states=lambda name: variables.get(name),
+        state_attr=lambda name, key: variables["content_id"],
+    )
+    return env.from_string(template).render(**variables).strip()
+
+
+def test_poster_fetch_is_scoped_to_current_episode():
+    package_tv = package("media_tv.yaml")
+    cmd = package_tv["rest_command"]["jellyfin_episode"]
+    assert cmd["headers"]["Authorization"] == "jellyfin_auth_header"
+    assert cmd["method"] == "GET" and cmd["timeout"] == 4
+    assert poster_render(cmd["url"], video="a" * 32) == (
+        "http://media-nas:8096/Items?ids=" + "a" * 32 + "&limit=1&enableUserData=false&enableImages=false"
+    )
+    assert "invalid" in poster_render(cmd["url"], video="a" * 32 + "&other=true")
+    block = poster_block()
+    assert all(t["trigger"] in {"homeassistant", "state"} for t in block["triggers"])
+    assert any(t.get("attribute") == "media_content_id" for t in block["triggers"])
+    step = block["actions"][1]
+    assert step["then"] == [{"action": "rest_command.jellyfin_episode", "response_variable": "reply",
+                              "data": {"video": "{{ video }}"}, "continue_on_error": True}]
+    assert render(step["if"], video="a" * 32, kind="movie") == "False"
+    assert render(step["if"], video="a" * 32, kind="tvshow") == "True"
+    assert render(step["if"], video="", kind="tvshow") != "True"
+
+
+@pytest.mark.parametrize("app,ready,status,key,valid", [
+    ("Jellyfin", "on", "playing", "a" * 32, True),
+    ("Jellyfin", "on", "paused", "f" * 32, True),
+    ("YouTube", "on", "playing", "a" * 32, False),
+    ("Jellyfin", "on", "idle", "a" * 32, False),
+    ("Jellyfin", "off", "playing", "a" * 32, False),
+    ("Jellyfin", "on", "playing", None, False),
+    ("Jellyfin", "on", "playing", "../unknown", False),
+])
+def test_poster_binding(app, ready, status, key, valid):
+    expr = poster_block()["actions"][0]["variables"]["video"]
+    assert poster_render(expr, content_id=key, **{
+        "sensor.tv_app": app, "binary_sensor.tv_ready": ready, "media_player.jellyfin_rocktek_gx1": status,
+    }) == (key if valid else "")
+
+
+@pytest.mark.parametrize("changes", [
+    {}, {"Type": "Movie"}, {"Id": "b" * 32}, {"SeriesId": None}, {"SeriesId": "bad/../path"},
+])
+def test_poster_uses_parent_series(changes):
+    block = poster_block()
+    expr = block["actions"][-1]["variables"]["poster"]
+    image = block["image"][0]
+    video = "a" * 32
+    series = "d" * 32
+    item = {"Id": video, "Type": "Episode", "SeriesId": series} | changes
+    reply = {"status": 200, "content": {"TotalRecordCount": 1, "Items": [item]}}
+    assert poster_render(expr, video=video, kind="movie", reply={}) == video
+    assert poster_render(expr, video=video, kind="tvshow", reply=reply) == ("" if changes else series)
+    assert poster_render(expr, video=video, kind="tvshow", reply={}) == ""
+    assert poster_render(expr, video=video, kind="tvshow", reply=reply | {"status": 403}) == ""
+    assert poster_render(image["url"], poster=series) == f"http://media-nas:8096/Items/{series}/Images/Primary?maxWidth=360"
+    assert poster_render(image["availability"], poster=series, video=video, content_id=video) == "True"
+    assert poster_render(image["availability"], poster=series, video=video, content_id="b" * 32) == "False"
+    assert render(image["attributes"]["video"], video=video) == "jf-" + video
 
 
 def test_cinema_resume_and_diagnostics_use_independent_sources():

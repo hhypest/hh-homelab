@@ -37,13 +37,6 @@ button_card_templates:
       icon:
         - width: 23px
         - color: "#c9bcff"
-  skip:
-    template: base
-    styles:
-      card:
-        - padding: 12px 0
-      name:
-        - font-size: 14px
   caption:
     template: base
     show_label: true
@@ -109,40 +102,125 @@ views:
               - condition: state
                 entity: binary_sensor.tv_ready
                 state: "on"
+            variables:
+              controls:
+                - {service: script.tv_jellyfin_seek, offset: -120, icon: rewind, label: Назад на две минуты}
+                - {service: script.tv_jellyfin_seek, offset: -30, icon: rewind, label: Назад на 30 секунд}
+                - {service: media_player.media_play_pause, icon: pause, label: Пауза}
+                - {service: script.tv_jellyfin_seek, offset: 30, icon: fast-forward, label: Вперёд на 30 секунд}
+                - {service: script.tv_jellyfin_seek, offset: 120, icon: fast-forward, label: Вперёд на две минуты}
+                - {service: script.tv_jellyfin_stop, icon: stop, label: Стоп}
             custom_fields:
               film: |
                 [[[
                   const app = states['sensor.tv_app']?.state;
-                  const active = app === 'Jellyfin' && ['playing', 'paused', 'buffering'].includes(entity?.state);
-                  const a = entity?.attributes ?? {};
-                  const title = active ? (a.media_title || 'Jellyfin') : (app || 'Кинотеатр');
+                  const ready = states['binary_sensor.tv_ready']?.state === 'on';
+                  const player = 'media_player.jellyfin_rocktek_gx1';
                   const mode = {playing: 'Идёт просмотр', paused: 'Пауза', buffering: 'Загрузка'};
+                  const active = ready && app === 'Jellyfin' && Object.hasOwn(mode, entity?.state);
+                  const a = entity?.attributes ?? {};
+                  const id = a.media_content_id;
+                  const picture = states['image.gx1_poster'];
+                  const url = picture?.attributes.entity_picture;
+                  const poster = active && id && !['unknown','unavailable'].includes(picture?.state)
+                    && picture?.attributes.video === 'jf-' + id && url?.startsWith('/api/image_proxy/image.gx1_poster?')
+                    ? url + '&v=' + encodeURIComponent(picture.state) : '';
+                  const title = active ? (a.media_series_title || a.media_title || 'Jellyfin')
+                    : (!app || ['unknown','unavailable'].includes(app) ? 'Кинотеатр' : app);
+                  const episode = active && a.media_series_title ? [
+                    a.media_season != null ? 'Сезон ' + a.media_season : '',
+                    a.media_episode != null ? 'Серия ' + a.media_episode : '',
+                    a.media_title
+                  ].filter(Boolean).join(' · ') : '';
                   const total = Number(a.media_duration);
                   const timed = active && a.media_position != null && Number.isFinite(+a.media_position)
                     && Number.isFinite(total) && total > 0;
                   const age = (Date.now() - Date.parse(a.media_position_updated_at)) / 1000;
                   const dt = entity?.state === 'playing' && age >= 0 ? Math.min(age, 30) : 0;
                   const pos = timed ? Math.min(total, Math.max(0, +a.media_position + dt)) : 0;
-                  const progress = timed ? 100 * pos / total : 0;
-                  const time = s => new Date(Math.floor(s) * 1000).toISOString().slice(s >= 3600 ? 11 : 14, 19);
-                  const bars = [14,25,38,19,51,60,31,42,19,33,48,29,53,21,35,54,30,18,40,26,13];
+                  const time = s => {
+                    const pad = n => String(Math.floor(n)).padStart(2,'0');
+                    return (s >= 3600 ? pad(s/3600) + ':' : '') + pad(s/60 % 60) + ':' + pad(s%60);
+                  };
+                  const control = c => {
+                    const toggle = c.icon === 'pause';
+                    const play = toggle && entity.state === 'paused';
+                    const label = play ? 'Продолжить' : c.label;
+                    const click = async e => {
+                      e.stopPropagation();
+                      const live = hass.states;
+                      const current = live[player];
+                      if (!id || current?.attributes.media_content_id !== id || current.state !== entity.state
+                        || live['binary_sensor.tv_ready']?.state !== 'on' || live['sensor.tv_app']?.state !== 'Jellyfin'
+                        || live['script.tv_jellyfin_seek']?.state === 'on'
+                        || live['script.tv_jellyfin_stop']?.state === 'on') return;
+                      const [domain, service] = c.service.split('.');
+                      const data = toggle ? {entity_id: player} : c.offset ? {offset: c.offset} : {};
+                      await hass.callService(domain, service, data);
+                    };
+                    return html`<button type="button" class=${toggle ? 'primary' : ''} aria-label=${label}
+                        title=${label} @click=${click} @keydown=${e => e.stopPropagation()}>
+                      <ha-icon aria-hidden="true" .icon=${'mdi:' + (play ? 'play' : c.icon)}></ha-icon>
+                      ${c.offset ? html`<span>${Math.abs(c.offset) === 120 ? '2 мин' : '30 с'}</span>` : ''}
+                    </button>`;
+                  };
                   return html`
-                    <div class="eyebrow">${active ? 'Jellyfin  /  ' + mode[entity.state] : 'Сейчас на экране'}</div>
-                    <div class="wave" aria-hidden="true">${bars.map((h, i) => html`
-                      <i style="height:${h}px; background:${100 * i < progress * bars.length ? '#c9bcff' : '#736fb1'}">
-                      </i>`)}</div>
-                    <div class="title">${title}</div>
-                    ${timed ? html`<div class="rail"><div style="width:${progress}%"></div></div>
-                      <div class="time">${time(pos)} / ${time(total)}</div>` : ''}`;
+                    <div class="heading">
+                      <span>Сейчас на экране</span>
+                      ${active ? html`<span class="mode">${mode[entity.state]}</span>` : ''}
+                    </div>
+                    <div class="feature">
+                      ${active ? html`<div class="poster" aria-hidden="true">
+                        <ha-icon icon="mdi:movie-open-outline"></ha-icon>
+                        ${poster ? html`<img alt="" src=${poster} @error=${e => e.target.hidden = true}
+                          @load=${e => e.target.hidden = false}>` : ''}
+                      </div>` : ''}
+                      <div class="info">
+                        ${active ? html`<div class="source">Jellyfin</div>` : ''}
+                        <div class="title">${title}</div>
+                        ${episode ? html`<div class="episode">${episode}</div>` : ''}
+                        ${timed ? html`<div class="rail"><div style="width:${100 * pos / total}%"></div></div>
+                          <div class="time"><span>${time(pos)}</span><span>${time(total)}</span></div>` : ''}
+                      </div>
+                    </div>
+                    ${active && id && entity.state !== 'buffering'
+                      ? html`<div class="controls" role="group" aria-label="Управление Jellyfin">
+                        ${variables.controls.map(control)}</div>` : ''}`;
                 ]]]
             extra_styles: |
-              .eyebrow {color:#d5caff; font-size:11px; font-weight:700; letter-spacing:1.3px; text-transform:uppercase}
-              .wave {height:64px; display:flex; align-items:center; gap:2.4%; margin:15px 0}
-              .wave i {width:2.35%; border-radius:5px}
-              .title {font-size:clamp(22px,6vw,30px); font-weight:700; line-height:1.2; overflow-wrap:anywhere}
-              .rail {height:4px; background:#66628f; border-radius:2px; margin:15px 0 8px}
-              .rail div {height:100%; background:#d4c7ff; border-radius:2px}
-              .time {font-size:13px; color:#e7e5ff}
+              #film {container-type:inline-size; text-align:left; color:#fafaff}
+              .heading,.feature,.time {display:flex; align-items:center; justify-content:space-between}
+              .heading {gap:6px; flex-wrap:wrap; color:#e3ddff; font-size:13px; font-weight:600}
+              .mode {font-size:12px; background:#14162b80; border-radius:20px; padding:5px 10px}
+              .feature {margin:16px 0 4px; gap:clamp(12px,5cqw,22px)}
+              .poster {flex:0 0 30%; aspect-ratio:2/3; position:relative; display:grid; place-items:center;
+                border-radius:12px; overflow:hidden; color:#d2c5ff; background:linear-gradient(135deg,#695e9d,#222544);
+                box-shadow:0 5px 14px #0d0a2444}
+              .poster img {position:absolute; inset:0; width:100%; height:100%; object-fit:cover}
+              .info {min-width:0; flex:1; overflow-wrap:anywhere}
+              .source {color:#cec3ff; text-transform:uppercase; font-size:11px; letter-spacing:1.5px; font-weight:700}
+              .title,.episode {display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:3; overflow:hidden}
+              .title {font-size:clamp(19px,6.5cqw,27px); font-weight:700; line-height:1.15; margin:6px 0}
+              .episode {color:#dddff6; font-size:13px; line-height:1.4; -webkit-line-clamp:2}
+              .rail {height:5px; background:#ffffff30; border-radius:4px; margin:17px 0 7px}
+              .rail div {height:100%; background:#d4c7ff; border-radius:inherit}
+              .time {font-size:12px; color:#d5d4ef; font-variant-numeric:tabular-nums}
+              .time span:first-child {color:white; font-weight:600}
+              .controls {display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px;
+                margin-top:18px; padding-top:14px; border-top:1px solid #ffffff21}
+              .controls button {display:flex; flex-direction:column; justify-content:center; align-items:center;
+                min-width:0; height:54px; padding:0; background:#ffffff0e; color:#efebff; cursor:pointer;
+                border:none; border-radius:15px; pointer-events:auto; touch-action:manipulation; --control-size:23px}
+              #film ha-icon {width:var(--control-size,26px); height:var(--control-size,26px); flex:none;
+                margin:0; pointer-events:none; --mdc-icon-size:var(--control-size,26px)}
+              .controls span {font-size:11px; line-height:13px; font-weight:600; margin:0}
+              .controls .primary {background:#c9bcff; color:#18162a; --control-size:28px}
+              .controls button:focus-visible {outline:2px solid currentColor; outline-offset:-3px}
+              .controls button:active {filter:brightness(1.35)}
+              @container (width < 294px) {
+                .controls {grid-template-columns:repeat(3,minmax(0,1fr))}
+                .controls button {height:46px}
+              }
             styles:
               grid:
                 - grid-template-areas: '"film"'
@@ -150,80 +228,12 @@ views:
               card:
                 - border-radius: 22px
                 - background: "linear-gradient(130deg, #393564, #162942)"
-                - padding: 20px
+                - padding: 16px
                 - white-space: normal
-                - text-align: left
               custom_fields:
                 film:
                   - width: 100%
                   - white-space: normal
-
-          - type: custom:button-card
-            template: key
-            grid_options: {columns: 8, rows: auto}
-            entity: media_player.jellyfin_rocktek_gx1
-            visibility: &active
-              - {condition: state, entity: binary_sensor.tv_ready, state: "on"}
-              - {condition: state, entity: sensor.tv_app, state: Jellyfin}
-              - condition: state
-                entity: media_player.jellyfin_rocktek_gx1
-                state: [playing, paused]
-            name: '[[[ return entity?.state === "paused" ? "Продолжить" : "Пауза"; ]]]'
-            icon: '[[[ return entity?.state === "paused" ? "mdi:play" : "mdi:pause"; ]]]'
-            styles:
-              card:
-                - background: "#c9bcff"
-                - color: "#18162a"
-              icon:
-                - color: "#18162a"
-            tap_action:
-              action: perform-action
-              perform_action: media_player.media_play_pause
-              target: {entity_id: media_player.jellyfin_rocktek_gx1}
-          - type: custom:button-card
-            template: key
-            name: Стоп
-            icon: mdi:stop
-            grid_options: {columns: 4, rows: auto}
-            visibility: *active
-            tap_action: {action: perform-action, perform_action: script.tv_jellyfin_stop}
-
-          - type: custom:button-card
-            template: skip
-            name: "−2 мин"
-            grid_options: &quarter {columns: 3, rows: auto}
-            visibility: *active
-            tap_action:
-              action: perform-action
-              perform_action: script.tv_jellyfin_seek
-              data: {offset: -120}
-          - type: custom:button-card
-            template: skip
-            name: "−30 с"
-            grid_options: *quarter
-            visibility: *active
-            tap_action:
-              action: perform-action
-              perform_action: script.tv_jellyfin_seek
-              data: {offset: -30}
-          - type: custom:button-card
-            template: skip
-            name: "+30 с"
-            grid_options: *quarter
-            visibility: *active
-            tap_action:
-              action: perform-action
-              perform_action: script.tv_jellyfin_seek
-              data: {offset: 30}
-          - type: custom:button-card
-            template: skip
-            name: "+2 мин"
-            grid_options: *quarter
-            visibility: *active
-            tap_action:
-              action: perform-action
-              perform_action: script.tv_jellyfin_seek
-              data: {offset: 120}
 
           - type: custom:button-card
             template: key
@@ -262,7 +272,12 @@ views:
             icon: mdi:play-circle
             visibility:
               - condition: not
-                conditions: *active
+                conditions:
+                  - {condition: state, entity: binary_sensor.tv_ready, state: "on"}
+                  - {condition: state, entity: sensor.tv_app, state: Jellyfin}
+                  - condition: state
+                    entity: media_player.jellyfin_rocktek_gx1
+                    state: [playing, paused, buffering]
             label: |
               [[[
                 const title = entity?.state;
