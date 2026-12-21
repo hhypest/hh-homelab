@@ -69,6 +69,16 @@ def _closed_json(path: Path) -> dict:
     return data
 
 
+def order_user(state: Path):
+    path = state / "requests.json"
+    if not os.path.lexists(path):
+        return None
+    data = _closed_json(path)
+    if set(data) != {"user_id"} or type(data["user_id"]) is not int or data["user_id"] <= 1:
+        raise ValueError("Неверный идентификатор Seerr")
+    return data["user_id"]
+
+
 def load_account(state: Path) -> dict | None:
     path = state / "seerr.json"
     if not os.path.lexists(path):

@@ -1,4 +1,4 @@
-"""Поиск в локальном Seerr. Запись разрешена только для входа в сеанс."""
+"""Поиск в локальном Seerr. Вход, поиск и однократная отправка подтверждённой заявки."""
 
 import re
 import time
@@ -90,6 +90,7 @@ class Catalog:
         self.lock = Lock()
         self.genres = {}
         self.library = None
+        self.order_user = None
         self.seasons = {}
         self.retry_at = 0
 
@@ -124,14 +125,23 @@ class Catalog:
                 raise CatalogError(INVALID) from None
         raise CatalogError(UNAVAILABLE)
 
+    @property
+    def ordering(self):
+        return self.library is not None and type(self.order_user) is int and self.order_user > 1
+
     def _login(self):
         self.ready = False
         self._call("auth/local", login=True)
+        self._verify()
+
+    def _verify(self):
+        self.ready = False
         me = self._call("auth/me")
         if (
             not isinstance(me, dict)
             or type(me.get("permissions")) is not int
-            or me["permissions"] != 0
+            or me["permissions"] != (160 if self.order_user else 0)
+            or (self.order_user is not None and me.get("id") != self.order_user)
             or me.get("email") != self.account["email"]
             or type(me.get("id")) is not int
             or me["id"] <= 1
@@ -144,6 +154,58 @@ class Catalog:
             if not self.ready:
                 self._login()
             return self._call(path)
+
+    def submit(self, kind, ident, seasons):
+        """POST не повторяем даже при разрыве соединения после отправки."""
+        if (
+            not self.ordering
+            or kind not in ("movie", "tv")
+            or type(ident) is not int
+            or not 0 < ident < 10**10
+            or (kind == "tv") != bool(seasons)
+            or any(type(n) is not int or not 0 < n <= 9999 for n in seasons)
+            or len(seasons) > 40
+            or list(seasons) != sorted(set(seasons))
+        ):
+            raise CatalogError(DENIED)
+        payload = {"mediaType": kind, "mediaId": ident, "is4k": False}
+        if seasons:
+            payload["seasons"] = list(seasons)
+        with self.lock:
+            self._verify()
+            try:
+                response = self.request("POST", BASE + "request", json=payload)
+                if response.status_code in (409, 202):
+                    return "Заявка уже существует или выбранные сезоны недоступны для заказа."
+                if response.status_code in (400, 401, 403, 422, 429):
+                    return "Seerr отклонил заявку. Проверь права, ограничения и квоту."
+                if response.status_code == 201:
+                    result = response.json()
+                    rid = result["id"]
+                    status = result["status"]
+                    if (
+                        type(rid) is int
+                        and rid > 0
+                        and type(status) is int
+                        and result["media"]["tmdbId"] == ident
+                        and result["type"] == kind
+                        and result["is4k"] is False
+                    ):
+                        label = {
+                            1: "ожидает одобрения",
+                            2: "одобрена",
+                            3: "отклонена",
+                            4: "ошибка обработки",
+                            5: "завершена",
+                        }.get(status, "зарегистрирована")
+                        note = f"Заявка №{rid} в Seerr · {label}."
+                        if seasons:
+                            actual = sorted(s["seasonNumber"] for s in result["seasons"])
+                            note += " Сезоны в заявке — " + ", ".join(map(str, actual)) + "."
+                        return note
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                pass
+            return "Не удалось подтвердить результат. Проверь Seerr. Автоматического повтора не будет."
 
     def labels(self, kind):
         cached = self.genres.get(kind)

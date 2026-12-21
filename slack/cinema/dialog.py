@@ -7,6 +7,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import orders
 from .cards import catalog_page
 from .config import Config
 from .database import DATABASE, load_draft, reserve_event, save_draft
@@ -77,16 +78,18 @@ def identify(body: dict, config: Config, bot_user: str) -> Request | None:
         target = None
         if not isinstance(revision, str):
             return None
-        if action in {"cinema_detail", "cinema_check"}:
+        if action in {"cinema_detail", "cinema_check"} | orders.START.keys():
             parts = re.fullmatch(r"([a-f0-9]{24}):(tv|movie):([1-9][0-9]{0,9})", revision)
             if not parts:
                 return None
             revision, target = parts[1], (parts[2], parts[3])
-        if action in MUTATIONS | BROWSE and not re.fullmatch("[a-f0-9]{24}", revision):
+        if action in MUTATIONS | BROWSE | orders.ACTIONS and not re.fullmatch("[a-f0-9]{24}", revision):
             return None
         key = f"{action}:{stamp}"
         container = body["container"]
         if container.get("type") == "view":
+            if action in orders.ACTIONS:
+                return None
             view = body.get("view")
             if (
                 not isinstance(view, dict)
@@ -132,9 +135,12 @@ def handle(body: dict, config: Config, bot_user: str, state: Path, send, publish
             return
         revision, draft = load_draft(db, scope, now)
         changed = None
-        if request.action in MUTATIONS | BROWSE and request.revision != revision:
+        if request.action in MUTATIONS | BROWSE | orders.ACTIONS and request.revision != revision:
             note = STALE
+        elif request.action in orders.ACTIONS:
+            note = ""
         elif request.action in BROWSE:
+            db.execute("DELETE FROM checkout WHERE revision=?", (revision,))
             note = "" if catalog and draft.title else STALE
         else:
             changed, note = transition(draft, request.text, request.action)
@@ -155,7 +161,11 @@ def handle(body: dict, config: Config, bot_user: str, state: Path, send, publish
                 "Наличие видно в результатах поиска. Отправь название фильма или сериала. Заявки пока отключены.",
             )
     home = not request.channel
-    if catalog and draft.title and note in {"", "Текущий запрос"}:
+    if orders.enabled(catalog):
+        note = note.replace("Заявки пока отключены.", "Заказать можно из результатов в личном диалоге.")
+    if request.action in orders.ACTIONS and not note:
+        page = orders.order_page(catalog, config, state, scope, request, draft)
+    elif catalog and draft.title and note in {"", "Текущий запрос"}:
         page = catalog_page(
             catalog,
             draft,
@@ -174,7 +184,7 @@ def handle(body: dict, config: Config, bot_user: str, state: Path, send, publish
     elif not home and changed is None and note not in {"", STALE, "Текущий запрос"}:
         page = {"text": note}
     else:
-        page = render(draft, revision, note, home, search=bool(catalog))
+        page = render(draft, revision, note, home, search=bool(catalog), ordering=orders.enabled(catalog))
     if home:
         publish(user_id=config.owner_id, view=page)
         print("HH Cinema · главная обновлена", flush=True)

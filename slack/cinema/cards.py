@@ -2,6 +2,7 @@
 
 import re
 
+from . import orders
 from .availability import UNKNOWN, annotate
 from .menu import KINDS, buttons, plain
 from .seerr import CatalogError, clean, names, year
@@ -101,13 +102,16 @@ def catalog_page(catalog, draft, revision, target, limit, home, fresh=False):
         card = section(row, detail)
         blocks.extend([{"type": "divider"}, card])
         summary.append(card["text"]["text"])
+        value = f"{revision}:{row['mediaType']}:{row['id']}"
+        order = orders.offer(row) if not home and orders.enabled(catalog) else None
         if detail:
             overview = clean(row.get("overview"), 900)
             if overview:
                 blocks.append({"type": "section", "text": plain(overview)})
+            if order:
+                blocks.append(buttons([order], value))
         else:
-            value = f"{revision}:{row['mediaType']}:{row['id']}"
-            blocks.append(buttons(["cinema_detail"], value))
+            blocks.append(buttons(["cinema_detail"] + ([order] if order else []), value))
     blocks.append({"type": "divider"})
     if detail:
         if retry:
@@ -117,12 +121,10 @@ def catalog_page(catalog, draft, revision, target, limit, home, fresh=False):
         controls = ["cinema_retry"] if not rows or retry else []
         controls += ["cinema_any"] if draft.kind else ["cinema_movie", "cinema_tv"]
     blocks.append(buttons([*controls, "cinema_new", "cinema_cancel"], revision))
-    blocks.append(
-        {
-            "type": "context",
-            "elements": [plain("Наличие по Jellyfin · Заявки и загрузки отключены" if enabled else NOTICE)],
-        }
-    )
+    notice = "Наличие по Jellyfin · Заявки и загрузки отключены" if enabled else NOTICE
+    if orders.enabled(catalog):
+        notice = "Наличие по Jellyfin · Заказ только после подтверждения в личном диалоге"
+    blocks.append({"type": "context", "elements": [plain(notice)]})
     if home:
         blocks.append(buttons(["cinema_help", "cinema_refresh"], revision))
         return {"type": "home", "callback_id": "cinema_home", "blocks": blocks}

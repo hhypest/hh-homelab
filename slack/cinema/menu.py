@@ -20,6 +20,14 @@ NOTICE = "Пока доступна подготовка запроса. Пои�
 STALE = "Эта кнопка устарела. Текущий запрос не изменён."
 KINDS = {"movie": "Фильм", "tv": "Сериал", "": "Фильм или сериал"}
 BUTTONS = {
+    "cinema_order": "Заказать",
+    "cinema_choose": "Выбрать сезоны",
+    "cinema_all": "Все вышедшие",
+    "cinema_first": "Первый доступный",
+    "cinema_review": "К подтверждению",
+    "cinema_confirm": "Подтвердить",
+    "cinema_edit": "Изменить сезоны",
+    **{f"cinema_pick_{i}": str(i) for i in range(40)},
     "cinema_detail": "Подробнее",
     "cinema_check": "Проверить снова",
     "cinema_back": "К результатам",
@@ -103,8 +111,10 @@ def buttons(names: list[str], revision: str) -> dict:
     return {"type": "actions", "elements": elements}
 
 
-def render(draft: Draft, revision: str, note: str, home: bool, search=False) -> dict:
+def render(draft: Draft, revision: str, note: str, home: bool, search=False, ordering=False) -> dict:
     notice = "Поиск в Seerr · До пяти вариантов · Заявки и скачивания отключены" if search else NOTICE
+    if ordering:
+        notice = "Поиск Seerr · Наличие по Jellyfin · Заявка только после подтверждения в личном диалоге"
     active = draft != Draft()
     title = "Твой запрос" if active else "Что посмотрим сегодня?"
     heading = "🎟️ HH Cinema" if home or active or note else "🎟️ Добро пожаловать в HH Cinema!"

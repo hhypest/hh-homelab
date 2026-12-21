@@ -33,6 +33,11 @@ def initialize(db: sqlite3.Connection) -> None:
             "scope TEXT NOT NULL, revision TEXT NOT NULL, expires INTEGER NOT NULL, "
             "kind TEXT NOT NULL, title TEXT NOT NULL, year INTEGER)"
         )
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS checkout (id INTEGER PRIMARY KEY CHECK(id=1), "
+            "revision TEXT NOT NULL, expires INTEGER NOT NULL, data TEXT NOT NULL)"
+        )
+        db.execute("SELECT revision, expires, data FROM checkout LIMIT 0")
         db.execute("SELECT scope, revision, expires, kind, title, year FROM draft LIMIT 0")
 
 
@@ -53,6 +58,7 @@ def load_draft(db: sqlite3.Connection, scope: str, now: int) -> tuple[str, Draft
 
 
 def save_draft(db: sqlite3.Connection, scope: str, draft: Draft, expires: int) -> str:
+    db.execute("DELETE FROM checkout")
     revision = secrets.token_hex(12)
     db.execute(
         "INSERT OR REPLACE INTO draft (id, scope, revision, expires, kind, title, year) VALUES (1, ?, ?, ?, ?, ?, ?)",
@@ -82,6 +88,7 @@ def heartbeat(db: sqlite3.Connection, now: int, *, ready: bool = True) -> None:
         db.execute("PRAGMA secure_delete = ON")
         db.execute("DELETE FROM events WHERE expires <= ?", (now,))
         db.execute("DELETE FROM draft WHERE expires <= ?", (now,))
+        db.execute("DELETE FROM checkout WHERE expires <= ?", (now,))
         if ready:
             db.execute("INSERT OR REPLACE INTO health (id, updated) VALUES (1, ?)", (now,))
         else:

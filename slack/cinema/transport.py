@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 from threading import Event
 
-from .config import Config, Credentials, load_account
+from .config import Config, Credentials, load_account, order_user
 from .database import heartbeat
 from .dialog import handle
 from .jellyfin import connect_library
@@ -77,6 +77,7 @@ def serve(config: Config, state: Path, credentials: Credentials, db: sqlite3.Con
         if account:
             catalog = connect_catalog(account)
             catalog.library = connect_library(state)
+            catalog.order_user = order_user(state)
         handler = connect(config, state, credentials, catalog)
         last_ok = time.monotonic()
         previous = None

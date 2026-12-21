@@ -10,7 +10,7 @@ from contextlib import closing
 from pathlib import Path
 from threading import Event
 
-from .config import STATE, load_account, load_config, load_credentials, load_library
+from .config import STATE, load_account, load_config, load_credentials, load_library, order_user
 from .database import DATABASE, INTERVAL, heartbeat, initialize
 from .transport import serve
 
@@ -22,8 +22,9 @@ def run(state: Path, stop: Event, *, once: bool = False) -> int:
         if credentials:
             load_account(state)
             load_library(state)
+            order_user(state)
     except (OSError, ValueError, RecursionError):
-        print("HH Cinema · проверьте config.json, secrets.json, seerr.json, jellyfin.json", file=sys.stderr)
+        print("HH Cinema · проверьте config.json и закрытые файлы интеграций", file=sys.stderr)
         return 1
     try:
         with closing(sqlite3.connect(state / DATABASE)) as db:
