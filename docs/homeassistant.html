@@ -13,6 +13,7 @@
 <aside><nav aria-label="Справочник">
 <strong>Выбор схемы</strong>
 <a href="index.html">С чего начать</a>
+<a href="prepare.html">Подготовка</a>
 <a href="overview.html">Архитектура</a>
 <a href="portability.html">Платформы NAS</a>
 <a href="podman.html">Мини-ПК и Podman</a>
@@ -43,6 +44,7 @@
 </nav>
 <section id="setup">
 <h2>Запуск на Docker</h2>
+<p class="note">Сначала проверьте <a href="prepare.html#profiles">состав наблюдения</a>. При установке только HA, без Slack или на другой модели NAS потребуется адаптация базовых пакетов до запуска.</p>
 <p>На одном узле нужны <code>homeassistant/compose.yaml</code>, каталог <code>config</code> и локальные значения переменных. Для другого NAS сначала изучите <a href="portability.html#monitoring">замену датчиков DSM</a>. Для Podman нужен <a href="podman.html#ha">другой источник метрик</a>.</p>
 <p>Из корня клона подготовьте файлы только при первом запуске. Если они уже существуют, сохраните рабочие значения.</p>
 <pre><code class="language-sh">cd homeassistant

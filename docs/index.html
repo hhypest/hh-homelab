@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Домашний медиасервер · hh-homelab</title>
-<meta name="description" content="Выберите, где будут работать приложения и где будут храниться видео. От этого зависят права доступа, способ импорта и поведение системы при недоступности NAS.">
+<title>С чего начать · hh-homelab</title>
+<meta name="description" content="Выберите платформу и сервисы. Маршрут покажет, как подготовить сервер для медиатеки, Home Assistant или обоих проектов.">
 <link rel="stylesheet" href="site.css">
+<script src="route.js" defer></script>
 </head>
 <body>
 <header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
@@ -13,6 +14,7 @@
 <aside><nav aria-label="Справочник">
 <strong>Выбор схемы</strong>
 <a aria-current="page" href="index.html">С чего начать</a>
+<a href="prepare.html">Подготовка</a>
 <a href="overview.html">Архитектура</a>
 <a href="portability.html">Платформы NAS</a>
 <a href="podman.html">Мини-ПК и Podman</a>
@@ -27,8 +29,8 @@
 </nav></aside>
 <main>
 <div class="eyebrow">Справочник</div>
-<h1>Домашний медиасервер</h1>
-<p class="lead">Выберите, где будут работать приложения и где будут храниться видео. От этого зависят права доступа, способ импорта и поведение системы при недоступности NAS.</p>
+<h1>С чего начать</h1>
+<p class="lead">Выберите платформу и сервисы. Маршрут покажет, как подготовить сервер для медиатеки, Home Assistant или обоих проектов.</p>
 
 <nav aria-label="На странице">
 <a href="#designs">Где запустить сервисы</a>
@@ -37,12 +39,60 @@
 </nav>
 <section id="designs">
 <h2>Где запустить сервисы</h2>
-<div class="grid">
-<a class="card" href="media-stack.html"><b>Synology с Docker</b><span>Контейнеры и файлы на одном NAS. Подходит для первого запуска по готовым Compose-файлам.</span><small>Запустить медиатеку →</small></a>
-<a class="card" href="portability.html"><b>Другой NAS</b><span>QNAP, TrueNAS или собственный Linux-сервер. Сравните права, файловые системы и мониторинг.</span><small>Сопоставить платформы →</small></a>
-<a class="card" href="podman.html"><b>Мини-ПК + NAS</b><span>Linux и Podman на мини-ПК. Базы и кэш рядом с приложениями, видео на сетевом томе.</span><small>Разобрать схему →</small></a>
+<div class="planner">
+<form id="choices" hidden>
+<fieldset>
+<legend>Платформа</legend>
+<label><input type="radio" name="platform" value="synology" checked>Synology</label>
+<label><input type="radio" name="platform" value="qnap">QNAP</label>
+<label><input type="radio" name="platform" value="tos">TerraMaster</label>
+<label><input type="radio" name="platform" value="xpenology">XPEnology</label>
+<label><input type="radio" name="platform" value="truenas">TrueNAS</label>
+<label><input type="radio" name="platform" value="podman">Linux и Podman</label>
+</fieldset>
+<fieldset>
+<legend>Что установить</legend>
+<label><input type="radio" name="stack" value="both" checked>Оба проекта</label>
+<label><input type="radio" name="stack" value="media">Медиастек</label>
+<label><input type="radio" name="stack" value="ha">Home Assistant</label>
+</fieldset>
+<fieldset id="library">
+<legend>Медиатека</legend>
+<label><input type="radio" name="library" value="new" checked>С нуля</label>
+<label><input type="radio" name="library" value="existing">Уже есть видео</label>
+</fieldset>
+<button type="button" class="jump">К маршруту ↓</button>
+</form>
+<div id="guide" tabindex="-1">
+<div class="route-head">
+<div class="eyebrow">Маршрут установки</div>
+<h3 id="selection" aria-live="polite">Выберите подходящий вариант ниже</h3>
 </div>
-<p><strong>Готовая конфигурация</strong> рассчитана на Docker Compose v2 на одном узле. Перенос на другой NAS и запуск через Podman описаны как варианты адаптации. В репозитории пока нет проверенных модулей Quadlet или автоматического установщика для этих платформ.</p>
+<div class="directions">
+<p data-platform="synology"><b>Synology · исходная схема</b>Пример для DS725+ с DSM 7. Проверьте Container Manager, номер тома и <a href="portability.html#paths">пути общих папок</a>.</p>
+<p data-platform="qnap"><b>QNAP · требуется адаптация</b>Для QTS или QuTS hero проверьте в <a href="portability.html#platforms">Container Station</a> каталог проекта, передачу переменных и доступ к относительным путям. Сверьте ACL.</p>
+<p data-platform="tos"><b>TerraMaster · глава в плане</b>Запишите версию TOS. Проверьте наличие контейнерной среды и возможность передать полную папку проекта. <a href="roadmap.html#platform-guides">Что предстоит проверить</a>.</p>
+<p data-platform="xpenology"><b>XPEnology · глава в плане</b>Для уже установленной DSM сверьте доступность пакетов, нумерацию дисков и поддержку образов. Предположения для DS725+ требуют <a href="roadmap.html#platform-guides">отдельной проверки</a>.</p>
+<p data-platform="truenas"><b>TrueNAS · требуется адаптация</b>Проверьте поддержку <a href="portability.html#platforms">Apps или Linux-VM</a> в своей версии. Различайте пути набора данных ZFS на NAS и точки монтирования внутри гостевой системы.</p>
+<p data-platform="podman"><b>Мини-ПК и NAS · проект развёртывания</b>Приложения и базы остаются на SSD. Для запуска нужны <a href="podman.html#lifecycle">модули Quadlet</a>. В справочнике есть пример, полный набор ещё не готов.</p>
+<ol>
+<li><b>Подготовить узел</b>Сверьте <a href="prepare.html#hardware">оборудование</a>, <a href="prepare.html#layout">размещение</a> и <a href="prepare.html#source">версию файлов</a>.</li>
+<li data-platform="podman" data-stack="media both"><b>Подключить хранилище</b>Проверьте <a href="podman.html#mount">экспорт NFS или SMB</a> до создания каталогов. После подготовки папок выполните <a href="podman.html#probe">проверку импорта</a>.</li>
+<li data-library="new"><b>Создать пустую медиатеку</b>Рассчитайте <a href="prepare.html#storage">запас места</a>. Подготовьте <a href="prepare.html#fresh">дерево данных</a>.</li>
+<li data-library="existing"><b>Подключить готовую коллекцию</b>Сначала <a href="prepare.html#existing">сверьте исходные файлы</a>. Оставьте автоматическую замену выключенной.</li>
+<li><b>Проверить доступ</b>Определите <a href="prepare.html#access">права процессов</a> и <a href="prepare.html#network">свободные порты</a>.</li>
+<li data-runtime="compose"><b>Сверить настройки Docker</b>Подготовьте <a href="prepare.html#environment">окружение и секреты</a>. Проверьте <a href="prepare.html#profiles">состав мониторинга</a> и <a href="prepare.html#verify">разбор Compose</a> без запуска.</li>
+<li data-stack="both media" data-runtime="compose"><b>Медиастек</b>После проверки совместимости переходите к <a href="media-stack.html#data">настройке сервисов</a> и <a href="media-stack.html#import">первому импорту</a>.</li>
+<li data-stack="both ha" data-runtime="compose"><b>Home Assistant</b>До <a href="homeassistant.html#setup">первого запуска</a> сверьте <a href="portability.html#monitoring">датчики платформы</a>. <span data-stack="ha">Для автономного HA <a href="prepare.html#profiles">базовые пакеты требуют адаптации</a>.</span><span data-stack="both">Сначала проверьте медиасервисы, затем подключите <a href="homeassistant.html#monitor">наблюдение</a>.</span></li>
+<li data-stack="media both" data-platform="podman"><b>Медиастек на мини-ПК</b>Сопоставьте <a href="podman.html#storage">пути загрузок и импорта</a>. Проверьте <a href="podman.html#lifecycle">зависимость запуска от тома</a> до подключения библиотеки.</li>
+<li data-stack="ha both" data-platform="podman"><b>Home Assistant на мини-ПК</b>Оставьте конфигурацию локально. Подберите <a href="podman.html#ha">метрики без Docker API</a> и проверьте запуск HA при отключённом NAS.</li>
+<li data-runtime="compose"><b>Проверить результат</b>Сверьте состояние после перезапуска. При сбое откройте <a href="logs.html#symptoms">диагностику</a>.</li>
+<li data-platform="podman"><b>Проверить восстановление</b>Оцените последствия потери NAS до <a href="podman.html#migration">переноса и отката</a>.</li>
+</ol>
+</div>
+</div>
+</div>
+<p class="route-help">Полные главы для конкретных устройств готовятся <a href="roadmap.html#platform-guides">поэтапно</a>. Здесь собраны доступные сегодня материалы. <a href="prepare.html">Открыть всю подготовку</a>.</p>
 </section>
 <section id="tasks">
 <h2>Что вы хотите сделать</h2>
@@ -91,7 +141,7 @@
 </section>
 <section id="scope">
 <h2>Что входит в репозиторий</h2>
-<p>Медиастек и Home Assistant можно запускать независимо. Профиль Slack добавляет очередь доставки. Поддержка телевизора, Алисы и внешнего контроля включается отдельно. <a href="changelog.html">История версий</a> отделяет выпуски от <a href="roadmap.html">разработки</a>.</p>
+<p>Два проекта Compose запускаются отдельно. Для автономного Home Assistant сначала сверьте <a href="prepare.html#profiles">зависимости базового профиля</a>. Профиль Slack добавляет очередь доставки. Поддержка телевизора, Алисы и внешнего контроля включается отдельно. <a href="changelog.html">История версий</a> отделяет выпуски от <a href="roadmap.html">разработки</a>.</p>
 <blockquote>
 <p>В клоне нет пользователей, паролей, истории просмотра и файлов медиатеки. Перед переносом работающего сервера определите, где лежат <a href="overview.html#state">данные каждого приложения</a>.</p>
 </blockquote>

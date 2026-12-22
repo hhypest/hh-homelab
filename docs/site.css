@@ -68,3 +68,37 @@ td,th{min-width:119px;padding:10px}
 
 .release { font-size: .94rem }
 .kicker { display: inline; font-variant-numeric: tabular-nums }
+
+/* Выбор маршрута на стартовой странице */
+.planner{display:grid;gap:20px;align-items:start}
+.planner [hidden]{display:none}
+#choices,#guide{border:1px solid var(--line);border-radius:16px;background:var(--panel);min-width:0}
+#choices{padding:18px}
+#choices fieldset{border:0;padding:0;margin:0;min-width:0}
+#choices fieldset+fieldset{margin-top:18px}
+#choices legend{font-size:12px;font-weight:750;letter-spacing:.1em;text-transform:uppercase;color:var(--teal);margin-bottom:6px}
+#choices label{display:flex;align-items:center;gap:9px;padding:7px 9px;min-height:44px;border-radius:8px;cursor:pointer;font-size:15px;font-weight:550}
+#choices input{margin:0;width:17px;height:17px;accent-color:var(--teal)}
+#choices label:hover,#choices label:has(:checked){background:var(--wash);color:var(--teal)}
+.jump{width:100%;min-height:44px;border:none;margin-top:14px;border-radius:8px;font:inherit;font-weight:650;background:var(--nav);color:#fff;cursor:pointer}
+#guide{scroll-margin-top:1em}
+.route-head{background:#163f44;color:#fff;border-radius:15px 15px 0 0;padding:19px 24px}
+.route-head .eyebrow{color:#a1edd2}
+.route-head h3{font-size:22px;margin:7px 0 0}
+.directions{padding:0 24px 8px;font-size:15px}
+.directions b{display:block;color:var(--ink);font-size:17px;margin-bottom:3px}
+.directions p,.directions li{line-height:1.5;color:var(--muted);margin:0;padding:15px 0}
+.directions ol{list-style:none;counter-reset:stage;margin:0;padding:0}
+.directions li{counter-increment:stage;position:relative;padding-left:42px;border-top:1px solid var(--line)}
+.directions li::before{position:absolute;left:0;content:counter(stage,decimal-leading-zero);border-radius:8px;background:var(--wash);color:var(--teal);font-size:14px;line-height:30px;font-weight:700;text-align:center;width:31px}
+.route-help{font-size:15px;color:var(--muted)}
+@media(min-width:1060px),(min-width:720px) and (max-width:850px){
+.planner:has(#choices:not([hidden])){grid-template-columns:235px minmax(0,1fr)}
+}
+@media(max-width:719px),(min-width:851px) and (max-width:1059px){
+#choices fieldset:not([hidden]){display:flex;flex-wrap:wrap;column-gap:4px}
+#choices label{padding:6px;gap:6px}
+#choices,.route-head{padding:15px}
+.directions{padding-inline:15px}
+}
+@media print{#choices{display:none}.planner{display:block}.route-head,.route-head .eyebrow{color:inherit;background:none}}
