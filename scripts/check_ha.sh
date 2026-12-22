@@ -34,6 +34,17 @@ home_elevation: 0
 slack_webhook_url: "http://127.0.0.1:8796/homeassistant/test"
 slack_emergency_url: "https://example.invalid/test"
 EOF
+    # Первый запуск на DSM без пакетов проекта. Рабочие файлы NAS здесь недоступны.
+    cp configuration.yaml /tmp/full.yaml
+    cp secrets.yaml /tmp/full-secrets.yaml
+    sed -i "s/^  packages: !include_dir_merge_named profiles$/  # packages: !include_dir_merge_named profiles/" configuration.yaml
+    grep -q "^  # packages: !include_dir_merge_named profiles$" configuration.yaml
+    sed -i "/^slack_/d" secrets.yaml
+    echo "HA standalone"
+    python3 -m homeassistant --script check_config --fail-on-warnings -c /config
+    cp /tmp/full.yaml configuration.yaml
+    cp /tmp/full-secrets.yaml secrets.yaml
+
     # Проверяем реестр действий на той же версии HA. Вызовов к NAS нет.
     mkdir -p custom_components
     ln -s ../local_integrations/hh_dsm_monitor custom_components/hh_dsm_monitor

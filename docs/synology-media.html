@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Медиастек на Synology · hh-homelab</title>
+<meta name="description" content="От пустой папки на NAS до первого фильма в Jellyfin. Существующую коллекцию подключим отдельно, после сверки путей.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
+<div class="layout">
+<aside><nav aria-label="Справочник">
+<strong>Выбор схемы</strong>
+<a href="index.html">С чего начать</a>
+<a href="prepare.html">Подготовка</a>
+<a href="overview.html">Архитектура</a>
+<a href="portability.html">Платформы NAS</a>
+<a href="podman.html">Мини-ПК и Podman</a>
+<a href="synology.html">Synology DSM</a>
+<a aria-current="page" href="synology-media.html">Медиастек на DSM</a>
+<a href="synology-homeassistant.html">Home Assistant на DSM</a>
+<strong>Сервисы</strong>
+<a href="media-stack.html">Медиатека</a>
+<a href="homeassistant.html">Home Assistant</a>
+<a href="slack.html">Slack</a>
+<strong>Эксплуатация</strong>
+<a href="logs.html">Журналы и сбои</a>
+<a href="roadmap.html">Планы</a>
+<a href="changelog.html">История версий</a>
+</nav></aside>
+<main>
+<div class="eyebrow">Установка · Synology DSM 7</div>
+<h1>Медиастек на Synology</h1>
+<p class="lead">От пустой папки на NAS до первого фильма в Jellyfin. Существующую коллекцию подключим отдельно, после сверки путей.</p>
+<p class="note"><strong>Проверено на работающем DS725+.</strong> Сверены версии, права, монтирования и ответы сервисов. Инструкция для чистой установки подготовлена по этим данным. Повторная установка на пустой NAS не проводилась.</p>
+<nav aria-label="На странице">
+<a href="#state">Рабочая папка и владельцы</a>
+<a href="#data">Данные и окружение</a>
+<a href="#launch">Первый запуск</a>
+<a href="#verify">Проверка приложений</a>
+<a href="#import">Первый файл в Jellyfin</a>
+<a href="#profiles">Уведомления и HH Cinema</a>
+<a href="#trouble">Диагностика</a>
+<a href="#restore">Обновление и восстановление</a>
+</nav>
+<section id="state">
+<h2>Рабочая папка и владельцы</h2>
+<p>Сначала выполните <a href="synology.html#files">подготовку Synology</a>. Примеры рассчитаны на новый проект, управление по SSH и стандартные порты. В командах замените том и имя пользователя. После каждого перехода сверяйте <code>pwd</code>. Если папка приложения уже содержит настройки, переходите к <a href="#restore">обновлению</a>.</p>
+<pre><code class="language-sh">cd /volume1/docker/hh-homelab/media
+pwd
+id mediauser
+ls -la
+</code></pre>
+<p>Рядом с <code>compose.yaml</code> должен быть <code>.env.example</code>. Из корня репозитория выполните <a href="prepare.html#media-env">копирование образца</a> и вернитесь в <code>media</code>. Для SSH-пользователя с доступом к Docker через sudo добавляйте <code>sudo</code> перед командами Docker во всех связанных разделах.</p>
+<p>В новом проекте проверьте, что <code>config</code>, <code>watch</code> и <code>cache</code> ещё не созданы. Подставьте имя своей группы вместо <code>media_apps</code>. Блок остановится при существующих путях, включая символьные ссылки.</p>
+<pre><code class="language-sh">(
+  set -eu
+  test -f compose.yaml
+  test -f .env.example
+  for dir in config watch cache; do
+    test ! -e "$dir" &amp;&amp; test ! -L "$dir" || exit 1
+  done
+  umask 077
+  mkdir -p config/qbittorrent config/prowlarr config/radarr config/sonarr
+  mkdir -p config/jellyfin config/seerr cache/jellyfin watch
+  sudo chown mediauser:media_apps config/qbittorrent config/prowlarr config/radarr config/sonarr config/jellyfin cache/jellyfin watch
+  sudo chown 1000:1000 config/seerr
+  sudo ls -ldn config/* cache/jellyfin watch
+)
+</code></pre>
+<p>Сверьте числовых владельцев с <code>id</code>. Цель для закрытых каталогов конфигурации — режим 700 без доступа посторонних. При наследовании ACL проверьте итоговые разрешения в File Station. В случае ошибки исправьте только новый каталог, где остановилась подготовка. К существующей библиотеке эти команды не применяются.</p>
+<p>Для образа <a href="https://docs.seerr.dev/getting-started/docker/">Seerr</a> каталог <code>config/seerr</code> должен быть доступен пользователю 1000 внутри контейнера как <code>/app/config</code>. У других приложений LinuxServer состояние монтируется в <code>/config</code>. У Jellyfin дополнительно есть <code>/cache</code>, у qBittorrent — <code>/watch</code>. Отдельные параметры PUID и PGID не управляют пользователем Seerr.</p>
+</section>
+<section id="data">
+<h2>Данные и окружение</h2>
+<p>На новом томе создайте <a href="prepare.html#fresh">пять папок</a> и назначьте права записи группе медиаприложений. При готовой коллекции используйте <a href="prepare.html#existing">режим сверки</a> и до проверки оставьте приложению доступ к готовым видео только на чтение. Разрешения на каталоги состояния нужны в обоих случаях.</p>
+<p>Откройте <code>media/.env</code> локальным редактором. Замените значения из образца. Не удаляйте остальные строки, включая переменные портов.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th scope="col">Поле</th><th scope="col">Как заполнить</th></tr></thead>
+<tbody>
+<tr><td>PUID, PGID</td><td>UID пользователя и GID выбранной группы из <a href="synology.html#ssh">вывода id</a>. Не копируйте числа с чужого NAS.</td></tr>
+<tr><td>UMASK, TZ</td><td>Для совместной работы группы обычно подходит 002. Укажите часовой пояс дома, например Europe/Moscow.</td></tr>
+<tr><td>MEDIA_ROOT</td><td>Общий родитель каталогов torrents и media, например <code>/volume1/data</code>. Проверьте его в File Station.</td></tr>
+<tr><td>NAS_HOST, BIND_ADDR</td><td>При размещении всех приложений на NAS укажите его закреплённый локальный IPv4 без протокола и порта в обоих полях.</td></tr>
+<tr><td>FLARESOLVERR_BIND_ADDR</td><td>Для одного узла сохраните 127.0.0.1. Prowlarr использует внутреннее имя контейнера.</td></tr>
+<tr><td>MEDIA_NETWORK</td><td>Сохраните media, если имя свободно. Для первого запуска оставьте дополнительные профили выключенными.</td></tr>
+</tbody></table></div>
+<p>qBittorrent, Radarr и Sonarr получают весь корень как <code>/data</code>. У Jellyfin монтирование заканчивается на <code>media:/data/media:ro</code>. Сверьте вручную существование реальных каталогов на томе. При опечатке Docker может создать пустой путь. Не запускайте сканирование до исправления.</p>
+</section>
+<section id="launch">
+<h2>Первый запуск</h2>
+<p>В каталоге <code>media</code> проверьте окружение без вывода секретов. Если на NAS уже есть контейнер с таким же именем, выясните, как он был создан.</p>
+<pre><code class="language-sh">sudo docker compose config -q
+sudo docker compose config --services
+sudo docker ps -a --format '{{.Names}}'
+</code></pre>
+<p>Первая команда при успехе молчит. Вторая на чистой установке должна показать семь имён — <code>qbittorrent</code>, <code>prowlarr</code>, <code>radarr</code>, <code>sonarr</code>, <code>flaresolverr</code>, <code>jellyfin</code>, <code>seerr</code>. Если уже появился обработчик или бот, проверьте <code>COMPOSE_PROFILES</code> и наличие настроек этих сервисов.</p>
+<p>Для графического запуска вернитесь в <a href="synology.html#manager">мастер проекта</a>, выберите папку media и после запуска переходите к проверке. При управлении по SSH выполните следующий блок один раз.</p>
+<pre><code class="language-sh">sudo docker compose pull &amp;&amp; sudo docker compose up -d
+sudo docker compose ps -a
+</code></pre>
+<p>Дождитесь запуска всех семи контейнеров. Первый старт qBittorrent может затянуться из-за загрузки VueTorrent. В разделе «Контейнер» откройте журнал qBittorrent, найдите временный пароль пользователя <code>admin</code> и сразу смените его в настройках веб-интерфейса. Не публикуйте журнал. <a href="https://docs.linuxserver.io/images/docker-qbittorrent/">Описание образа LinuxServer</a>.</p>
+</section>
+<section id="verify">
+<h2>Проверка приложений</h2>
+<p>Вместо учебного адреса введите IP из <code>BIND_ADDR</code>. При смене портов исправьте их здесь и в целях HA. Команды выводят только коды ответов.</p>
+<pre><code class="language-sh">host=192.0.2.10
+for target in 9080/ 9696/ping 7878/ping 8989/ping 8096/health 5055/api/v1/status; do
+  curl --noproxy '*' -sS --max-time 5 -o /dev/null -w "$target %{http_code}\n" "http://$host:$target"
+done
+curl --noproxy '*' -sS --max-time 5 -o /dev/null -w '8191 %{http_code}\n' http://127.0.0.1:8191/
+</code></pre>
+<p>На DS725+ все семь целей вернули 200. Ответ 000 означает, что HTTP-ответ не получен. Проверьте адрес и порт. При 401 или 403 выясните, какой сервис запросил авторизацию. Не отключайте защиту ради успешного кода.</p>
+<pre><code class="language-sh">sudo docker inspect --format '{{range .Mounts}}{{println .Destination .RW}}{{end}}' jellyfin
+sudo docker compose exec -T radarr ls -ld /data/torrents/movies /data/media/movies
+sudo docker compose exec -T sonarr ls -ld /data/torrents/tv /data/media/tv
+</code></pre>
+<p>У Jellyfin ожидается <code>/data/media false</code>, у конфигурации и кэша — true. Наличие папок подтверждает монтирование. Запись со стороны процесса проверьте на <a href="prepare.html#probe">контрольном образце</a> и при импорте. Если библиотека смонтирована для записи в Jellyfin, остановите его и исправьте путь до продолжения.</p>
+</section>
+<section id="import">
+<h2>Первый файл в Jellyfin</h2>
+<ol>
+<li>Откройте в браузере <code>http://адрес-NAS:8096</code>. Задайте язык, создайте администратора Jellyfin и отдельный профиль просмотра. Для локальной установки оставьте удалённый доступ выключенным. Создайте типы библиотек «Фильмы» и «Сериалы» с путями <code>/data/media/movies</code> и <code>/data/media/tv</code>.</li>
+<li>На пустой установке положите собственный тестовый файл в отдельную папку фильма через File Station. На существующей библиотеке сравните год, названия, сезоны и количество серий. Проверьте воспроизведение, звук и остановку на клиенте.</li>
+<li>Откройте интерфейсы qBittorrent на 9080, Prowlarr на 9696, Radarr на 7878 и Sonarr на 8989. Настройте уникальные пароли. В загрузчике задайте временную папку <code>/data/torrents/incomplete</code>, категории movies и tv с каталогами <code>/data/torrents/movies</code> и <code>/data/torrents/tv</code>.</li>
+<li>После сверки разрешите запись группе медиаприложений в целевые папки. В Radarr и Sonarr задайте соответствующие корни готовых видео. В Settings → Download Clients добавьте qBittorrent по имени <code>qbittorrent</code> на 9080, укажите категорию и проверьте Test. Для импорта имеющихся файлов используйте <a href="media-stack.html#import">Library Import без автопоиска и замены</a>.</li>
+<li>В Prowlarr добавьте Radarr и Sonarr через Settings → Apps с их API-ключами. В Seerr на 5055 подключите Jellyfin и оба менеджера. Используйте <a href="media-stack.html#addresses">внутренние адреса</a> в сети media. Для первой проверки сохраните ручное одобрение. <a href="media-stack.html#requests">Порядок связки и проверки заявок</a>.</li>
+</ol>
+<p>Если названия или номера повторяются, прервите массовый импорт и проверьте <a href="media-stack.html#downloads">нумерацию новых файлов</a>. Успешный результат — нужный файл воспроизводится, у менеджера правильный путь и загрузчик видит исходный файл.</p>
+</section>
+<section id="profiles">
+<h2>Уведомления и HH Cinema</h2>
+<p>Оба профиля включаются отдельно. Для каждого создайте закрытый каталог в <code>media/config</code> с владельцем PUID:PGID и режимом 700. Файлы конфигурации и токены храните с режимом 600. Для обоих контейнеров каталог состояния внутри называется <code>/state</code>.</p>
+<ol>
+<li>Создайте <code>config/slack</code>. Пройдите <a href="slack.html#queue">настройку очереди</a>, проверьте наличие <code>config/slack/config.json</code> и исходников <code>../slack/notifier</code>, смонтированных как <code>/app/notifier</code>. Если мастер запускал оператор DSM, до запуска контейнера проверьте владельца файла и каталога через <code>sudo ls -ldn config/slack config/slack/config.json</code>. При необходимости для новой установки задайте <code>sudo chown mediauser:media_apps config/slack config/slack/config.json</code>, подставив свои имена. Сохраните <code>COMPOSE_PROFILES=slack</code> в .env, если очередь нужна постоянно. Проверка доставки в канал отправляет реальное сообщение.</li>
+<li>Для бота сначала проверьте наличие каталога <code>../slack/cinema</code> в своей версии. На новой установке подготовьте <code>config/hh-cinema</code> и начальный файл по примеру ниже. В общей инструкции пропустите повторное создание каталога. Затем выполните <a href="slack.html#cinema">автономную проверку</a>, <a href="slack.html#cinema-app">установку приложения</a> и <a href="slack.html#cinema-socket">подключение Socket Mode</a>. Публиковать входящий порт бота не требуется.</li>
+</ol>
+<p>Только для нового бота выполните этот блок под оператором DSM в каталоге media. Замените пользователя и группу. В уже настроенной системе не перезаписывайте config.json. После переноса закрытых файлов сверьте их владельца и разрешения.</p>
+<pre><code class="language-sh">(
+  set -eu
+  umask 077
+  test -f ../slack/cinema/config.example.json
+  mkdir -m 700 config/hh-cinema
+  cp ../slack/cinema/config.example.json config/hh-cinema/config.json
+  sudo chown mediauser:media_apps config/hh-cinema config/hh-cinema/config.json
+)
+</code></pre>
+<p>Команды ниже запускайте из <code>media</code> только для уже настроенного профиля. Если выполнили запуск по ссылкам, достаточно проверить состояние.</p>
+<pre><code class="language-sh">sudo docker compose --profile slack up -d --no-deps slack-notifier
+curl -fsS --max-time 5 http://127.0.0.1:8796/health
+</code></pre>
+<pre><code class="language-sh">sudo docker compose --profile cinema up -d --no-deps --build hh-cinema
+sudo docker compose --profile slack --profile cinema ps -a
+</code></pre>
+<p>С очередью ожидайте восемь медиаконтейнеров, с очередью и ботом — девять. В проверенной установке обычный <code>config --services</code> показывал восемь, а с обоими флагами девять. Список настроек и фактически запущенные контейнеры различаются. У обоих дополнительных сервисов проверьте состояние healthy. Для полного мониторинга переходите к <a href="synology-homeassistant.html">Home Assistant на Synology</a>.</p>
+</section>
+<section id="trouble">
+<h2>Диагностика</h2>
+<dl>
+<dt><strong>Seerr перезапускается, в журнале EACCES</strong></dt>
+<dd>Остановите только seerr, проверьте владельца и ACL у <code>config/seerr</code> и путь <code>/app/config</code>. Не меняйте владельца соседних каталогов.</dd>
+<dt><strong>Jellyfin показывает пустую библиотеку</strong></dt>
+<dd>Приостановите сканирование. Сверьте том DSM, регистр путей, MEDIA_ROOT и монтирование. Для исправления используйте прежние пути. Не удаляйте библиотеку.</dd>
+<dt><strong>Загрузка завершена, импорт не работает</strong></dt>
+<dd>В очереди менеджера проверьте категорию и возвращённый загрузчиком путь. У всех трёх приложений нужен один корень /data. Для диагностики проверьте ACL и свободное место.</dd>
+<dt><strong>Сборка HH Cinema не находит файлы</strong></dt>
+<dd>Проверьте версию проекта, соседний каталог slack и наличие исходников в рабочей папке. Для недоступных сервисов откройте <a href="logs.html#docker">журналы Docker</a>.</dd>
+</dl>
+</section>
+<section id="restore">
+<h2>Обновление и восстановление</h2>
+<p>Запишите рабочие версии и активные профили. Проверьте свободное место, остановите новые заявки и дождитесь завершения импорта. Для согласованной копии остановите выбранные контейнеры через DSM или Compose, сохраните .env, каталоги config, данные загрузчика, библиотеку и подготовьте <a href="synology.html#restore">прежнюю версию проекта</a>. Проверьте наличие файлов в копии.</p>
+<p>После сверки конфигурации обновляйте по одному сервису. Например, для Jellyfin из каталога media выполните следующие команды.</p>
+<pre><code class="language-sh">sudo docker compose config -q &amp;&amp; sudo docker compose pull jellyfin &amp;&amp; sudo docker compose up -d --no-deps jellyfin
+sudo docker compose ps jellyfin
+</code></pre>
+<p>Верните в работу остальные ранее остановленные сервисы с теми же профилями. Для обновления собранного локально бота нужен <code>--build</code>. При ошибке остановите затронутое приложение, верните прошлый образ, настройки и при миграции базы её совместимую копию. Повторите проверки HTTP, пользователя и воспроизведения. Не очищайте тома для устранения ошибки запуска.</p>
+<p><a href="synology.html">Вернуться к подготовке DSM</a> · <a href="synology-homeassistant.html">Настроить Home Assistant</a></p>
+</section>
+</main>
+</div>
+<footer>hh-homelab · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://github.com/hhypest/hh-homelab/blob/main/NOTICE.md">Лицензии</a> · <a href="https://github.com/hhypest/hh-homelab/releases">Выпуски</a> · <a href="https://github.com/hhypest/hh-homelab/issues">Сообщить об ошибке</a></footer>
+</body>
+</html>

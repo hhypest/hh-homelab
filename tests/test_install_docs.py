@@ -48,6 +48,10 @@ def test_install_route(platform, stack, library):
     route.feed(block)
     assert route.depth == 0
     assert route.platforms == [platform]
+    synology = platform == "synology"
+    assert ("synology.html" in route.links) == synology
+    assert ("synology-media.html" in route.links) == (synology and stack != "ha")
+    assert ("synology-homeassistant.html" in route.links) == (synology and stack != "media")
     assert {"prepare.html#hardware", "prepare.html#access", "prepare.html#network"} <= route.links
     assert ("prepare.html#fresh" in route.links) == (library == "new")
     assert ("prepare.html#existing" in route.links) == (library == "existing")
@@ -92,3 +96,51 @@ def test_profile_totals():
     table = text.split('<table id="services">')[1].split("</table>")[0]
     rows = re.findall(r'<th scope="row">([^<]+)</th><td>([^<]+)</td><td>(\d+)</td>', table)
     assert [(project, profile, int(n)) for project, profile, n in rows] == expected
+
+
+SYN_PAGES = ("synology", "synology-media", "synology-homeassistant")
+
+
+@pytest.mark.parametrize("page", SYN_PAGES)
+def test_synology_navigation(page):
+    text = (DOCS / f"{page}.html").read_text(encoding="utf-8")
+    article = text.split("<main>")[1].split("</main>")[0]
+    for other in set(SYN_PAGES) - {page}:
+        assert f'href="{other}.html' in article
+    assert 'id="trouble"' in article and 'id="restore"' in article
+    assert 'class="language-sh"' in article
+    assert not re.search(r"chmod\s+777|chown\s+-R\b|down\s+(?:-v|--volumes)\b|docker system prune", article)
+
+
+@pytest.mark.parametrize("stack,page", [("media", "synology-media"), ("homeassistant", "synology-homeassistant")])
+def test_synology_mounts(stack, page):
+    text = (DOCS / f"{page}.html").read_text(encoding="utf-8")
+    services = yaml.safe_load((ROOT / stack / "compose.yaml").read_text(encoding="utf-8"))["services"]
+    assert services
+    for name, service in services.items():
+        assert name in text
+        for mount in service.get("volumes", []):
+            # Подстановка MEDIA_ROOT сама содержит двоеточие в сообщении об ошибке.
+            target = mount["target"] if isinstance(mount, dict) else re.sub(r"\$\{[^}]+\}", "root", mount).split(":")[1]
+            assert target and target in text, (name, target)
+
+
+def test_synology_standalone_ha():
+    text = (DOCS / "synology-homeassistant.html").read_text(encoding="utf-8")
+    base = (ROOT / "homeassistant/config/configuration.yaml").read_text(encoding="utf-8")
+    line = "packages: !include_dir_merge_named profiles"
+    assert line in base and "# " + line in text
+    assert "sudo docker compose up -d homeassistant\n" in text
+    assert "sudo docker compose up -d dockerproxy homeassistant" in text
+    script = (ROOT / "scripts/check_ha.sh").read_text(encoding="utf-8")
+    assert "standalone" in script and "packages: !include_dir_merge_named profiles" in script
+
+
+def test_synology_media_profiles():
+    text = (DOCS / "synology-media.html").read_text(encoding="utf-8")
+    for profile in ("slack", "cinema"):
+        assert f"--profile {profile}" in text
+    services = yaml.safe_load((ROOT / "media/compose.yaml").read_text(encoding="utf-8"))["services"]
+    assert "media:/data/media:ro" in services["jellyfin"]["volumes"][-1]
+    assert "media:/data/media:ro" in text
+    assert text.index("config -q") < text.index("compose up -d")
