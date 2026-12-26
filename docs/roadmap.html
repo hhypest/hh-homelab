@@ -19,6 +19,7 @@
 <a href="podman.html">Мини-ПК и Podman</a>
 <a href="synology.html">Synology DSM</a>
 <a href="qnap.html">QNAP</a>
+<a href="tos.html">TerraMaster TOS</a>
 <strong>Сервисы</strong>
 <a href="media-stack.html">Медиатека</a>
 <a href="homeassistant.html">Home Assistant</a>
@@ -69,6 +70,7 @@
 <p class="note"><strong>1.7.4.1 · Общая подготовка.</strong> В рабочей ветке доступны <a href="index.html#designs">выбор маршрута</a> и <a href="prepare.html">руководство по подготовке</a>. Сохранены прямые ссылки на инструкции. План по платформам приведён ниже.</p>
 <p><strong>1.7.4.2 · Synology DSM.</strong> По результатам аудита DS725+ подготовлены <a href="synology.html">настройка NAS</a>, <a href="synology-media.html">медиастек</a> и <a href="synology-homeassistant.html">Home Assistant</a>. Проверены параметры действующего узла. Полный цикл с чистой DSM и восстановлением на отдельном стенде остаётся открытым.</p>
 <p><strong>1.7.4.3 · QNAP.</strong> Подготовлены <a href="qnap.html">общая глава QTS и QuTS hero</a>, <a href="qnap-media.html">медиастек</a> и <a href="qnap-homeassistant.html">Home Assistant</a>. Сверены манифесты образов и конфигурация Compose. Установка, ACL, импорт YAML, доступность сенсоров и восстановление на реальном QNAP требуют испытания. Готового профиля полной замены мониторинга DSM пока нет.</p>
+<p><strong>1.7.4.4 · TerraMaster.</strong> Доступны <a href="tos.html">подготовка TOS</a>, <a href="tos-media.html">медиастек</a> и <a href="tos-homeassistant.html">Home Assistant</a>. Добавлены варианты запуска через Projects и SSH, проверка импорта и пример наблюдения за двумя контейнерами. На TNAS остаётся проверить ACL, импорт YAML, автозапуск, обнаружение устройств, состав метрик и восстановление.</p>
 <h3 id="gaps">Что показал аудит 1.7.4.0</h3>
 <p>Раньше выбор ограничивался тремя схемами. Теперь для каждой платформы доступны маршруты медиастека, Home Assistant и обоих проектов. Для видео отдельно описаны <a href="prepare.html#fresh">создание дерева</a> и <a href="prepare.html#existing">подключение готовой библиотеки</a>. Подготовка учитывает права приложений и проверку импорта на временном файле.</p>
 <p>В двух проектах Compose без профилей стартуют семь медиасервисов и два контейнера Home Assistant. <a href="homeassistant.html#monitor">Базовый мониторинг</a> ожидает десять контейнеров, включая <code>slack-notifier</code> из профиля <code>slack</code>. При добавлении <code>cinema</code> к этой схеме их одиннадцать. Перед запуском нужно сопоставить состав установки с целями Docker, семью HTTP-проверками, датчиками DSM и доставкой тревог. Для первого запуска HA можно временно отключить пакеты проекта. Автономный мониторинг с адаптированным набором целей остаётся отдельной задачей.</p>

@@ -17,6 +17,7 @@
 |---|---|---|
 | [Synology с Container Manager](docs/synology.html) | Docker Compose на NAS, данные в одном томе | Базовая конфигурация проекта |
 | [QNAP с Container Station](docs/qnap.html) | QTS и QuTS hero | Инструкция без испытания на физическом QNAP |
+| [TerraMaster с TOS](docs/tos.html) | Docker Engine, Projects или Compose по SSH | Инструкция без испытания на физическом TNAS |
 | [Другой NAS](docs/portability.html) | TrueNAS, другая Synology или Linux-сервер | Описана адаптация путей, прав и мониторинга |
 | [Мини-ПК с Linux и Podman](docs/podman.html) | Приложения и базы на SSD, библиотека на NAS через NFS или SMB | Проект развёртывания, предстоит проверить на стенде |
 
@@ -51,6 +52,10 @@ flowchart TB
 ## Установка на QNAP
 
 Начните с [хранилища, архитектуры и Container Station](docs/qnap.html). Для [медиастека](docs/qnap-media.html) выберите новую или существующую библиотеку. [Home Assistant на QNAP](docs/qnap-homeassistant.html) можно запустить отдельно и подключить штатные датчики NAS. Для полной панели проекта требуется адаптация привязок DSM.
+
+## Установка на TerraMaster TOS
+
+Проверьте [версию TOS, том и приложения](docs/tos.html). Для [медиастека](docs/tos-media.html) выберите структуру библиотеки и проверьте права на импорт. В [руководстве Home Assistant](docs/tos-homeassistant.html) описаны первый запуск без пакетов DSM и отдельный датчик контейнеров.
 
 ## Запуск и эксплуатация
 
@@ -90,7 +95,7 @@ Git хранит конфигурацию, исходники обработчи
 
 [Планы](docs/roadmap.html) · [Участие в проекте](CONTRIBUTING.md) · [Проверки CI](.github/workflows/validate.yml)
 
-В проверку входят линтер и 1354 теста на Python, валидация конфигурации, сущностей, ссылок и обезличивания. Для локального запуска см. [команды проекта](CLAUDE.md). В CI отдельно проверяются [голосовые профили кинотеатра](docs/homeassistant.html#alice-tv) с закреплённой версией Yandex Smart Home.
+В проверку входят линтер и 1368 тестов на Python, валидация конфигурации, сущностей, ссылок и обезличивания. Для локального запуска см. [команды проекта](CLAUDE.md). В CI отдельно проверяются [голосовые профили кинотеатра](docs/homeassistant.html#alice-tv) с закреплённой версией Yandex Smart Home.
 
 ## Лицензия
 

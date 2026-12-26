@@ -1,14 +1,17 @@
 """Сверяем маршруты установки, навигацию и таблицу профилей с Compose."""
 
 import re
+from html import unescape
 from html.parser import HTMLParser
 from itertools import product
 
 import pytest
 import yaml
 from conftest import ROOT
+from jinja2 import Environment, StrictUndefined
 
 DOCS = ROOT / "docs"
+NAS_GUIDES = ("synology", "qnap", "tos")
 PLATFORMS = ("synology", "qnap", "tos", "xpenology", "truenas", "podman")
 OPTIONS = (("ha", ""), *product(("media", "both"), ("new", "existing")))
 
@@ -48,7 +51,7 @@ def test_install_route(platform, stack, library):
     route.feed(block)
     assert route.depth == 0
     assert route.platforms == [platform]
-    for target in ("synology", "qnap"):
+    for target in NAS_GUIDES:
         selected = target == platform
         assert (f"{target}.html" in route.links) == selected
         assert (f"{target}-media.html" in route.links) == (selected and stack != "ha")
@@ -97,9 +100,6 @@ def test_profile_totals():
     table = text.split('<table id="services">')[1].split("</table>")[0]
     rows = re.findall(r'<th scope="row">([^<]+)</th><td>([^<]+)</td><td>(\d+)</td>', table)
     assert [(project, profile, int(n)) for project, profile, n in rows] == expected
-
-
-NAS_GUIDES = ("synology", "qnap")
 
 
 @pytest.mark.parametrize("platform", NAS_GUIDES)
@@ -153,8 +153,8 @@ def test_nas_media_profiles(platform):
     assert text.index("config -q") < text.index("compose up -d")
 
 
-def test_qnap_architectures():
-    page = (DOCS / "qnap.html").read_text(encoding="utf-8")
+def test_nas_architectures():
+    page = (DOCS / "portability.html").read_text(encoding="utf-8")
     table = page.split('<table id="images">')[1].split("</table>")[0]
     rows = dict(re.findall(r'<th scope="row">([^<]+)</th><td><code>([^<]+)</code>', table))
     assert rows
@@ -192,3 +192,60 @@ def test_qnap_bind_paths():
         "/share/MediaData/Movies:/data/media/movies:ro",
         "/share/MediaData/Series:/data/media/tv:ro",
     ]
+
+
+def test_tos_projects():
+    for suffix in ("", "-media", "-homeassistant"):
+        text = (DOCS / f"tos{suffix}.html").read_text(encoding="utf-8")
+        blocks = re.findall(r'<code class="language-sh">(.*?)</code>', text, re.S)
+        assert blocks and any("/Volume1/Containers" in cmd for cmd in blocks)
+        assert all(not re.search(r"/volume\d+/|/share/|/mnt/tank/", cmd) for cmd in blocks)
+        assert "Container Station" not in text and "File Station" not in text
+    setup = (DOCS / "tos.html").read_text(encoding="utf-8")
+    assert "portability.html#images" in setup
+    assert "docker-compose.yml" in setup and "compose.yaml" in setup
+    assert "TOS7/application/container-manager" in setup and "TOS6/application/docker-manager" in setup
+    assert "TOS7/controlpanel/access-permission/shared-folder" in setup
+
+
+def test_tos_existing_media():
+    text = (DOCS / "tos-media.html").read_text(encoding="utf-8")
+    sample = text.split('id="existing"')[1].split("</section>")[0]
+    mounts = re.search(r'<code class="language-yaml">(.*?)</code>', sample, re.S)
+    assert mounts
+    assert yaml.safe_load(unescape(mounts.group(1))) == [
+        "/Volume1/MediaData/Movies:/data/media/movies:ro",
+        "/Volume1/MediaData/Series:/data/media/tv:ro",
+    ]
+    assert "docker compose up -d jellyfin\n" in sample
+
+
+def test_tos_ha_without_dsm():
+    guide = (DOCS / "tos-homeassistant.html").read_text(encoding="utf-8")
+    section = guide.split('id="standalone"')[1].split("</section>")[0]
+    assert "# packages: !include_dir_merge_named profiles" in section
+    assert re.findall(r"docker compose up -d (.*)", section) == ["homeassistant"]
+    assert "docker compose config homeassistant" in section
+    assert "network_mode: host" in guide and "8123" in guide
+    assert "127.0.0.1" in guide and "SNMP" in guide
+
+
+@pytest.mark.parametrize("data,expected", [
+    ({"error": "", "total": 2, "down": 0}, "0"),
+    ({"error": "", "total": 2, "down": 1}, "1"),
+    ({"error": "timeout", "total": 0, "down": 0}, "unknown"),
+    ({"error": "", "total": 0, "down": 0}, "unknown"),
+    ({}, "unknown"),
+])
+def test_tos_docker_sensor(data, expected):
+    text = (DOCS / "tos-homeassistant.html").read_text(encoding="utf-8")
+    example = text.split('id="docker-sensor"')[1].split("</section>")[0]
+    block = re.search(r'<code class="language-yaml">(.*?)</code>', example, re.S)
+    assert block
+    sensor = yaml.safe_load(unescape(block.group(1)))["command_line"][0]["sensor"]
+    services = yaml.safe_load((ROOT / "homeassistant/compose.yaml").read_text(encoding="utf-8"))["services"]
+    names = [service["container_name"] for service in services.values()]
+    assert sensor["command"].split() == ["python3", "-B", "/config/bin/docker_state.py", *names]
+    assert "error" in sensor["json_attributes"]
+    template = Environment(undefined=StrictUndefined).from_string(sensor["value_template"])
+    assert template.render(value_json=data).strip() == expected

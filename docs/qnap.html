@@ -21,6 +21,7 @@
 <a aria-current="page" href="qnap.html">QNAP</a>
 <a href="qnap-media.html">Медиастек на QNAP</a>
 <a href="qnap-homeassistant.html">Home Assistant на QNAP</a>
+<a href="tos.html">TerraMaster TOS</a>
 <strong>Сервисы</strong>
 <a href="media-stack.html">Медиатека</a>
 <a href="homeassistant.html">Home Assistant</a>
@@ -103,26 +104,7 @@ id mediauser
 </section>
 <section id="architecture">
 <h2>Образы для x86-64 и ARM</h2>
-<p>Для <code>x86_64</code> ищите linux/amd64, для <code>aarch64</code> — linux/arm64. В таблице приведены платформы из манифестов реестров на момент подготовки главы. Проверка манифеста подтверждает публикацию сборки. Запуск на конкретном NAS требует отдельного испытания. Для 32-разрядного ARM полный комплект не подтверждён.</p>
-<div class="scroller" tabindex="0"><table id="images">
-<thead><tr><th>Компонент</th><th>Образ или основа сборки</th><th>amd64</th><th>arm64</th></tr></thead>
-<tbody>
-<tr><th scope="row">qbittorrent</th><td><code>lscr.io/linuxserver/qbittorrent:5.3.1_v2.1.3-ls492</code></td><td>Да</td><td>Да</td></tr>
-<tr><th scope="row">VueTorrent</th><td><code>ghcr.io/vuetorrent/vuetorrent-lsio-mod:2.38.0</code></td><td>Да</td><td>Нет в индексе</td></tr>
-<tr><th scope="row">prowlarr</th><td><code>lscr.io/linuxserver/prowlarr:3.1.0.5799-ls172</code></td><td>Да</td><td>Да</td></tr>
-<tr><th scope="row">radarr</th><td><code>lscr.io/linuxserver/radarr:7.0.3.10918-ls330</code></td><td>Да</td><td>Да</td></tr>
-<tr><th scope="row">sonarr</th><td><code>lscr.io/linuxserver/sonarr:4.0.20.3014-ls8</code></td><td>Да</td><td>Да</td></tr>
-<tr><th scope="row">flaresolverr</th><td><code>ghcr.io/flaresolverr/flaresolverr:v3.5.2</code></td><td>Да</td><td>Да</td></tr>
-<tr><th scope="row">jellyfin</th><td><code>lscr.io/linuxserver/jellyfin:12.4ubu2604-ls63</code></td><td>Да</td><td>Да</td></tr>
-<tr><th scope="row">seerr</th><td><code>ghcr.io/seerr-team/seerr:v3.5.2</code></td><td>Да</td><td>Да</td></tr>
-<tr><th scope="row">slack-notifier</th><td><code>docker.io/library/python:3.13.18-alpine3.24</code></td><td>Да</td><td>Да</td></tr>
-<tr><th scope="row">hh-cinema</th><td><code>docker.io/library/python:3.13.18-alpine3.24</code></td><td>Да</td><td>Да</td></tr>
-<tr><th scope="row">homeassistant</th><td><code>ghcr.io/home-assistant/home-assistant:2026.12.2</code></td><td>Да</td><td>Да</td></tr>
-<tr><th scope="row">dockerproxy</th><td><code>ghcr.io/tecnativa/docker-socket-proxy:3.4</code></td><td>Да</td><td>Да</td></tr>
-</tbody></table></div>
-<p>В таблице для <code>hh-cinema</code> указан базовый образ Python. Для него и <code>dockerproxy</code> в Compose дополнительно закреплены дайджесты. При обновлении проверяйте полную ссылку, включая часть после <code>@</code>. На ПК с Docker Buildx можно прочитать манифест без запуска образа.</p>
-<pre><code class="language-sh">docker buildx imagetools inspect ghcr.io/vuetorrent/vuetorrent-lsio-mod:2.38.0
-</code></pre>
+<p id="images">Сверьте <code>uname -m</code> с <a href="portability.html#images">общей таблицей сборок для amd64 и arm64</a>. Для x86_64 нужна linux/amd64, для aarch64 — linux/arm64. Уточните совместимость конкретной модели с Container Station.</p>
 <p>У <a href="https://github.com/VueTorrent/VueTorrent/pkgs/container/vuetorrent-lsio-mod">мода VueTorrent</a> объявлен только amd64. Это дополнительный слой интерфейса. На ARM для первого запуска уберите из локальной копии <code>media/compose.yaml</code> только строку <code>DOCKER_MODS=…</code> вместе с маркером списка. Используйте встроенную панель qBittorrent. При переносе прежнего профиля заранее верните штатный Web UI на работающем экземпляре. Отдельная сборка ADB проекта требует x86-64 из-за Platform Tools, даже при наличии arm64 у базового Python.</p>
 </section>
 <section id="files">

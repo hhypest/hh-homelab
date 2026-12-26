@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Подготовка TerraMaster · hh-homelab</title>
+<meta name="description" content="Подготовьте хранилище TNAS, проверьте доступ и выберите способ запуска через SSH или Container Manager.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
+<div class="layout">
+<aside><nav aria-label="Справочник">
+<strong>Выбор схемы</strong>
+<a href="index.html">С чего начать</a>
+<a href="prepare.html">Подготовка</a>
+<a href="overview.html">Архитектура</a>
+<a href="portability.html">Платформы NAS</a>
+<a href="podman.html">Мини-ПК и Podman</a>
+<a href="synology.html">Synology DSM</a>
+<a href="qnap.html">QNAP</a>
+<a aria-current="page" href="tos.html">TerraMaster TOS</a>
+<a href="tos-media.html">Медиастек на TOS</a>
+<a href="tos-homeassistant.html">Home Assistant на TOS</a>
+<strong>Сервисы</strong>
+<a href="media-stack.html">Медиатека</a>
+<a href="homeassistant.html">Home Assistant</a>
+<a href="slack.html">Slack</a>
+<strong>Эксплуатация</strong>
+<a href="logs.html">Журналы и сбои</a>
+<a href="roadmap.html">Планы</a>
+<a href="changelog.html">История версий</a>
+</nav></aside>
+<main>
+<div class="eyebrow">Установка · TerraMaster TOS</div>
+<h1>Подготовка TerraMaster</h1>
+<p class="lead">Подготовьте хранилище TNAS, проверьте доступ и выберите способ запуска через SSH или Container Manager.</p>
+<p class="note"><strong>Границы проверки.</strong> Маршрут подготовлен по документации TOS 7 и конфигурации проекта. Установка и восстановление на физическом TNAS пока не проверены.</p>
+<div class="grid">
+<a class="card" href="tos-media.html"><b>Медиастек</b><span>От папок в File Manager до первого фильма и HH Cinema.</span><small>Открыть главу →</small></a>
+<a class="card" href="tos-homeassistant.html"><b>Home Assistant</b><span>Первый вход, локальная сеть, показатели TNAS и Docker.</span><small>Открыть главу →</small></a>
+</div>
+<p>Пройдите подготовку ниже один раз, даже если планируете установить оба стека.</p>
+<nav aria-label="На странице">
+<a href="#system">Версия TOS и совместимость</a>
+<a href="#storage">Диски, пул и том</a>
+<a href="#shares">Пользователи и общие папки</a>
+<a href="#ssh">Подключение и проверка путей</a>
+<a href="#architecture">Проверка x86-64 и ARM</a>
+<a href="#files">Получение проекта</a>
+<a href="#projects">Как передать проект в Container Manager</a>
+<a href="#trouble">Если подготовка прервалась</a>
+<a href="#restore">Обновление и восстановление</a>
+</nav>
+<section id="system">
+<h2>Версия TOS и совместимость</h2>
+<p>Откройте веб-интерфейс TNAS из домашней сети. В «Панель управления → Система → Обновление» запишите версию TOS. Уточните модель, процессор, объём памяти и постоянный адрес NAS. Сверьте их с <a href="prepare.html#hardware">требованиями к ресурсам</a>. Для первого просмотра выберите файл, который клиент способен воспроизводить напрямую.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Что установлено</th><th>Как продолжить</th></tr></thead>
+<tbody>
+<tr><th scope="row">TOS 7.0</th><td>Основной маршрут для стабильной ветки TOS 7. Проверьте доступную для своей модели сборку в <a href="https://help.terra-master.com/docs/TOS7/controlpanel/general-settings/system/">разделе обновлений</a>. У выпусков бывают ограничения по исходной версии и моделям, как в <a href="https://forum.terra-master.com/en/viewtopic.php?t=11053">примечаниях к 7.0.1773 для x86</a>.</td></tr>
+<tr><th scope="row">TOS 6</th><td>Если для вашей модели доступны необходимые приложения, используйте <a href="https://help.terra-master.com/docs/TOS6/application/docker-manager/">Docker Manager → Projects</a>. Настройки томов ищите в <a href="https://help.terra-master.com/docs/TOS6/controlpanel/storage-manager/volume/">Storage Manager панели управления</a>. Проверьте версию Compose и разбор файлов до старта.</td></tr>
+<tr><th scope="row">Другая сборка</th><td>Сопоставьте названия меню со справкой для своей версии. Возможности SSH и набор пакетов зависят от сборки. Переход на предварительную версию для этой инструкции не требуется.</td></tr>
+</tbody></table></div>
+<p>В <a href="https://help.terra-master.com/docs/TOS7/app-center/">App Center</a> найдите Docker Engine, проверьте доступность и возможность установки. Для графического управления понадобится также <a href="https://help.terra-master.com/docs/TOS7/application/container-manager">Container Manager</a>. До версии приложения 2.2.022 оно называлось Docker Manager. Если для вашей модели нет Docker Engine, рассмотрите <a href="podman.html#storage">мини-ПК с библиотекой на TNAS</a>.</p>
+</section>
+<section id="storage">
+<h2>Диски, пул и том</h2>
+<ol>
+<li>В Storage Manager → Disk проверьте состояние накопителей, включая <a href="https://help.terra-master.com/docs/TOS7/storage-manager/disk/">S.M.A.R.T.</a> При предупреждении о состоянии дисков или массива отложите установку.</li>
+<li>При наличии хранилища откройте Storage Pool и Volume. Запишите номер тома, свободное место и доступную квоту. Сверьте запас для временных файлов и базы. Для установки на существующий том пропустите создание пула и тома.</li>
+<li>На новом устройстве с пустыми дисками в <a href="https://help.terra-master.com/docs/TOS7/storage-manager/storage-pool/">Storage Pool</a> создайте пул на выбранных пустых носителях. Перед подтверждением сверьте номера дисков и предупреждение об удалении данных. Если есть ценные данные, остановитесь.</li>
+<li>В разделе <a href="https://help.terra-master.com/docs/TOS7/storage-manager/volume/">Volume</a> выберите создание тома на готовом пуле. Для изменяемых данных проекта подходят Btrfs или ext4. HyperLock-WORM предназначен для однократной записи. Оставьте базы приложений, загрузки и рабочие каталоги на обычном томе с записью.</li>
+<li>В App Center установите и включите сначала Docker Engine, затем Container Manager. Откройте Overview и убедитесь, что движок доступен. Для размещения проекта ниже используется собственная общая папка, отдельная от служебных каталогов приложений TOS.</li>
+</ol>
+</section>
+<section id="shares">
+<h2>Пользователи и общие папки</h2>
+<p>Откройте «Панель управления → Права доступа» (Access Permission). В примерах используются два ресурса на первом томе. Их имена можно заменить. Если уже есть общая папка с видео, сначала откройте её в File Manager и сверьте структуру.</p>
+<ol>
+<li>Для медиастека в User Groups создайте группу <code>media_apps</code>. В User создайте локальную запись <code>mediauser</code>, добавьте в эту группу. Оставьте её без административных прав и доступа к терминалу. Для отдельного Home Assistant эту запись можно пропустить.</li>
+<li>В <a href="https://help.terra-master.com/docs/TOS7/controlpanel/access-permission/shared-folder/">Shared Folder</a> нажмите «Создать». Укажите имя и нужный том в Location. В мастере назначения прав выберите пользователей или группы вручную. Проверьте итоговые права по таблице.</li>
+<li>В File Manager откройте свойства папки → <a href="https://help.terra-master.com/docs/TOS7/file-manager/file-permissions">Permission</a>. Сверьте наследование, явные запреты, пользователя, группу и область применения каждого правила. Скрытие папки из сетевого окружения не ограничивает доступ к ней.</li>
+</ol>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Пример пути на NAS</th><th>Назначение и доступ</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>/Volume1/Containers</code></th><td>Закрытая папка проекта. Оператору установки нужны чтение и запись. Гостям и зрителям закройте доступ. Файлы кода, .env, конфигурацию и базы открывайте только необходимым процессам.</td></tr>
+<tr><th scope="row"><code>/Volume1/MediaData</code></th><td>Только для медиастека. Внутри одной общей папки разместите torrents и media. Для нового дерева группе приложений нужны чтение и запись. Для существующих видео начните с чтения и отложите запись до сверки импорта.</td></tr>
+</tbody></table></div>
+<p class="note"><strong>Осторожно с существующей библиотекой.</strong> В TOS 7 флажок Apply to Subfolders and Files может заменить индивидуальные ACL вложенных объектов. Оставьте его снятым. Для исправления доступа проверяйте конкретную папку. Числовые владельцы в Linux и разрешения, которые видит пользователь по SMB, проверяются отдельно.</p>
+<p>Если общая папка зашифрована, убедитесь, что она подключена. По <a href="https://help.terra-master.com/docs/TOS7/controlpanel/access-permission/shared-folder/">инструкции TOS 7</a> после перезапуска может потребоваться More → Mount. Подготовьте способ разблокировки до запуска и храните ключ отдельно. У приложений проекта включён автоматический перезапуск. Если том становится доступен позже Docker, сначала обеспечьте управляемый порядок запуска. Для ручного запуска до первого развёртывания замените <code>restart: unless-stopped</code> на <code>restart: "no"</code> у зависимых служб локального проекта. Это также отключит их перезапуск после сбоя. Перед каждым запуском сверяйте содержимое папки.</p>
+</section>
+<section id="ssh">
+<h2>Подключение и проверка путей</h2>
+<p>На NAS откройте «Панель управления → Сетевые службы → Терминал и SNMP». Разрешите SSH через доверенную локальную сеть, запишите порт. Оставьте Telnet отключённым. Выберите учётную запись оператора с разрешённым доступом к Docker. Для <a href="https://help.terra-master.com/docs/TOS6/controlpanel/network-services/terminal-snmp/">TOS 6</a> используйте настройки своей версии. В <a href="https://help.terra-master.com/docs/TOS7/controlpanel/access-permission/user/">TOS 7.1</a> предусмотрено отдельное право Allow SSH login, а вход по умолчанию требует открытого ключа. Для него используйте <a href="https://help.terra-master.com/docs/TOS7/controlpanel/network-services/terminal-snmp/">управление ключами TOS</a>.</p>
+<p>В терминале ПК замените имя, учебный IPv4 и порт своими. До подтверждения первого входа сверьте отпечаток ключа хоста по доверенному каналу. Пароль вводите только в терминале.</p>
+<pre><code class="language-sh">ssh -p 22 operator@192.0.2.10
+</code></pre>
+<p>Далее команды выполняются на NAS. Убедитесь, что открыли ожидаемый том. Регистр буквы V важен. У вас номер и путь могут отличаться.</p>
+<pre><code class="language-sh">uname -m
+sudo docker version --format '{{.Server.Version}}'
+sudo docker compose version
+(cd /Volume1/Containers &amp;&amp; pwd -P &amp;&amp; df -h .)
+</code></pre>
+<p>Нужны ответы сервера Docker и Compose с поддержкой команды <code>docker compose</code>. Если видите только старую команду с дефисом или движок недоступен, проверьте состояние официальных приложений, доступ оператора и повторите вход после установки. Не меняйте права на сокет. Для медиатеки дополнительно проверьте данные.</p>
+<pre><code class="language-sh">(cd /Volume1/MediaData &amp;&amp; pwd -P &amp;&amp; df -h .)
+id mediauser
+</code></pre>
+<p>Для PUID запишите UID пользователя, для PGID — число рядом с <code>media_apps</code> в списке групп. Основная группа может быть другой. Если <code>cd</code> не сработала или File Manager показывает иные данные, уточните расположение и состояние папки. Не создавайте случайный каталог в корне системы.</p>
+</section>
+<section id="architecture">
+<h2>Проверка x86-64 и ARM</h2>
+<p>Вывод <code>x86_64</code> соответствует платформе linux/amd64, <code>aarch64</code> — linux/arm64. Указанные в проекте образы семи базовых медиасервисов, Home Assistant и dockerproxy имеют обе сборки. То же относится к основе Python для Slack. Для 32-разрядного ARM полный состав не подтверждён. Публикация образа сама по себе не подтверждает совместимость конкретного TNAS.</p>
+<p>Для проверки использована <a href="portability.html#images">общая таблица образов текущей версии проекта</a>. У мода VueTorrent 2.38.0 объявлен только amd64. Для первого запуска на ARM64 уберите в локальной копии <code>media/compose.yaml</code> строку со списочным элементом <code>DOCKER_MODS=…</code> и используйте штатную панель qBittorrent. При переносе прежних настроек заранее верните обычный Web UI на работающем экземпляре. Отдельный сервер ADB проекта требует x86-64 для Platform Tools.</p>
+<p>При смене тегов сверяйте манифесты заново. Пример команды для ПК с Docker Buildx.</p>
+<pre><code class="language-sh">docker buildx imagetools inspect ghcr.io/vuetorrent/vuetorrent-lsio-mod:2.38.0
+</code></pre>
+</section>
+<section id="files">
+<h2>Получение проекта</h2>
+<ol>
+<li>Выберите <a href="https://github.com/hhypest/hh-homelab/releases">выпуск на GitHub</a> и скачайте Source code (zip). Если используете невыпущенные возможности, берите код и справочник одного коммита. Запишите версию. Альтернативный вариант при установленном Git — <a href="prepare.html#source">клонирование выбранного тега</a> из папки Containers.</li>
+<li>Через File Manager загрузите архив в Containers. Распакуйте и назовите каталог с README <code>hh-homelab</code>. Сохраните соседние каталоги, скрытые файлы и регистр имён. Не распаковывайте обновление поверх работающей установки.</li>
+<li>На NAS сверьте состав. При ошибке исправьте лишний уровень распаковки или восстановите недостающие файлы из той же версии.</li>
+</ol>
+<pre><code class="language-sh">(
+  set -eu
+  cd /Volume1/Containers/hh-homelab
+  pwd -P
+  ls -ld media slack/notifier slack/cinema homeassistant/config
+  ls -l media/compose.yaml media/.env.example homeassistant/compose.yaml homeassistant/.env.example homeassistant/config/secrets.yaml.example
+)
+</code></pre>
+<p>Настройки <code>.env</code> у каждого стека свои. Создайте их по следующей главе в каталоге рядом с соответствующим <code>compose.yaml</code>. Для обоих проектов сначала пройдите установку медиатеки.</p>
+</section>
+<section id="projects">
+<h2>Как передать проект в Container Manager</h2>
+<p>Для всех профилей, локальной сборки HH Cinema и поэтапного запуска выберите Compose через SSH. В графическом интерфейсе можно наблюдать за контейнерами и их журналами. Используйте один способ управления на каждый стек. При совместной установке нужны два проекта с разными именами.</p>
+<p>Если хотите управлять базовым составом через Projects, подготовьте описание на самом NAS. В справке TerraMaster описан выбор пути проекта и YAML. Автоматическую загрузку соседнего <code>.env</code> для вашей сборки заранее не предполагаем.</p>
+<ol>
+<li>Выполните шаги следующей главы до запуска. В каталоге стека проверьте <code>sudo docker compose config -q</code>. Для медиастека без профилей подготовьте <code>sudo docker compose config</code>, для одного HA — <code>sudo docker compose config homeassistant</code>. Полный вывод держите на доверенном устройстве. <a href="https://docs.docker.com/reference/cli/docker/compose/config/">Compose подставляет значения</a>, среди них могут быть чувствительные данные.</li>
+<li>Проверьте число служб, реальные абсолютные пути в source, локальные адреса и ограничения записи. Остановитесь при отсутствии переменных, неожиданных путях, неподходящих портах или появлении секретов в выводе. Если файл получен на ПК, пути к <code>./config</code> будут относиться к ПК.</li>
+<li>В <a href="https://help.terra-master.com/docs/TOS7/application/container-manager">Container Manager → Projects → Add</a> укажите имя по полю name (media или homeassistant). Для Project Path выделите пустую закрытую папку, например <code>/Volume1/Containers/projects/media</code> или <code>/Volume1/Containers/projects/homeassistant</code>. Создайте её заранее. Все подключения данных должны указывать на исходные абсолютные пути.</li>
+<li>Выберите Create YAML File и вставьте проверенное описание. Также доступны Local TNAS и Your Computer для подготовленного файла. Менеджер использует имя <code>docker-compose.yml</code>. Исходный <code>compose.yaml</code> в репозитории сохраните. Не кладите рядом второй файл для того же проекта.</li>
+<li>Нажмите Validate YAML. Если параметры отклонены или пути изменились, отмените создание и воспользуйтесь SSH. Apply создаёт проект и может сразу запустить службы. После запуска сравните реальные монтирования по инструкции стека. В случае Creation Failed откройте этот статус для чтения журнала.</li>
+</ol>
+<p>Этот способ передаёт готовую конфигурацию. При изменении .env подготовьте её заново. Редактирование проекта в TOS 7 принудительно останавливает его. Выберите время, когда нет просмотра, импорта и других активных задач.</p>
+</section>
+<section id="trouble">
+<h2>Если подготовка прервалась</h2>
+<p>Если SSH отклоняет вход, проверьте пользователя, порт и разрешённый способ входа в панели TOS. При недоступном Docker откройте App Center и Overview. Если недоступна общая папка, проверьте том, шифрование, квоты и права на каждый компонент пути. При конфликте имён выясните, кто создал прежнюю установку. Не удаляйте существующий проект ради освобождения имени.</p>
+</section>
+<section id="restore">
+<h2>Обновление и восстановление</h2>
+<p>Запишите версию кода, имена проектов, рабочие пути и активные профили. Перед изменениями остановите затронутые службы и сохраните согласованные копии их баз, локальных настроек и ACL. Экспорт системных настроек TOS не заменяет эти файлы. Сравните новую версию в соседнем каталоге, не запуская второй комплект с теми же данными.</p>
+<p>Для отката верните прежнее описание, совместимые базы и права. Проверьте состояние томов и соответствие фактических путей. После планового перезапуска NAS сверьте автозапуск, прежние учётные записи и готовность данных. Если SSH был нужен только на время установки, отключите его.</p>
+<p><a href="tos-media.html">Развернуть медиастек</a> · <a href="tos-homeassistant.html">Установить Home Assistant</a></p>
+</section>
+</main>
+</div>
+<footer>hh-homelab · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://github.com/hhypest/hh-homelab/blob/main/NOTICE.md">Лицензии</a> · <a href="https://github.com/hhypest/hh-homelab/releases">Выпуски</a> · <a href="https://github.com/hhypest/hh-homelab/issues">Сообщить об ошибке</a></footer>
+</body>
+</html>
