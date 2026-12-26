@@ -133,3 +133,18 @@ def test_monitor_docker_global_ids_follow_description_names() -> None:
     assert "sensor.docker_memory" in defined
     assert "sensor.docker_containers_cpu_percentage" not in defined
     assert "sensor.docker_containers_memory" not in defined
+
+
+def test_cinema_image_reference_in_dashboard(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(ve, "CONFIG", tmp_path)
+    monkeypatch.setattr(ve, "DASHBOARD", tmp_path / "empty.yaml")
+    config = tmp_path / "profile.yaml"
+    monkeypatch.setattr(ve, "PACKAGES", [config])
+    config.write_text("template: [{image: [{name: GX1 poster}]}]", encoding="utf-8")
+    panel = tmp_path / "dashboards" / "cinema.yaml"
+    panel.parent.mkdir()
+    panel.write_text("entity: image.gx1_poster", encoding="utf-8")
+    assert ve.main() == 0
+    panel.write_text("entity: image.gx1_typo", encoding="utf-8")
+    assert ve.main() == 1
+    assert "image.gx1_typo" in capsys.readouterr().out

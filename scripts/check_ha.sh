@@ -20,6 +20,7 @@ echo "10945c903fa6ca7a620f465801357b6699398766e1f64b7ef45fa86a0cf36b23  $archive
 git archive HEAD:homeassistant/config | docker run --rm -i --network none \
     --tmpfs /config --entrypoint /bin/sh \
     --mount "type=bind,source=$archive,target=/alice.zip,readonly" \
+    --mount "type=bind,source=$PWD/docs/tos-homeassistant.html,target=/tos.html,readonly" \
     -e HA_NAME=Test -e HA_INTERNAL_URL=http://192.0.2.1:8123 \
     -e DOCKER_PROXY_URL=http://127.0.0.1:2375 "$image" -ec '
     cd /config
@@ -34,6 +35,34 @@ home_elevation: 0
 slack_webhook_url: "http://127.0.0.1:8796/homeassistant/test"
 slack_emergency_url: "https://example.invalid/test"
 EOF
+    # Первый запуск без пакетов проекта. Рабочие файлы NAS здесь недоступны.
+    cp configuration.yaml /tmp/full.yaml
+    cp secrets.yaml /tmp/full-secrets.yaml
+    sed -i "s/^  packages: !include_dir_merge_named profiles$/  # packages: !include_dir_merge_named profiles/" configuration.yaml
+    grep -q "^  # packages: !include_dir_merge_named profiles$" configuration.yaml
+    sed -i "/^slack_/d" secrets.yaml
+    echo "HA standalone"
+    python3 -m homeassistant --script check_config --fail-on-warnings -c /config
+
+    # Проверим пример со страницы на той же временной конфигурации без сети.
+    echo "HA TOS Docker sensor"
+    python3 - <<PY
+from html import unescape
+from pathlib import Path
+
+guide = Path("/tos.html").read_text(encoding="utf-8")
+section = guide.split("""<section id="docker-sensor">""")[1].split("</section>")[0]
+sample = unescape(section.split("""<code class="language-yaml">""")[1].split("</code>")[0])
+if not sample.startswith("command_line:"):
+    raise ValueError("Нет примера датчика TOS")
+with Path("configuration.yaml").open("a", encoding="utf-8") as config:
+    print(file=config)
+    print(sample, file=config)
+PY
+    python3 -m homeassistant --script check_config --fail-on-warnings -c /config
+    cp /tmp/full.yaml configuration.yaml
+    cp /tmp/full-secrets.yaml secrets.yaml
+
     # Проверяем реестр действий на той же версии HA. Вызовов к NAS нет.
     mkdir -p custom_components
     ln -s ../local_integrations/hh_dsm_monitor custom_components/hh_dsm_monitor

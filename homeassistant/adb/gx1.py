@@ -25,6 +25,13 @@ START = (
     "-c android.intent.category.LEANBACK_LAUNCHER -f 0x10200000 -n "
 )
 FOCUS = "dumpsys window | grep -m1 mCurrentFocus"
+# Только чтение. Берём текущих проигрывателей без истории аудиособытий.
+OBSERVE = (
+    FOCUS + "; dumpsys input_method | grep -E 'mInputShown=|mIsInputViewShown='; "
+    "dumpsys power | grep -E 'mWakefulness=|mLastInteractivePowerHintTime='; "
+    "dumpsys display | grep -m1 mScreenState=; "
+    "dumpsys audio | sed -n '/^ *players: *$/,/^ *ducked players piids:/p'; " + FOCUS
+)
 CHECK = (
     "dumpsys input_method | grep -E 'mInputShown=|mIsInputViewShown='; echo MEDIA; "
     "dumpsys media_session | grep -E 'MEDIA SESSION|Sessions Stack|active=(true|false)|^ *state=(PlaybackState|null)'; "
@@ -56,6 +63,37 @@ def focus(raw):
     if not match:
         raise BlockedError("unknown")
     return match[1]
+
+
+def parse_observation(raw):
+    """Не возвращаем имена приложений, строки dumpsys или идентификаторы проигрывателей."""
+    lines = raw.strip().splitlines()
+    if len(lines) < 8:
+        raise BlockedError("unknown")
+    screen = focus(lines[0])
+    if not screen or focus(lines[-1]) != screen:
+        raise BlockedError("changed")
+    window = {HOME: "home", LIBRARY: "jellyfin", DREAM: "dream"}.get(screen, "protected")
+    mode = "Dreaming" if window == "dream" else "Awake"
+    if f"mWakefulness={mode}" not in raw or "mScreenState=ON" not in raw:
+        raise BlockedError("sleep")
+    if set(re.findall(r"\b(?:mInputShown|mIsInputViewShown)=(\w+)", raw)) != {"false"}:
+        raise BlockedError("unknown")
+    hints = re.findall(r"\bmLastInteractivePowerHintTime=([1-9]\d*)\s+\((\d+) ms ago\)", raw)
+    audio = re.findall(r"^ *players: *\n(.*?)^ *ducked players piids:", raw, re.M | re.S)
+    if len(hints) != 1 or len(audio) != 1:
+        raise BlockedError("unknown")
+    tracks = set()
+    for line in audio[0].splitlines():
+        if not line.strip():
+            continue
+        row = re.search(r"\bpiid:\d+.*?\bstate:(started|paused|stopped|idle|released)\b", line)
+        if not row:
+            raise BlockedError("unknown")
+        tracks.add(row[1])
+    hint, age = map(int, hints[0])
+    return {"window": window, "hint": hint, "age_ms": age,
+            "audio": "started" if "started" in tracks else "paused" if "paused" in tracks else "silent"}
 
 
 def guard(raw, expected, *, restoring=False):
@@ -144,6 +182,9 @@ class Box:
 
     def current(self):
         return focus(self.read(FOCUS))
+
+    def observe(self):
+        return parse_observation(self.read(OBSERVE))
 
     def stable_home(self, first, *, restoring=False):
         # Только после DispatchActivity допускается короткий разрыв между окнами.

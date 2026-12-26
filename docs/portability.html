@@ -13,9 +13,14 @@
 <aside><nav aria-label="Справочник">
 <strong>Выбор схемы</strong>
 <a href="index.html">С чего начать</a>
+<a href="prepare.html">Подготовка</a>
 <a href="overview.html">Архитектура</a>
 <a aria-current="page" href="portability.html">Платформы NAS</a>
 <a href="podman.html">Мини-ПК и Podman</a>
+<a href="synology.html">Synology DSM</a>
+<a href="qnap.html">QNAP</a>
+<a href="tos.html">TerraMaster TOS</a>
+<a href="xpenology.html">XPEnology</a>
 <strong>Сервисы</strong>
 <a href="media-stack.html">Медиатека</a>
 <a href="homeassistant.html">Home Assistant</a>
@@ -48,7 +53,7 @@
 </thead>
 <tbody>
 <tr>
-<td>Synology DS725+ с DSM 7</td>
+<td><a href="synology.html">Synology DS725+ с DSM 7</a></td>
 <td>Базовая схема. Container Manager и Docker Compose v2</td>
 <td>Пути <code>/volume1</code>, владельцы каталогов, адреса и префиксы датчиков DSM</td>
 </tr>
@@ -58,9 +63,19 @@
 <td>Номер тома, доступность архитектуры, модель и число дисков, имена сущностей</td>
 </tr>
 <tr>
-<td>QNAP с QTS или QuTS hero</td>
+<td><a href="qnap.html">QNAP с QTS или QuTS hero</a></td>
 <td><a href="https://www.qnap.com/en/how-to/tutorial/article/how-to-use-container-station-3">Container Station 3</a> позволяет описать группу контейнеров в YAML</td>
-<td>Пути общих папок, ACL, контекст проекта и чтение <code>.env</code>. Два проекта импортируйте отдельно. Замените датчики DSM</td>
+<td>Пути общих папок, ACL, контекст проекта и чтение <code>.env</code>. Сверьте <a href="qnap.html#station">способ запуска</a> и <a href="qnap-homeassistant.html#sensors">датчики QNAP</a></td>
+</tr>
+<tr>
+<td><a href="tos.html">TerraMaster с TOS</a></td>
+<td>Docker Engine и <a href="tos.html#projects">Container Manager</a> или Compose по SSH</td>
+<td>Регистр пути Volume, подключение зашифрованных папок, <a href="tos-media.html#probe">проверка записи</a> и <a href="tos-homeassistant.html#sensors">источники показателей TNAS</a></td>
+</tr>
+<tr>
+<td><a href="xpenology.html">XPEnology с готовой DSM</a></td>
+<td>Container Manager и Compose v2 на физическом компьютере или в ВМ</td>
+<td>Видимость накопителей, <a href="xpenology-media.html#gpu">устройство GPU в DSM</a>, сеть гостя и <a href="xpenology-homeassistant.html#sensors">достоверность показателей</a></td>
 </tr>
 <tr>
 <td>TrueNAS с поддержкой Docker Apps</td>
@@ -89,6 +104,7 @@
 <th>Назначение</th>
 <th>Synology</th>
 <th>Пример QNAP</th>
+<th>Пример TerraMaster</th>
 <th>Пример TrueNAS</th>
 </tr>
 </thead>
@@ -97,12 +113,14 @@
 <td>Корень данных</td>
 <td><code>/volume1/data</code></td>
 <td><code>/share/MediaData</code></td>
+<td><code>/Volume1/MediaData</code></td>
 <td><code>/mnt/tank/data</code></td>
 </tr>
 <tr>
 <td>Проект и конфигурация</td>
 <td><code>/volume1/docker/hh-homelab</code></td>
 <td><code>/share/Containers/hh-homelab</code></td>
+<td><code>/Volume1/Containers/hh-homelab</code></td>
 <td><code>/mnt/tank/apps/hh-homelab</code></td>
 </tr>
 </tbody>
@@ -112,6 +130,26 @@
 </section>
 <section id="hardware">
 <h2>Процессор и воспроизведение</h2>
+<p>Для <code>x86_64</code> ищите linux/amd64, для <code>aarch64</code> — linux/arm64. В таблице приведены платформы из манифестов реестров на момент подготовки главы. Проверка манифеста подтверждает публикацию сборки. Запуск на конкретном NAS требует отдельного испытания. Для 32-разрядного ARM полный комплект не подтверждён.</p>
+<div class="scroller" tabindex="0"><table id="images">
+<thead><tr><th>Компонент</th><th>Образ или основа сборки</th><th>amd64</th><th>arm64</th></tr></thead>
+<tbody>
+<tr><th scope="row">qbittorrent</th><td><code>lscr.io/linuxserver/qbittorrent:5.3.1_v2.1.3-ls492</code></td><td>Да</td><td>Да</td></tr>
+<tr><th scope="row">VueTorrent</th><td><code>ghcr.io/vuetorrent/vuetorrent-lsio-mod:2.38.0</code></td><td>Да</td><td>Нет в индексе</td></tr>
+<tr><th scope="row">prowlarr</th><td><code>lscr.io/linuxserver/prowlarr:3.1.0.5799-ls172</code></td><td>Да</td><td>Да</td></tr>
+<tr><th scope="row">radarr</th><td><code>lscr.io/linuxserver/radarr:7.0.3.10918-ls330</code></td><td>Да</td><td>Да</td></tr>
+<tr><th scope="row">sonarr</th><td><code>lscr.io/linuxserver/sonarr:4.0.20.3014-ls8</code></td><td>Да</td><td>Да</td></tr>
+<tr><th scope="row">flaresolverr</th><td><code>ghcr.io/flaresolverr/flaresolverr:v3.5.2</code></td><td>Да</td><td>Да</td></tr>
+<tr><th scope="row">jellyfin</th><td><code>lscr.io/linuxserver/jellyfin:12.4ubu2604-ls63</code></td><td>Да</td><td>Да</td></tr>
+<tr><th scope="row">seerr</th><td><code>ghcr.io/seerr-team/seerr:v3.5.2</code></td><td>Да</td><td>Да</td></tr>
+<tr><th scope="row">slack-notifier</th><td><code>docker.io/library/python:3.13.18-alpine3.24</code></td><td>Да</td><td>Да</td></tr>
+<tr><th scope="row">hh-cinema</th><td><code>docker.io/library/python:3.13.18-alpine3.24</code></td><td>Да</td><td>Да</td></tr>
+<tr><th scope="row">homeassistant</th><td><code>ghcr.io/home-assistant/home-assistant:2026.12.2</code></td><td>Да</td><td>Да</td></tr>
+<tr><th scope="row">dockerproxy</th><td><code>ghcr.io/tecnativa/docker-socket-proxy:3.4</code></td><td>Да</td><td>Да</td></tr>
+</tbody></table></div>
+<p>В таблице для <code>hh-cinema</code> указан базовый образ Python. Для него и <code>dockerproxy</code> в Compose дополнительно закреплены дайджесты. При обновлении проверяйте полную ссылку, включая часть после <code>@</code>. На ПК с Docker Buildx можно прочитать манифест без запуска образа.</p>
+<pre><code class="language-sh">docker buildx imagetools inspect ghcr.io/vuetorrent/vuetorrent-lsio-mod:2.38.0
+</code></pre>
 <p>Для ARM проверьте манифест каждого закреплённого тега, включая мод VueTorrent и дополнительные службы. Пилот ADB рассчитан на Linux x86-64. Если приложение не поддерживает платформу, оставьте файлы на NAS, а вычисления перенесите на совместимый узел.</p>
 <p>Начните с Direct Play. Если при воспроизведении загружен процессор, откройте сведения о потоке в Jellyfin. Несовместимый звук, видео или субтитры требуют разных решений. Для DTS на GX1 имеет значение профиль клиента и встроенный FFmpeg. См. <a href="media-stack.html#dts">разбор звука</a>.</p>
 </section>

@@ -15,10 +15,11 @@ import probe
 from gx1 import TARGET, BlockedError, Box, destination
 
 PATH = Path("/run/gx1/control.sock")
+OPERATIONS = frozenset(TARGET) | {"observe"}
 
 
 def run(box, operation):
-    if operation not in TARGET:
+    if operation not in OPERATIONS:
         return "invalid"
     if probe.query("host:devices"):
         return "busy"
@@ -37,7 +38,7 @@ def run(box, operation):
         else:
             return "offline"
         box.verify()
-        return box.launch(operation)
+        return box.observe() if operation == "observe" else box.launch(operation)
     finally:
         with suppress(subprocess.CalledProcessError):
             box.adb("disconnect", box.dest, cleanup=True)
@@ -61,7 +62,10 @@ class Bridge:
         with conn:
             result = "error"
             try:
-                result = run(Box(self.host), operation)
+                box = Box(self.host)
+                if operation == "observe":
+                    box.deadline = time.monotonic() + 8
+                result = run(box, operation)
             except BlockedError as error:
                 result = str(error)
             except subprocess.TimeoutExpired:
@@ -69,8 +73,12 @@ class Bridge:
             except (OSError, ValueError, subprocess.SubprocessError, ET.ParseError):
                 result = "error"
             finally:
-                reply = {"action": operation, "result": result, "at": int(time.time())}
-                self.last = reply
+                if isinstance(result, dict):
+                    reply = {**result, "result": "ok", "at": int(time.time())}
+                else:
+                    reply = {"action": operation, "result": result, "at": int(time.time())}
+                if operation != "observe":
+                    self.last = reply
                 self.lock.release()
             send(conn, reply)
 
@@ -84,7 +92,7 @@ class Bridge:
             return
         if request == "status\n":
             send(conn, {**self.last, "status": "busy" if self.lock.locked() else "ready"})
-        elif request not in {name + "\n" for name in TARGET}:
+        elif request not in {name + "\n" for name in OPERATIONS}:
             send(conn, {"result": "invalid"})
         elif not self.lock.acquire(blocking=False):
             send(conn, {"result": "busy"})

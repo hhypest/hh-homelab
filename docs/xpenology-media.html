@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Медиастек на XPEnology · hh-homelab</title>
+<meta name="description" content="Запустите Jellyfin с новой или готовой коллекцией. Проверьте импорт и воспроизведение до настройки аппаратного ускорения.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
+<div class="layout">
+<aside><nav aria-label="Справочник">
+<strong>Выбор схемы</strong>
+<a href="index.html">С чего начать</a>
+<a href="prepare.html">Подготовка</a>
+<a href="overview.html">Архитектура</a>
+<a href="portability.html">Платформы NAS</a>
+<a href="podman.html">Мини-ПК и Podman</a>
+<a href="synology.html">Synology DSM</a>
+<a href="qnap.html">QNAP</a>
+<a href="tos.html">TerraMaster TOS</a>
+<a href="xpenology.html">XPEnology</a>
+<a aria-current="page" href="xpenology-media.html">Медиастек на XPEnology</a>
+<a href="xpenology-homeassistant.html">Home Assistant на XPEnology</a>
+<strong>Сервисы</strong>
+<a href="media-stack.html">Медиатека</a>
+<a href="homeassistant.html">Home Assistant</a>
+<a href="slack.html">Slack</a>
+<strong>Эксплуатация</strong>
+<a href="logs.html">Журналы и сбои</a>
+<a href="roadmap.html">Планы</a>
+<a href="changelog.html">История версий</a>
+</nav></aside>
+<main>
+<div class="eyebrow">Установка · XPEnology</div>
+<h1>Медиастек на XPEnology</h1>
+<p class="lead">Запустите Jellyfin с новой или готовой коллекцией. Проверьте импорт и воспроизведение до настройки аппаратного ускорения.</p>
+<p class="note"><strong>Границы проверки.</strong> Примеры сверены с конфигурацией проекта. Испытания на физическом узле и в ВМ с XPEnology ещё предстоят.</p>
+<div class="grid">
+<a class="card" href="xpenology.html"><b>Подготовка XPEnology</b><span>Совместимость DSM, сеть, тома и права доступа.</span><small>Открыть главу →</small></a>
+<a class="card" href="xpenology-homeassistant.html"><b>Home Assistant на XPEnology</b><span>Автономный запуск, обнаружение устройств и наблюдение за дисками.</span><small>Открыть главу →</small></a>
+</div>
+<nav aria-label="На странице">
+<a href="#paths">Файлы, владельцы и адрес DSM</a>
+<a href="#fresh">Новая медиатека</a>
+<a href="#existing">Готовая коллекция без переноса файлов</a>
+<a href="#launch">Запуск и первый импорт</a>
+<a href="#play">Что делает сервер при просмотре</a>
+<a href="#gpu">Необязательное ускорение Intel QSV или VA-API</a>
+<a href="#profiles">Дополнительные сервисы</a>
+<a href="#trouble">Если что-то пошло не так</a>
+<a href="#restore">Как вернуть рабочую версию</a>
+</nav>
+<section id="paths">
+<h2>Файлы, владельцы и адрес DSM</h2>
+<p>После <a href="xpenology.html#storage">проверки тома и прав</a> создайте <a href="prepare.html#media-env">media/.env</a> из образца. В командах замените /volume2 на свой том. Выполняйте следующие блоки из каталога media и останавливайтесь при любой ошибке.</p>
+<pre><code class="language-sh">cd /volume2/docker/hh-homelab/media
+pwd
+ls -l .env compose.yaml
+</code></pre>
+<ol>
+<li>В .env перенесите PUID и PGID из DSM. Укажите свой TZ и общий корень MEDIA_ROOT, например <code>/volume2/data</code>. Для этой схемы BIND_ADDR и NAS_HOST должны содержать постоянный локальный адрес самой DSM. В ВМ используйте адрес гостя. Оставьте FLARESOLVERR_BIND_ADDR равным 127.0.0.1.</li>
+<li>Для нового проекта выполните <a href="synology-media.html#state">создание каталогов состояния</a>. Для существующего проверьте владельцев без перезаписи. Образы LinuxServer хранят настройки в <code>/config</code>, Jellyfin также получает <code>/cache</code>, qBittorrent — <code>/watch</code>. Каталог config/seerr должен быть доступен UID/GID 1000:1000 как <code>/app/config</code>.</li>
+<li>Сверьте <a href="prepare.html#network">порты и сетевые ограничения</a>. Оставьте дополнительные профили выключенными. Проверьте проект без вывода секретов.</li>
+</ol>
+<pre><code class="language-sh">sudo docker compose config -q
+sudo docker compose config --services
+sudo docker ps -a --format '{{.Names}}'
+</code></pre>
+<p>Ожидаются семь сервисов — qbittorrent, prowlarr, radarr, sonarr, flaresolverr, jellyfin, seerr. При совпадении имён с работающими контейнерами сначала найдите их проект. Выберите один путь ниже.</p>
+</section>
+<section id="fresh">
+<h2>Новая медиатека</h2>
+<p>В пустой папке data создайте <a href="prepare.html#fresh">дерево загрузок и коллекции</a>. Проверьте <a href="prepare.html#probe">жёсткие ссылки</a> для movies и tv. На Btrfs две общие папки могут оказаться разными подтомами даже в одном пуле. Держите torrents и media в общей папке data. При несовпадении файловых систем понадобится дополнительное место для копий.</p>
+<p>Убедитесь в File Station, что media/movies и media/tv находятся под выбранным MEDIA_ROOT. Перейдите к <a href="#launch">запуску семи сервисов</a>.</p>
+</section>
+<section id="existing">
+<h2>Готовая коллекция без переноса файлов</h2>
+<p>Запишите число фильмов и эпизодов, несколько имён и размеров. Проверьте <a href="prepare.html#existing">имеющиеся пути</a> и копию данных. По умолчанию конец привязки Jellyfin — <code>media:/data/media:ro</code>. Если коллекция уже расположена в media/movies и media/tv, сохраните его. Проверьте в DSM наличие каталогов до старта Docker.</p>
+<p>Если фильмы и сериалы находятся отдельно, в своей копии media/compose.yaml замените <strong>только последнюю строку volumes сервиса jellyfin</strong> двумя элементами ниже. Подставьте существующие папки с точным регистром и сохраните отступы соседних строк. Сохраните исходные привязки /config и /cache. Для MEDIA_ROOT всё равно укажите существующий корень будущих загрузок.</p>
+<pre><code class="language-yaml">- /volume2/Films:/data/media/movies:ro
+- /volume2/Series:/data/media/tv:ro
+</code></pre>
+<pre><code class="language-sh">sudo docker compose config -q &amp;&amp; sudo docker compose up -d jellyfin
+sudo docker inspect jellyfin --format '{{range .Mounts}}{{println .Destination .RW}}{{end}}'
+</code></pre>
+<p>У пути /data/media или обоих его дочерних каталогов ожидается <code>false</code>. В мастере Jellyfin на порту 8096 создайте владельца, выберите язык и добавьте библиотеки «Фильмы» и «Сериалы» по путям внутри контейнера. Отключите запись метаданных рядом с видео. Проверьте номера сезонов и серий, количество файлов и <a href="#play">прямое воспроизведение</a>.</p>
+<p>Если достаточно просмотра, на этом можно остановиться. Две отдельные привязки видны только Jellyfin. Для управления через Radarr и Sonarr сначала согласуйте единое дерево <code>/data</code> и доступ на запись. Если старая коллекция остаётся отдельно, сохраните её только для чтения и используйте новое дерево для новых файлов. Например, оставьте старые привязки и добавьте рядом <code>- /volume2/data/media:/data/new:ro</code> с фактическим путём нового дерева. После проверки Compose и пересоздания Jellyfin добавьте в соответствующие библиотеки /data/new/movies и /data/new/tv. Убедитесь, что папки не пересекаются со старыми. Не включайте массовый перенос, поиск или переименование при сверке.</p>
+</section>
+<section id="launch">
+<h2>Запуск и первый импорт</h2>
+<p>Сначала убедитесь, что qBittorrent, Radarr и Sonarr могут писать в предназначенные для них папки внутри MEDIA_ROOT. Эти сервисы получают весь корень как /data. Если оставляли исходные файлы под защитой, проверьте её до старта.</p>
+<pre><code class="language-sh">sudo docker compose config -q &amp;&amp; sudo docker compose pull &amp;&amp; sudo docker compose up -d
+sudo docker compose ps -a
+</code></pre>
+<ol>
+<li>Дождитесь запуска семи контейнеров. Сразу смените временный пароль qBittorrent из его локального журнала. Выполните <a href="synology-media.html#verify">семь проверок HTTP</a> с адресом DSM. Внутренние имена и порты сверяйте по <a href="media-stack.html#addresses">карте соединений</a>.</li>
+<li>Задайте qBittorrent каталог незавершённых файлов /data/torrents/incomplete и назначения категорий /data/torrents/movies и /data/torrents/tv. В Radarr и Sonarr подключите загрузчик и задайте корни /data/media/movies и /data/media/tv соответственно. Проверьте связь с Prowlarr. В Seerr подключите Jellyfin, Radarr и Sonarr.</li>
+<li>Для новой установки пройдите мастер Jellyfin из предыдущего раздела. Выполните <a href="synology-media.html#import">один пробный импорт</a> собственного материала. Проверьте, где оказался файл, совпадают ли номера серий и появился ли объект после сканирования. Существующую коллекцию подключайте без автоматической замены.</li>
+</ol>
+</section>
+<section id="play">
+<h2>Что делает сервер при просмотре</h2>
+<p>Первую проверку проведите без ускорения. На обычном клиенте запустите знакомый файл в исходном качестве с совместимой дорожкой и без субтитров. В панели администратора Jellyfin откройте сведения о текущем воспроизведении. Запишите режим и загрузку CPU в DSM.</p>
+<p><strong>Direct Play</strong> означает передачу исходного файла. Если обычные фильмы идут плавно, GPU можно пропустить. При смене контейнера или преобразовании только звука видеокодер может не использоваться. При перекодировании видео посмотрите причину, затем повторите тест с привычными субтитрами. Сравните <a href="https://jellyfin.org/docs/general/clients/codec-support/">поддержку кодеков клиентом</a> и <a href="https://jellyfin.org/docs/general/server/transcoding/">режимы воспроизведения</a>.</p>
+</section>
+<section id="gpu">
+<h2>Необязательное ускорение Intel QSV или VA-API</h2>
+<p>Проверьте <a href="https://jellyfin.org/docs/general/administration/hardware-acceleration/intel/">поддержку поколения Intel и нужных кодеков</a>. В SSH самой DSM выполните проверку ниже. В виртуальной машине устройство должно быть доступно гостю. Одного наличия GPU на хосте недостаточно.</p>
+<pre><code class="language-sh">ls -ln /dev/dri/
+test -c /dev/dri/renderD128 &amp;&amp; echo "DRM OK"
+</code></pre>
+<p>Если устройства нет, оставайтесь на исходной конфигурации. При другом номере сначала установите, какой узел относится к нужному GPU, и замените путь во всех примерах. Для установки через SSH с одним исходным compose.yaml создайте рядом локальный <code>compose.gpu.local.yaml</code>. Храните его отдельно от Git. Сохраните прочие локальные настройки, если они уже есть.</p>
+<pre><code class="language-yaml">services:
+  jellyfin:
+    devices:
+      - /dev/dri/renderD128:/dev/dri/renderD128
+</code></pre>
+<p>Завершите просмотр перед пересозданием Jellyfin. Проверяйте результат каждой команды. При дальнейших обновлениях Jellyfin указывайте <a href="https://docs.docker.com/compose/how-tos/multiple-compose-files/merge/">оба файла в том же порядке</a>. Обычный запуск из одного файла уберёт устройство при пересоздании.</p>
+<pre><code class="language-sh">sudo docker compose -f compose.yaml -f compose.gpu.local.yaml config -q &amp;&amp;
+  sudo docker compose -f compose.yaml -f compose.gpu.local.yaml up -d --no-deps jellyfin
+sudo docker compose exec -T --user abc jellyfin sh -ec '
+  id
+  test -r /dev/dri/renderD128
+  test -w /dev/dri/renderD128
+  echo "DRM access OK"
+  if test -x /usr/lib/jellyfin-ffmpeg/vainfo; then
+    /usr/lib/jellyfin-ffmpeg/vainfo --display drm --device /dev/dri/renderD128
+  fi'
+</code></pre>
+<p>Ожидается DRM access OK для пользователя <a href="https://docs.linuxserver.io/images/docker-jellyfin/">образа LinuxServer</a>. Если есть vainfo, сверьте драйвер и профили кодеков. При ошибке прав не выдавайте контейнеру привилегированный режим. Вернитесь к исходному варианту.</p>
+<p>В панели Jellyfin откройте настройки воспроизведения и транскодирования. Выберите Intel Quick Sync или VA-API, укажите проверенный узел, включите только поддерживаемые кодеки и аппаратное кодирование. Временно понизьте битрейт клиента для одного файла. Подтвердите перекодирование именно видео, проверьте в журнале FFmpeg, что выбран аппаратный кодер, например h264_qsv или h264_vaapi, и обработка идёт без ошибок, изображение и звук. Верните исходное качество. При ошибке выключите ускорение в интерфейсе и верните базовый контейнер.</p>
+<pre><code class="language-sh">sudo docker compose -f compose.yaml up -d --no-deps --force-recreate jellyfin
+</code></pre>
+</section>
+<section id="profiles">
+<h2>Дополнительные сервисы</h2>
+<p>После первого импорта отдельно подготовьте <a href="synology-media.html#profiles">каталоги, секреты и профили Slack</a>. Для slack-notifier код монтируется в /app/notifier только для чтения. У него и hh-cinema должны быть разные каталоги /state. Проверяйте только выбранные профили.</p>
+<pre><code class="language-sh">sudo docker compose --profile slack config -q
+sudo docker compose --profile cinema config -q
+</code></pre>
+<p>Проверка конфигурации не запускает сервисы. После настройки <a href="slack.html">Slack</a> запускайте нужные службы по имени. Обновите список наблюдаемых контейнеров в <a href="xpenology-homeassistant.html#monitor">Home Assistant</a>.</p>
+</section>
+<section id="trouble">
+<h2>Если что-то пошло не так</h2>
+<p><strong>Пустая библиотека.</strong> Сопоставьте Source и Destination в Docker, регистр путей и право чтения для PUID. При неожиданном пустом томе остановите сканирование и импорт. <strong>Не удаётся импортировать.</strong> Сравните пути /data у загрузчика и организатора, ACL и границы файловых систем. <strong>Видео тормозит.</strong> Повторите исходный тест без субтитров, проверьте причину перекодирования, сеть гостя и нагрузку хоста.</p>
+</section>
+<section id="restore">
+<h2>Как вернуть рабочую версию</h2>
+<p>Сохраните <a href="synology-media.html#restore">согласованную копию состояния</a>, .env, локальные привязки и версии образов перед изменениями. При сбое после обновления DSM повторите <a href="xpenology.html#restore">проверку дисков и сети</a>. Начните с Jellyfin без GPU. Если база уже обновилась, восстанавливайте старую версию приложения вместе с её копией базы. Сравните число объектов и воспроизведение до запуска импорта. Затем верните дополнительные профили.</p>
+</section>
+</main>
+</div>
+<footer>hh-homelab · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://github.com/hhypest/hh-homelab/blob/main/NOTICE.md">Лицензии</a> · <a href="https://github.com/hhypest/hh-homelab/releases">Выпуски</a> · <a href="https://github.com/hhypest/hh-homelab/issues">Сообщить об ошибке</a></footer>
+</body>
+</html>

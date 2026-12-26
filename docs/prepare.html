@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Подготовка к установке · hh-homelab</title>
+<meta name="description" content="Как выбрать оборудование, подготовить тома и учётные записи, проверить права, адреса и состав сервисов до установки медиастека и Home Assistant.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
+<div class="layout">
+<aside><nav aria-label="Справочник">
+<strong>Выбор схемы</strong>
+<a href="index.html">С чего начать</a>
+<a aria-current="page" href="prepare.html">Подготовка</a>
+<a href="overview.html">Архитектура</a>
+<a href="portability.html">Платформы NAS</a>
+<a href="podman.html">Мини-ПК и Podman</a>
+<a href="synology.html">Synology DSM</a>
+<a href="qnap.html">QNAP</a>
+<a href="tos.html">TerraMaster TOS</a>
+<a href="xpenology.html">XPEnology</a>
+<strong>Сервисы</strong>
+<a href="media-stack.html">Медиатека</a>
+<a href="homeassistant.html">Home Assistant</a>
+<a href="slack.html">Slack</a>
+<strong>Эксплуатация</strong>
+<a href="logs.html">Журналы и сбои</a>
+<a href="roadmap.html">Планы</a>
+<a href="changelog.html">История версий</a>
+</nav></aside>
+<main>
+<div class="eyebrow">Установка с нуля · 1.7.4.1</div>
+<h1>Подготовка к установке</h1>
+<p class="lead">К концу подготовки у вас будут выбранный узел, проверенные пути, отдельные настройки каждого проекта и список ожидаемых сервисов. Запуск контейнеров — в следующей главе.</p>
+<p class="note"><strong>Границы примеров.</strong> Команды рассчитаны на оболочку Linux на сервере и Docker Compose с командой <code>docker compose</code>. Выполняйте их из учётной записи с доступом к нужным каталогам. На мини-ПК с Podman используйте разделы о ресурсах, данных, правах и сети, затем <a href="podman.html#lifecycle">схему запуска через systemd</a>. Готовых модулей Quadlet в этой версии нет.</p>
+<nav aria-label="На странице">
+<a href="#hardware">Оборудование и ресурсы</a>
+<a href="#layout">Размещение сервисов</a>
+<a href="#source">Версия и файлы проекта</a>
+<a href="#storage">Каталоги и запас места</a>
+<a href="#access">Учётные записи и права</a>
+<a href="#network">Адреса и порты</a>
+<a href="#environment">Переменные и секреты</a>
+<a href="#profiles">Профили и мониторинг</a>
+<a href="#verify">Проверка без запуска</a>
+</nav>
+<section id="hardware">
+<h2>Оборудование и ресурсы</h2>
+<p>Запишите модель, версию ОС, архитектуру процессора, объём памяти и свободное место на каждом томе. На NAS эти сведения обычно есть в информации о системе и диспетчере хранения. В терминале Linux можно выполнить команды чтения.</p>
+<pre><code class="language-sh">uname -m
+grep -E '^(MemTotal|MemAvailable):' /proc/meminfo
+df -h
+</code></pre>
+<p><code>x86_64</code> соответствует образам amd64, <code>aarch64</code> — arm64. Сверьте архитектуру <strong>каждого</strong> образа выбранной версии проекта с доступными вариантами в реестре. Если нужного варианта нет, перенесите приложения на совместимый узел. NAS может остаться файловым сервером.</p>
+<ul>
+<li><strong>Только Home Assistant.</strong> В этом Compose для контейнера HA установлен предел 2 ГиБ. Это ограничение процесса. Для ОС, dockerproxy, истории и дополнительных интеграций оставьте запас. Проверьте, что доступна сеть хоста.</li>
+<li><strong>Медиастек.</strong> Для нового мини-ПК под один домашний просмотр ориентируйтесь на 8 ГБ памяти и от 100 ГБ SSD под систему, приложения и кэш. Это ориентир по <a href="https://jellyfin.org/docs/general/administration/hardware-selection/">рекомендациям Jellyfin</a>. Библиотеку считайте отдельно.</li>
+<li><strong>Оба проекта.</strong> Если одновременно идёт импорт, работает HA и требуется перекодирование, при покупке разумно заложить 16 ГБ памяти. Это запас для планирования. На имеющемся устройстве измерьте нагрузку при воспроизведении своего файла и сканировании библиотеки, прежде чем покупать новое.</li>
+</ul>
+<p>Формат видео важнее одной только диагонали телевизора. Для прямого воспроизведения проверьте на клиенте кодек, звук и субтитры. При перекодировании проверьте поддержку исходного и выходного форматов на графическом ядре и доступ из контейнера. В исходном Compose устройство GPU для Jellyfin не проброшено. <a href="portability.html#hardware">Подробнее о выборе процессора</a>.</p>
+</section>
+<section id="layout">
+<h2>Размещение сервисов</h2>
+<p>Сначала выберите, где приложения будут выполнять команды и хранить своё состояние. Укажите два пути — каталог проекта с настройками и корень данных с видео. Для одного HA нужен только первый.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th scope="col">Схема</th><th scope="col">Приложения и состояние</th><th scope="col">Файлы и ограничения</th></tr></thead>
+<tbody>
+<tr><th scope="row">Один NAS</th><td>Оба проекта Docker Compose на одном узле. Относительные пути считаются от соответствующего проекта.</td><td>Один том для загрузок и библиотеки. Исходная схема — Synology с DSM 7. Для других моделей проверьте <a href="portability.html#paths">пути и права</a>.</td></tr>
+<tr><th scope="row">Мини-ПК и NAS</th><td>Linux, Podman, локальный SSD для конфигураций, SQLite, кэша и истории HA.</td><td>Один экспорт NFS или SMB. Зависимость от монтирования нужна службам, работающим с файлами. У HA с локальной конфигурацией должна остаться возможность сообщить о сбое NAS.</td></tr>
+<tr><th scope="row">Только один проект</th><td>Подготовьте каталог выбранного проекта и сохраните остальные файлы клона.</td><td>Медиастек может работать самостоятельно. Для HA отдельно разберите <a href="#profiles">зависимости мониторинга</a> до первого запуска.</td></tr>
+</tbody></table></div>
+<p>При переносе найдите <a href="overview.html#state">состояние приложений</a>, сохраните настройки и согласованные копии баз штатными средствами. Проверьте возможность восстановления. Не подключайте два работающих экземпляра к одной базе.</p>
+</section>
+<section id="source">
+<h2>Версия и файлы проекта</h2>
+<p>Для стабильной установки выберите тег в <a href="https://github.com/hhypest/hh-homelab/releases">списке выпусков</a>. В примере <code>v1.6.0</code> — выпущенная версия без HH Cinema. Для этого тега пропустите команды с профилем <code>cinema</code>. Новые возможности ветки 1.7.0 доступны только в соответствующей редакции. Перед копированием команд откройте <code>docs/index.html</code> из полученного каталога и сверьте состав сервисов.</p>
+<p>В терминале узла перейдите в каталог для проектов. Замените тег на выбранный и используйте свободное имя каталога. Если Git отсутствует, распакуйте архив исходного кода того же выпуска целиком, включая скрытые файлы.</p>
+<pre><code class="language-sh">git clone --branch v1.6.0 --depth 1 https://github.com/hhypest/hh-homelab.git hh-homelab
+</code></pre>
+<p>После успешного клонирования перейдите в новый каталог. Для архива откройте папку, где лежит README. Здесь и далее это корень проекта.</p>
+<pre><code class="language-sh">cd hh-homelab
+ls -l media/compose.yaml media/.env.example homeassistant/compose.yaml homeassistant/.env.example
+docker compose version
+</code></pre>
+<p>Ожидаются четыре файла и версия Compose. Если видите вложенный каталог с именем выпуска, перейдите в него и повторите проверку. При импорте через интерфейс NAS проверьте рабочий каталог каждого проекта. Для уведомлений нужен <code>../slack/notifier</code>, для сборки бота — <code>../slack/cinema</code> относительно <code>media</code>. При ошибке версии оставьте действующую установку на месте и распакуйте правильный выпуск в отдельный каталог.</p>
+</section>
+<section id="storage">
+<h2>Каталоги и запас места</h2>
+<p>Для автономного HA переходите к <a href="#access">правам на конфигурацию</a>. Для медиатеки <code>MEDIA_ROOT</code> указывает на общий родительский каталог. Если выбрать саму папку фильмов, приложения будут искать данные по ошибочному вложенному пути.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th scope="col">На хосте относительно MEDIA_ROOT</th><th scope="col">В приложениях</th><th scope="col">Назначение</th></tr></thead>
+<tbody>
+<tr><td>torrents/incomplete</td><td>/data/torrents/incomplete</td><td>Незавершённые загрузки</td></tr>
+<tr><td>torrents/movies и torrents/tv</td><td>/data/torrents/movies и /data/torrents/tv</td><td>Завершённые файлы загрузчика</td></tr>
+<tr><td>media/movies и media/tv</td><td>/data/media/movies и /data/media/tv</td><td>Корневые папки Radarr и Sonarr, чтение в Jellyfin</td></tr>
+</tbody></table></div>
+<p>Заложите место под текущую коллекцию, одновременные загрузки, копии при импорте и рост. Например, при 400 ГБ видео, 60 ГБ загрузок и 60 ГБ копий потребуется 520 ГБ до запаса. Кэш и резервные копии посчитайте на своих томах. Жёсткие ссылки экономят место при сохранении оригинала, если <a href="https://man7.org/linux/man-pages/man2/link.2.html">оба пути находятся на одном монтировании</a> и файловая система их поддерживает.</p>
+<h3 id="fresh">Пустая медиатека</h3>
+<p>На NAS создайте пустую общую папку и уточните её абсолютный путь. В примере используется локальный том DSM. Замените путь и проверьте вывод <code>df</code>. Для сетевого тома сначала <a href="podman.html#mount">сверьте источник и маркер на NAS</a>. При отсутствии нужного тома остановитесь.</p>
+<pre><code class="language-sh">MEDIA_ROOT=/volume1/data
+df -h "$MEDIA_ROOT"
+ls -la "$MEDIA_ROOT"
+</code></pre>
+<p>Только для проверенной пустой локальной папки в том же терминале выполните следующий блок под владельцем данных. При уже существующих каталогах он остановится. Для отмены удалите через файловый менеджер только созданные вами пустые каталоги.</p>
+<pre><code class="language-sh">(
+  set -eu
+  cd "${MEDIA_ROOT:?}"
+  test ! -e torrents &amp;&amp; test ! -e media || { echo "Каталоги уже существуют"; exit 1; }
+  umask 002
+  mkdir -p torrents/incomplete torrents/movies torrents/tv media/movies media/tv
+  ls -ld torrents/* media/*
+)
+</code></pre>
+<p>Ожидаются пять каталогов. Позже внесите тот же путь в <code>media/.env</code>. Переменная в терминале сама файл не создаёт.</p>
+<h3 id="existing">Уже есть видео</h3>
+<p>Запишите исходные пути, размеры и количество фильмов и серий. Проверьте резервную копию. Сначала сопоставьте пути с таблицей, оставьте видео доступными Jellyfin только на чтение. При другом дереве подготовьте отдельное сопоставление томов и проверьте его на копии одного файла. Не применяйте рекурсивно смену владельца, переименование или перенос к коллекции.</p>
+<p>До <a href="media-stack.html#import">контрольного импорта</a> оставьте автоматический поиск и замену качества выключенными. При расхождении числа файлов остановите импорт, верните прежние пути и повторно проверьте монтирование до сканирования.</p>
+</section>
+<section id="access">
+<h2>Учётные записи и права</h2>
+<p>Если подключаете медиатеку, в панели NAS создайте отдельного пользователя приложений и группу для медиатеки. Для одного HA достаточно проверить доступ к его конфигурации. Для записи данных выдайте права только на рабочие папки. На Linux выполните <code>id mediauser</code>, заменив <code>mediauser</code> именем созданного пользователя. Числа из <code>uid</code> и <code>gid</code> задают <code>PUID</code> и <code>PGID</code> в образах LinuxServer. Команда <code>id</code> без имени показывает текущую учётную запись.</p>
+<ul>
+<li>Дайте группе право прохода по родительским каталогам. Проверяйте также ACL — списки разрешений для пользователя и группы на общей папке. <code>UMASK=002</code> сохраняет запрошенную групповую запись, но сама по себе доступа не выдаёт.</li>
+<li>qBittorrent пишет в загрузки. Radarr и Sonarr читают их и записывают готовые файлы в библиотеку. У Jellyfin каталог видео смонтирован с <code>:ro</code>, конфигурация и кэш требуют записи. В штатном проекте часть процессов использует один UID и общий том. Назначение каждого каталога само по себе не изолирует эти процессы.</li>
+<li>Seerr должен записывать в <code>media/config/seerr</code>, который виден ему как <code>/app/config</code>. Для него отдельно сверьте пользователя образа. Для rootless Podman дополнительно проверьте соответствие UID на хосте.</li>
+<li>Для HA нужен доступ процесса к <code>homeassistant/config</code>, включая чтение секретов и запись базы. Владелец в веб-интерфейсе HA, пользователь файловой системы и служебная запись интеграции DSM — три разные роли. Права DSM рассматриваются при <a href="homeassistant.html#monitor">подключении датчиков</a>.</li>
+</ul>
+<h3 id="probe">Проверка импорта без изменения видео</h3>
+<p>Используйте тестовый каталог на том же локальном хранилище с подготовленным деревом. В переменной <code>MEDIA_ROOT</code> текущего терминала укажите его абсолютный путь. Выполните блок от имени пользователя приложения. Если учётной записи запрещён вход, проверьте доступ через приложение на отдельном образце после запуска. Для сетевого тома используйте <a href="podman.html#probe">вариант с проверкой подключения</a>.</p>
+<pre><code class="language-sh">(
+  set -eu
+  cd "${MEDIA_ROOT:?}"
+  src=$(mktemp torrents/movies/.hh-test.XXXXXX)
+  trap 'rm -f -- "$src"' EXIT
+  dst=media/movies/${src##*/}
+  ln "$src" "$dst"
+  trap 'rm -f -- "$src" "$dst"' EXIT
+  ls -li "$src" "$dst"
+)
+</code></pre>
+<p>У двух имён должен совпасть первый номер (inode), число ссылок — 2. Временные файлы удаляются при выходе. Повторите для <code>tv</code>, заменив оба вхождения <code>movies</code>. При отказе проверьте права и ACL. При ошибке пересечения файловых систем пересмотрите границы томов или запланируйте копирование. После запуска подтвердите результат пробным импортом через сам сервис.</p>
+</section>
+<section id="network">
+<h2>Адреса и порты</h2>
+<p>Закрепите адрес узла приложений в домашней сети. Допустим, у файлового сервера адрес <code>192.0.2.10</code>, у мини-ПК — <code>192.0.2.20</code>. Это учебные адреса, замените их своими. Если Jellyfin и HA запущены на мини-ПК, именно его адрес нужен клиентам. Адрес файлового сервера нужен для подключения экспорта.</p>
+<ul>
+<li><code>NAS_HOST</code> в <code>media/.env</code> задаёт адрес, который сообщает Jellyfin. В <code>homeassistant/.env</code> он одновременно задаёт адрес <code>media-nas</code> и внутренний URL HA. Если сами проекты разнесены между разными узлами, штатная подстановка требует адаптации.</li>
+<li><code>BIND_ADDR</code> в образце — <code>0.0.0.0</code>. Для доступа из домашней сети укажите адрес нужного локального интерфейса. Сверьте правила входящего доступа и <a href="https://docs.docker.com/engine/network/port-publishing/">правила публикации Docker</a>. Для Docker до 28 отдельно проверьте доступность портов петлевого интерфейса из локального сегмента.</li>
+<li>Сохраните <code>FLARESOLVERR_BIND_ADDR=127.0.0.1</code>. Прокси Docker на 2375 и очередь Slack на 8796 также рассчитаны на локальный доступ. У Home Assistant сеть хоста, порт 8123 проверяйте отдельно. Не открывайте административные интерфейсы в интернет.</li>
+</ul>
+<p>Откройте <a href="overview.html#ports">таблицу TCP и UDP</a>. На Linux с установленной утилитой <code>ss</code> выполните <code>ss -lntu</code>. Сопоставьте адрес, порт и протокол с уже занятыми. На NAS дополнительно проверьте опубликованные порты в менеджере контейнеров. При совпадении выясните владельца порта до запуска.</p>
+<p>Например, при смене внешнего порта Sonarr с 8989 на 8990 браузер будет использовать 8990. Внутри сети <code>media</code> остаётся <code>sonarr:8989</code>. В <code>homeassistant/config/packages/monitoring.yaml</code> потребуется заменить адрес цели на <code>http://media-nas:8990/ping</code>. Сверьте также ссылки в панели и адреса интеграций. Иначе приложение может работать при красном индикаторе.</p>
+</section>
+<section id="environment">
+<h2>Переменные и секреты</h2>
+<p>Выполняйте нужные блоки из корня <strong>новой</strong> копии проекта. Они создают только отсутствующие файлы с закрытыми для группы и остальных правами. Существующие файлы оставляют как есть. Для рабочего сервера сначала сохраните отдельную защищённую копию старых значений.</p>
+<h3 id="media-env">Медиастек</h3>
+<pre><code class="language-sh">(
+  set -eu
+  umask 077
+  cd media
+  test -e .env || cp -n .env.example .env
+  ls -l .env
+)
+</code></pre>
+<p>Откройте <code>media/.env</code> локальным редактором на сервере. Задайте <code>PUID</code>, <code>PGID</code>, <code>UMASK</code>, <code>TZ</code>, <code>MEDIA_ROOT</code>, <code>NAS_HOST</code> и адреса привязки. Сохраните проверенные порты. <a href="media-stack.html#compose">Значения переменных медиастека</a>.</p>
+<h3 id="ha-env">Home Assistant</h3>
+<pre><code class="language-sh">(
+  set -eu
+  umask 077
+  cd homeassistant
+  test -e .env || cp -n .env.example .env
+  test -e config/secrets.yaml || cp -n config/secrets.yaml.example config/secrets.yaml
+  ls -l .env config/secrets.yaml
+)
+</code></pre>
+<p>В <code>homeassistant/.env</code> задайте <code>HA_NAME</code>, <code>NAS_HOST</code>, <code>TZ</code> и проверьте <code>DOCKERPROXY_PORT</code>. В <code>config/configuration.yaml</code> отдельно указаны <code>time_zone: Europe/Moscow</code>, страна и валюта. Согласуйте их с местоположением дома. Изменение одного <code>TZ</code> не исправит расписание HA.</p>
+<p>В <code>homeassistant/config/secrets.yaml</code> замените <code>home_latitude</code>, <code>home_longitude</code> и <code>home_elevation</code>. При штатном базовом профиле нужны <code>slack_webhook_url</code> и <code>slack_emergency_url</code> из <a href="slack.html#sources">настроек доставки</a>. Секреты ТВ и Jellyfin понадобятся только для соответствующих пакетов.</p>
+<p>Если утилита <code>cp</code> на NAS не поддерживает <code>-n</code>, скопируйте через файловый менеджер только недостающие образцы и ограничьте доступ к копиям до ввода секретов.</p>
+<p>У новых файлов ожидается <code>-rw-------</code>. Если права отличаются, проверьте владельца и ACL. Убедитесь, что процесс HA может прочитать свои файлы. <a href="https://www.home-assistant.io/docs/configuration/secrets/">Механизм !secret</a> отделяет значения от конфигурации. Защитите сами файлы и их копии. Не публикуйте их, полный вывод Compose или снимки экрана с ключами.</p>
+<p>Если копирование прервалось, проверьте текущий каталог и наличие скрытых образцов. Восстановите только испорченный файл из сохранённой копии. У переменных <a href="https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/">окружения оболочки есть приоритет</a> над <code>.env</code>. При неожиданных значениях повторите проверку в чистом терминале.</p>
+</section>
+<section id="profiles">
+<h2>Профили и мониторинг</h2>
+<p>Таблица отражает состав этой редакции при запуске выбранных проектов целиком. <a href="https://docs.docker.com/compose/how-tos/profiles/">Профили Compose</a> выбирают дополнительные контейнеры в <code>media</code>. Пакеты в <code>homeassistant/config/profiles</code> определяют, что контролирует HA. Они настраиваются раздельно.</p>
+<div class="scroller" tabindex="0"><table id="services">
+<thead><tr><th scope="col">Проекты</th><th scope="col">Профили media</th><th scope="col">Контейнеров</th><th scope="col">Что проверить</th></tr></thead>
+<tbody>
+<tr><th scope="row">Медиастек</th><td>—</td><td>7</td><td>qBittorrent, Prowlarr, Radarr, Sonarr, FlareSolverr, Jellyfin и Seerr</td></tr>
+<tr><th scope="row">Home Assistant</th><td>—</td><td>2</td><td>homeassistant и dockerproxy. Требуется адаптация пакетов</td></tr>
+<tr><th scope="row">Оба проекта</th><td>—</td><td>9</td><td>Мониторинг ожидает также slack-notifier</td></tr>
+<tr><th scope="row">Оба проекта</th><td>slack</td><td>10</td><td>Штатный список наблюдения с обработчиком уведомлений</td></tr>
+<tr><th scope="row">Оба проекта</th><td>cinema</td><td>10</td><td>Есть бот, отсутствует обработчик. Состав отличается от ожидаемого</td></tr>
+<tr><th scope="row">Оба проекта</th><td>slack + cinema</td><td>11</td><td>Очередь уведомлений и отдельный бот, семь HTTP-целей</td></tr>
+</tbody></table></div>
+<p><strong>Только HA или без Slack.</strong> До запуска остановитесь на сверке конфигурации. В <code>profiles/base.yaml</code> активны <code>infrastructure</code>, <code>monitoring</code>, <code>docker</code> и <code>slack</code>. Проверьте датчики DSM, семь URL в <code>packages/monitoring.yaml</code>, список <code>WATCHED</code> в <code>bin/docker_state.py</code>, сводки и получателей тревог. Бот учитывается при наличии контейнера, даже остановленного. Изменение общего числа на панели не меняет цели. Для новой установки на DSM доступен <a href="synology-homeassistant.html#standalone">запуск одного HA без пакетов проекта</a>. На QNAP используйте <a href="qnap-homeassistant.html#standalone">автономный режим</a> и <a href="qnap-homeassistant.html#sensors">датчики QNAP</a>. Для TNAS начните с <a href="tos-homeassistant.html#standalone">одного HA</a>.</p>
+<p><strong>Оба проекта с уведомлениями.</strong> Подготовьте <a href="slack.html#queue">очередь и секреты Slack</a> до активации профиля <code>slack</code>. Для <a href="slack.html#cinema">HH Cinema</a> дополнительно нужны исходники и закрытый каталог <code>media/config/hh-cinema</code>. Его автоматическое создание отключено. Отдельный ADB-сервер в число двух проектов не входит.</p>
+<p><strong>Дополнительные пакеты HA.</strong> В <code>profiles/local.yaml.example</code> уже активна строка <code>docker_metrics</code>. Сначала установите Monitor Docker или оставьте строку закомментированной в локальной копии. Подключайте панель, внешний контроль и кинотеатр только после проверки их <a href="homeassistant.html#files">зависимостей</a>.</p>
+</section>
+<section id="verify">
+<h2>Проверка без запуска</h2>
+<p>Из корня проекта выполните только блоки выбранных приложений. При совместной установке складывайте количество строк от двух проектов. В чистом терминале без заданного <code>COMPOSE_PROFILES</code> первый блок должен показать семь имён, второй — два.</p>
+<pre><code class="language-sh">(cd media &amp;&amp; docker compose config -q &amp;&amp; docker compose config --services)
+</code></pre>
+<pre><code class="language-sh">(cd homeassistant &amp;&amp; docker compose config -q &amp;&amp; docker compose config --services)
+</code></pre>
+<p>Для этой редакции с обоими дополнительными профилями проверьте девять имён медиастека. Для одного профиля оставьте его флаг и имя. В списке будет восемь сервисов.</p>
+<pre><code class="language-sh">(cd media &amp;&amp; docker compose --profile slack --profile cinema config --services)
+</code></pre>
+<p>При ошибке переменной проверьте имя файла, подстановку и каталог проекта. Успешный разбор Compose ещё не проверяет доступ к томам, работу интеграций и занятость портов. На этом этапе контейнеры не запущены, откат запуска не требуется.</p>
+<p>На Synology продолжите с <a href="synology.html">главы о DSM</a>. Для QNAP перейдите к <a href="qnap.html">подготовке QTS и QuTS hero</a>. Для TerraMaster проверьте <a href="tos.html">версию TOS и хранилище</a>. Для XPEnology сверьте <a href="xpenology.html#scope">условия запуска в готовой DSM</a>. Выберите <a href="index.html#designs">свой маршрут</a>. Для исходной схемы после сверки зависимостей переходите к <a href="media-stack.html#data">каталогам состояния медиастека</a> или <a href="homeassistant.html#setup">первому запуску HA</a>. При совместной установке сначала проверьте доступность медиасервисов, затем подключайте наблюдение.</p>
+</section>
+</main>
+</div>
+<footer>hh-homelab · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://github.com/hhypest/hh-homelab/blob/main/NOTICE.md">Лицензии</a> · <a href="https://github.com/hhypest/hh-homelab/releases">Выпуски</a> · <a href="https://github.com/hhypest/hh-homelab/issues">Сообщить об ошибке</a></footer>
+</body>
+</html>

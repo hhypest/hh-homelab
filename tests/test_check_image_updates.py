@@ -167,7 +167,8 @@ def test_finds_all_images_of_both_stacks():
     found = {}
     for path in ci.COMPOSE:
         found.update(ci.images(path))
-    assert len(found) == 12, f"ожидалось двенадцать образов, найдено {len(found)}: {found}"
+    assert len(found) == 13, f"ожидалось тринадцать образов, найдено {len(found)}: {found}"
+    assert "@sha256:" in found["hh-cinema · BASE_IMAGE"]
     assert any("DOCKER_MODS" in name for name in found), (
         "образ из DOCKER_MODS потерялся — ровно его Dependabot и не видит"
     )

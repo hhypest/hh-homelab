@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Подготовка Synology DSM · hh-homelab</title>
+<meta name="description" content="Проверьте NAS, подготовьте доступ и получите файлы проекта. Эти шаги выполняются один раз, даже если нужны оба проекта.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
+<div class="layout">
+<aside><nav aria-label="Справочник">
+<strong>Выбор схемы</strong>
+<a href="index.html">С чего начать</a>
+<a href="prepare.html">Подготовка</a>
+<a href="overview.html">Архитектура</a>
+<a href="portability.html">Платформы NAS</a>
+<a href="podman.html">Мини-ПК и Podman</a>
+<a aria-current="page" href="synology.html">Synology DSM</a>
+<a href="synology-media.html">Медиастек на DSM</a>
+<a href="synology-homeassistant.html">Home Assistant на DSM</a>
+<a href="qnap.html">QNAP</a>
+<a href="tos.html">TerraMaster TOS</a>
+<a href="xpenology.html">XPEnology</a>
+<strong>Сервисы</strong>
+<a href="media-stack.html">Медиатека</a>
+<a href="homeassistant.html">Home Assistant</a>
+<a href="slack.html">Slack</a>
+<strong>Эксплуатация</strong>
+<a href="logs.html">Журналы и сбои</a>
+<a href="roadmap.html">Планы</a>
+<a href="changelog.html">История версий</a>
+</nav></aside>
+<main>
+<div class="eyebrow">Установка · Synology DSM 7</div>
+<h1>Подготовка Synology DSM</h1>
+<p class="lead">Проверьте NAS, подготовьте доступ и получите файлы проекта. Эти шаги выполняются один раз, даже если нужны оба проекта.</p>
+<p class="note"><strong>Проверено на работающем DS725+.</strong> Сверены версии, права, монтирования и ответы сервисов. Инструкция для чистой установки подготовлена по этим данным. Повторная установка на пустой NAS не проводилась.</p>
+<div class="grid">
+<a class="card" href="synology-media.html"><b>Медиастек</b><span>Каталоги, импорт, Jellyfin, Slack и HH Cinema.</span><small>Открыть главу →</small></a>
+<a class="card" href="synology-homeassistant.html"><b>Home Assistant</b><span>Отдельная установка или полный мониторинг с медиастеком.</span><small>Открыть главу →</small></a>
+</div>
+<p>Для обоих проектов сначала пройдите подготовку ниже, затем настройте медиастек и перейдите к Home Assistant.</p>
+<nav aria-label="На странице">
+<a href="#compatibility">Подойдёт ли мой NAS</a>
+<a href="#shares">Общие папки и тома</a>
+<a href="#users">Кто и к чему получает доступ</a>
+<a href="#ssh">Подключение по SSH</a>
+<a href="#files">Получение проекта</a>
+<a href="#manager">Compose и Container Manager</a>
+<a href="#trouble">Если подготовка прервалась</a>
+<a href="#restore">Обновление и возврат</a>
+</nav>
+<section id="compatibility">
+<h2>Подойдёт ли мой NAS</h2>
+<p>Начните с работающей DSM 7 и исправного тома. В «Диспетчере хранения» проверьте состояние пула и свободное место. При деградации массива или отсутствии тома отложите установку. Создавать заново существующий пул или форматировать диски для этого проекта не требуется.</p>
+<ol>
+<li>В «Панели управления → Информационный центр» запишите модель, версию DSM и память. Найдите модель в <a href="https://www.synology.com/en-uk/dsm/packages/ContainerManager">списке совместимости Container Manager</a>.</li>
+<li>В «Центре пакетов» найдите Container Manager, нажмите «Установить», выберите том с запасом места для образов и дождитесь статуса «Запущен». Если пакет уже работает, оставьте настройки. Если пакета нет, сверьте модель и версию DSM. Для NAS без поддержки контейнеров рассмотрите <a href="podman.html#roles">мини-ПК и сетевой том</a>.</li>
+<li>Проверьте <a href="prepare.html#hardware">архитектуру образов и ресурсы</a>. Для первого просмотра используйте прямое воспроизведение. Аппаратное ускорение требует отдельной проверки. Дополнительный ADB-сервер в проекте рассчитан на <code>linux/amd64</code>.</li>
+</ol>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th scope="col">Пример с DS725+</th><th scope="col">Значение при аудите</th><th scope="col">Где проверить</th></tr></thead>
+<tbody>
+<tr><th scope="row">Система</th><td>DSM 7.4.1-90080 Update 2, x86_64</td><td>Информационный центр</td></tr>
+<tr><th scope="row">Пакет</th><td>Container Manager 24.0.2-1707</td><td>Центр пакетов → Установлено</td></tr>
+<tr><th scope="row">Движок и клиент</th><td>Docker Engine 24.0.2, Compose 2.20.1 с доработками Synology</td><td>Команды ниже</td></tr>
+<tr><th scope="row">Хранилище</th><td>Btrfs, первый том</td><td>Диспетчер хранения → Хранилище</td></tr>
+</tbody></table></div>
+<p>Это пример работающей установки. Не понижайте версии ради совпадения. На другой модели проверьте образы, доступную память и количество физических дисков.</p>
+</section>
+<section id="shares">
+<h2>Общие папки и тома</h2>
+<p>В «Панели управления → Общая папка» найдите папку <code>docker</code>. Если её ещё нет, выберите «Создать → Создать общую папку», укажите имя и том. Аналогично подготовьте <code>data</code> только для медиастека с новой библиотекой. В <a href="https://kb.synology.com/en-global/DSM/help/DSM/AdminCenter/file_share_create?version=7">мастере DSM</a> проверьте расположение и итоговые разрешения до применения.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th scope="col">В File Station</th><th scope="col">Пример пути на NAS</th><th scope="col">Назначение</th></tr></thead>
+<tbody>
+<tr><td>docker/hh-homelab</td><td><code>/volume1/docker/hh-homelab</code></td><td>Проект и конфигурация. Эту папку создаст клонирование или распаковка.</td></tr>
+<tr><td>data/torrents</td><td><code>/volume1/data/torrents</code></td><td>Временные и завершённые загрузки</td></tr>
+<tr><td>data/media</td><td><code>/volume1/data/media</code></td><td>Готовые фильмы и сериалы</td></tr>
+</tbody></table></div>
+<p>В File Station откройте свойства папки и сверьте расположение. В примерах заменяйте <code>/volume1</code> на свой том отдельно для каждой общей папки. Путь Windows вида <code>\\NAS\data</code> в Compose не подходит.</p>
+<p>Внутри <code>data</code> нужны обычные вложенные каталоги. Раздельные общие папки или монтирования для загрузок и видео могут исключить жёсткие ссылки. Если файлы уже есть, сохраните их расположение и начните со <a href="prepare.html#existing">сверки коллекции</a>. Для одного Home Assistant папка <code>data</code> не нужна.</p>
+</section>
+<section id="users">
+<h2>Кто и к чему получает доступ</h2>
+<p>В «Панели управления → Пользователь и группа» разделите обязанности. Для команд SSH используйте существующего администратора. Не передавайте его пароль приложениям.</p>
+<ol>
+<li>Для медиастека откройте «Группа → Создать». Например, назовите группу <code>media_apps</code>. На вкладке пользователей <a href="https://kb.synology.com/en-us/DSM/help/DSM/AdminCenter/file_user_create">создайте пользователя</a> <code>mediauser</code>, задайте уникальный пароль и включите его в созданную группу. Оставьте его вне administrators.</li>
+<li>В разрешениях общей папки <code>data</code> назначьте группе чтение и запись для новой установки. Для готовой коллекции ограничьтесь чтением до сверки. Дайте оператору установки возможность подготовить нужные каталоги. Не назначайте права всем пользователям NAS.</li>
+<li>В <code>docker</code> оставьте управление проектом за оператором. Процессам потребуются соответствующие вложенные каталоги конфигураций. Их владельцев зададим в <a href="synology-media.html#state">разделе медиастека</a>. Не выдавайте медиапользователю доступ ко всем настройкам HA.</li>
+<li>Отдельная административная запись для <a href="synology-homeassistant.html#dsm">датчиков DSM</a> нужна только при подключении этой интеграции. Для создания владельца Home Assistant она не требуется.</li>
+</ol>
+<p>Проверьте <a href="https://kb.synology.com/en-me/DSM/tutorial/How_to_manage_ACL_settings_on_your_Synology_NAS">списки доступа DSM</a> в свойствах общей папки и наследование в File Station. На проверенном NAS у общих папок действовали ACL, у вложенных каталогов проекта — режимы Linux. Число из <code>ls -ld</code> само по себе не показывает итоговые разрешения DSM. Не заменяйте наследуемые права рекурсивно.</p>
+</section>
+<section id="ssh">
+<h2>Подключение по SSH</h2>
+<p>В доверенной локальной сети откройте «Панель управления → Терминал и SNMP → Терминал», включите <a href="https://kb.synology.com/en-ca/DSM/tutorial/How_to_login_to_DSM_with_root_permission_via_SSH_Telnet">службу SSH</a>, запишите порт и примените изменение. Открывать порт в интернет не нужно.</p>
+<p>На компьютере запустите PowerShell или терминал. Замените <code>operator</code>, учебный адрес и порт своими значениями.</p>
+<pre><code class="language-sh">ssh -p 22 operator@192.0.2.10
+</code></pre>
+<p>При первом подключении сверьте отпечаток ключа сервера с доверенной записью администратора. При неожиданной смене ключа прервите вход. Пароль вводите в окне SSH, символы не отображаются. Далее команды выполняются <strong>на NAS</strong>. При запросе <code>sudo</code> введите пароль той же учётной записи DSM.</p>
+<pre><code class="language-sh">uname -m
+sudo docker version --format '{{.Server.Version}}'
+sudo docker compose version
+df -h /volume1/docker
+</code></pre>
+<p>Должны появиться архитектура, версии движка и Compose и строка нужного тома. Если готовите медиастек, выполните ещё <code>id mediauser</code> с вашим именем. Из <code>uid=</code> возьмите число для PUID, из списка <code>groups=</code> — число рядом с <code>media_apps</code> для PGID. Основная группа пользователя может отличаться от выбранной. Сохраните эти два числа до следующего шага.</p>
+</section>
+<section id="files">
+<h2>Получение проекта</h2>
+<p>Выполните <code>cd /volume1/docker</code>, затем <code>pwd</code> и <code>ls -la</code>. При наличии рабочей папки проекта перейдите к <a href="#restore">обновлению</a>. Для новой установки выберите один способ.</p>
+<ol>
+<li><strong>Через браузер.</strong> Скачайте архив исходного кода с <a href="https://github.com/hhypest/hh-homelab/releases">выбранным тегом</a>. Загрузите его через File Station в закрытую папку, распакуйте и переименуйте каталог, в котором лежит README, в <code>hh-homelab</code>. Перенесите его в <code>docker</code>. Сохраните скрытые файлы и соседние каталоги.</li>
+<li><strong>Через Git.</strong> Если <code>git --version</code> работает, выполните <code>umask 077</code>, затем <a href="prepare.html#source">клонируйте выбранный выпуск</a> из <code>/volume1/docker</code>. Для чтения публичного проекта учётные данные GitHub не нужны.</li>
+</ol>
+<p>Проверьте структуру из корня проекта. В опубликованной версии 1.6.0 отсутствует HH Cinema. Для него нужен выпуск с каталогом <code>slack/cinema</code>. Используйте файлы и руководство из одной редакции.</p>
+<pre><code class="language-sh">cd /volume1/docker/hh-homelab
+pwd
+ls -ld media homeassistant slack
+ls -l media/.env.example homeassistant/.env.example homeassistant/config/secrets.yaml.example
+</code></pre>
+<p>Если непосредственным потомком проекта оказался ещё один каталог с именем выпуска, исправьте вложенность до создания файлов. Убедитесь, что каталог проекта доступен только доверенным операторам. Перед заполнением секретов проверьте права через File Station.</p>
+</section>
+<section id="manager">
+<h2>Compose и Container Manager</h2>
+<p>Основной способ запуска в этом руководстве — Compose через SSH. В Container Manager на вкладке «Контейнер» доступны состояние и журнал. Проект, созданный из терминала, может не отображаться как управляемый проект DSM. Повторный импорт создаёт риск конфликтов имён.</p>
+<p>Если хотите управлять новой установкой через графический интерфейс, сначала подготовьте файлы и выполните проверки без запуска из нужной главы. Затем откройте «Container Manager → Проект → Создать».</p>
+<ol>
+<li>Для медиастека задайте отдельное имя проекта и рабочую папку <code>docker/hh-homelab/media</code>. Для полного HA используйте второе имя и <code>docker/hh-homelab/homeassistant</code>. Запишите имена для восстановления.</li>
+<li>В поле источника выберите загрузку YAML или редактор и используйте содержимое соответствующего <code>compose.yaml</code>. Мастер работает с <code>docker-compose.yml</code>. Сверьте созданную копию, путь к <code>.env</code> и относительные тома. Не публикуйте интерфейсы через Web Station для локальной установки.</li>
+<li>Если доступен флаг немедленного запуска, снимите его до сверки. При неопределённых переменных, недоступных соседних каталогах или отсутствии управления нужными профилями отмените создание и выберите SSH. Для запуска одного сервиса HA и локальной сборки бота используйте SSH с самого начала.</li>
+<li>Для проверенного проекта выполните «Собрать», затем «Запустить», если автоматический запуск был отключён. В «Контейнер» сравните состав и порты с выбранной главой. Для паузы используйте «Остановить». Действие «Очистить» может удалить ресурсы проекта.</li>
+</ol>
+<p>Названия действий зависят от версии пакета. См. <a href="https://kb.synology.com/en-global/DSM/help/ContainerManager/docker_project">описание проектов Synology</a>. Выберите один способ управления для каждого проекта. Если в папке два файла Compose, в командах проверки указывайте фактический файл и имя явно, например <code>sudo docker compose -p media -f docker-compose.yml config -q</code>.</p>
+</section>
+<section id="trouble">
+<h2>Если подготовка прервалась</h2>
+<dl>
+<dt><strong>Пакет отсутствует или команда docker не найдена</strong></dt>
+<dd>Сверьте поддержку модели, состояние пакета и повторно войдите в SSH. При отсутствии Compose остановитесь до установки совместимого пакета.</dd>
+<dt><strong>Permission denied</strong></dt>
+<dd>Различайте отказ SSH, доступ к Docker и доступ к каталогу. Проверьте порт, принадлежность оператора к administrators, использование sudo для Docker и права на нужный путь. Не открывайте сокет Docker другим пользователям.</dd>
+<dt><strong>Порт или имя уже заняты</strong></dt>
+<dd>Сверьте «Контейнер» и <a href="overview.html#ports">таблицу портов</a>. Не останавливайте неизвестный проект. Найдите его рабочую папку и владельца до установки.</dd>
+</dl>
+</section>
+<section id="restore">
+<h2>Обновление и возврат</h2>
+<p>До обновления запишите тег, фактические имена проектов, пути, активные профили и текущие образы. Сохраните защищённую копию <a href="overview.html#state">изменяемого состояния</a>. Для файловых копий баз остановите соответствующие процессы и дождитесь остановки. Проверьте копию до замены. В архиве Git нет пользователей, базы и секретов.</p>
+<p>Распакуйте следующий выпуск отдельно для сравнения. Сверьте изменения образцов, пользовательские правки и локальные файлы. Переносите код в рабочую папку только после сверки, сохраняя относительные пути и имя проекта. Не запускайте два экземпляра на одних базах. При ошибке верните предыдущий код и согласованные данные по инструкции соответствующей главы.</p>
+<p>После работы выполните <code>exit</code>. Если SSH включали временно, верните прежнее состояние службы в DSM, сохранив доступ через веб-интерфейс.</p>
+</section>
+</main>
+</div>
+<footer>hh-homelab · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://github.com/hhypest/hh-homelab/blob/main/NOTICE.md">Лицензии</a> · <a href="https://github.com/hhypest/hh-homelab/releases">Выпуски</a> · <a href="https://github.com/hhypest/hh-homelab/issues">Сообщить об ошибке</a></footer>
+</body>
+</html>

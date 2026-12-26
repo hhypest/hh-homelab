@@ -11,10 +11,15 @@
 
 ## Выбор схемы
 
+Для первой установки откройте [выбор маршрута](docs/index.html#designs) и [подготовку узла](docs/prepare.html). Для каждой из шести платформ указаны доступные материалы и границы проверки. При добавлении готовой коллекции начните со [сверки файлов](docs/prepare.html#existing).
+
 | Оборудование | Где работают сервисы | Статус |
 |---|---|---|
-| [Synology с Container Manager](docs/media-stack.html) | Docker Compose на NAS, данные в одном томе | Базовая конфигурация проекта |
-| [Другой NAS](docs/portability.html) | QNAP, TrueNAS, другая Synology или Linux-сервер | Описана адаптация путей, прав и мониторинга |
+| [Synology с Container Manager](docs/synology.html) | Docker Compose на NAS, данные в одном томе | Базовая конфигурация проекта |
+| [QNAP с Container Station](docs/qnap.html) | QTS и QuTS hero | Инструкция без испытания на физическом QNAP |
+| [TerraMaster с TOS](docs/tos.html) | Docker Engine, Projects или Compose по SSH | Инструкция без испытания на физическом TNAS |
+| [XPEnology с работающей DSM](docs/xpenology.html) | Физический компьютер или ВМ с Container Manager и Compose v2 | Установка на оборудовании и в ВМ пока не проверена |
+| [Другой NAS](docs/portability.html) | TrueNAS, другая Synology или Linux-сервер | Описана адаптация путей, прав и мониторинга |
 | [Мини-ПК с Linux и Podman](docs/podman.html) | Приложения и базы на SSD, библиотека на NAS через NFS или SMB | Проект развёртывания, предстоит проверить на стенде |
 
 Если нужны жёсткие ссылки, храните загрузки и готовую библиотеку в пределах одной файловой системы и одного монтирования. При загрузке на локальный SSD и импорте на NAS закладывайте время и место для копирования.
@@ -41,6 +46,22 @@ flowchart TB
 
 В [обзоре архитектуры](docs/overview.html) приведены порты, имена сервисов и границы доступа. Схема показывает логический путь файла. За импорт из каталога загрузок отвечают Radarr и Sonarr.
 
+## Установка на Synology DSM 7
+
+Сначала пройдите [подготовку NAS](docs/synology.html). Затем выберите [медиастек](docs/synology-media.html) или [Home Assistant](docs/synology-homeassistant.html). Для совместной установки сначала проверьте медиасервисы и очередь уведомлений. Для отдельного дома есть [первый запуск HA без пакетов мониторинга](docs/synology-homeassistant.html#standalone).
+
+## Установка на QNAP
+
+Начните с [хранилища, архитектуры и Container Station](docs/qnap.html). Для [медиастека](docs/qnap-media.html) выберите новую или существующую библиотеку. [Home Assistant на QNAP](docs/qnap-homeassistant.html) можно запустить отдельно и подключить штатные датчики NAS. Для полной панели проекта требуется адаптация привязок DSM.
+
+## Установка на TerraMaster TOS
+
+Проверьте [версию TOS, том и приложения](docs/tos.html). Для [медиастека](docs/tos-media.html) выберите структуру библиотеки и проверьте права на импорт. В [руководстве Home Assistant](docs/tos-homeassistant.html) описаны первый запуск без пакетов DSM и отдельный датчик контейнеров.
+
+## Установка на XPEnology
+
+На уже работающей DSM [сверьте ресурсы, тома и права](docs/xpenology.html). Начните с [медиастека без ускорения](docs/xpenology-media.html) или [автономного Home Assistant](docs/xpenology-homeassistant.html). Для виртуальной машины отдельно проверьте доступ гостя к дискам, сети и GPU.
+
 ## Запуск и эксплуатация
 
 Клонируйте репозиторий целиком. Для воспроизводимой установки выберите [выпуск](https://github.com/hhypest/hh-homelab/releases/latest) и используйте документацию того же тега. Перед первым запуском задайте пути и владельцев каталогов, скопируйте образцы окружения без перезаписи существующих файлов и замените заглушки секретов.
@@ -53,10 +74,13 @@ flowchart TB
 | Связать LG, Android TV и Jellyfin | [Телевизор](docs/homeassistant.html#tv) | [Пакет ТВ](homeassistant/config/packages/media_tv.yaml) · [ADB и запуск приложений](homeassistant/adb/README.md) |
 | Управлять кинотеатром через Алису | [Голосовые сценарии](docs/homeassistant.html#alice-tv) | [Запуск](homeassistant/config/packages/alice_tv.yaml) · [Остановка и перемотка](homeassistant/config/packages/alice_playback.yaml) |
 | Подключить каналы уведомлений | [Slack](docs/slack.html) | [Обработчик](slack/notifier/) |
+| Найти фильм или сериал в Slack | [Поиск в Seerr](docs/slack.html#cinema-search) | [Клиент каталога](slack/cinema/seerr.py) |
+| Подготовить запрос в HH Cinema | [Личный диалог и Home](docs/slack.html#cinema-dialog) | [Меню](slack/cinema/menu.py) |
+| Проверить HH Cinema без подключения к Slack | [Автономная диагностика](docs/slack.html#cinema) | [Приложение](slack/cinema/) |
 | Разобрать сбой, проверить журналы | [Диагностика](docs/logs.html) | [Проверки](scripts/) |
 | Обновить работающий сервер | [Сравнение настроек](docs/homeassistant.html#upgrade) | [История версий](docs/changelog.html) |
 
-Оба основных проекта запускаются независимо. В каталоге каждого подготовленного проекта выполните `docker compose config -q`, затем `docker compose up -d`. Для очереди уведомлений сначала настройте [профиль Slack](docs/slack.html#queue). Команды Docker относятся к исходной схеме. Файлы Quadlet для Podman в репозиторий пока не входят.
+Проекты Compose запускаются отдельно. До запуска HA сопоставьте [профили и цели мониторинга](docs/prepare.html#profiles) с выбранными сервисами. Базовые пакеты ожидают медиастек и обработчик Slack. Для полного запуска в каталоге каждого подготовленного проекта выполните `docker compose config -q`, затем `docker compose up -d`. Для очереди уведомлений сначала настройте [профиль Slack](docs/slack.html#queue). Команды Docker относятся к исходной схеме. Файлы Quadlet для Podman в репозиторий пока не входят.
 
 ## Что репозиторий восстанавливает
 
@@ -76,7 +100,7 @@ Git хранит конфигурацию, исходники обработчи
 
 [Планы](docs/roadmap.html) · [Участие в проекте](CONTRIBUTING.md) · [Проверки CI](.github/workflows/validate.yml)
 
-В проверку входят линтер и 886 тестов на Python, валидация конфигурации, сущностей, ссылок и обезличивания. Для локального запуска см. [команды проекта](CLAUDE.md). В CI отдельно проверяются [голосовые профили кинотеатра](docs/homeassistant.html#alice-tv) с закреплённой версией Yandex Smart Home.
+В проверку входят линтер и 1384 теста на Python, валидация конфигурации, сущностей, ссылок и обезличивания. Для локального запуска см. [команды проекта](CLAUDE.md). В CI отдельно проверяются [голосовые профили кинотеатра](docs/homeassistant.html#alice-tv) с закреплённой версией Yandex Smart Home.
 
 ## Лицензия
 

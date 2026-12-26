@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home Assistant на Synology · hh-homelab</title>
+<meta name="description" content="Создайте дом, подключите датчики NAS и выберите, нужны ли наблюдение за контейнерами, панель и уведомления.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
+<div class="layout">
+<aside><nav aria-label="Справочник">
+<strong>Выбор схемы</strong>
+<a href="index.html">С чего начать</a>
+<a href="prepare.html">Подготовка</a>
+<a href="overview.html">Архитектура</a>
+<a href="portability.html">Платформы NAS</a>
+<a href="podman.html">Мини-ПК и Podman</a>
+<a href="synology.html">Synology DSM</a>
+<a href="synology-media.html">Медиастек на DSM</a>
+<a aria-current="page" href="synology-homeassistant.html">Home Assistant на DSM</a>
+<a href="qnap.html">QNAP</a>
+<a href="tos.html">TerraMaster TOS</a>
+<a href="xpenology.html">XPEnology</a>
+<strong>Сервисы</strong>
+<a href="media-stack.html">Медиатека</a>
+<a href="homeassistant.html">Home Assistant</a>
+<a href="slack.html">Slack</a>
+<strong>Эксплуатация</strong>
+<a href="logs.html">Журналы и сбои</a>
+<a href="roadmap.html">Планы</a>
+<a href="changelog.html">История версий</a>
+</nav></aside>
+<main>
+<div class="eyebrow">Установка · Synology DSM 7</div>
+<h1>Home Assistant на Synology</h1>
+<p class="lead">Создайте дом, подключите датчики NAS и выберите, нужны ли наблюдение за контейнерами, панель и уведомления.</p>
+<p class="note"><strong>Проверено на работающем DS725+.</strong> Сверены версии, права, монтирования и ответы сервисов. Инструкция для чистой установки подготовлена по этим данным. Повторная установка на пустой NAS не проводилась.</p>
+<nav aria-label="На странице">
+<a href="#mode">Выбор режима</a>
+<a href="#files">Файлы и локальная сеть</a>
+<a href="#standalone">Автономный первый запуск</a>
+<a href="#owner">Владелец и проверка запуска</a>
+<a href="#dsm">Датчики Synology DSM</a>
+<a href="#full">Полный мониторинг и dockerproxy</a>
+<a href="#panel">Marketplace и панель</a>
+<a href="#extras">Внешний контроль и кинотеатр</a>
+<a href="#trouble">Диагностика</a>
+<a href="#restore">Обновление и восстановление</a>
+</nav>
+<section id="mode">
+<h2>Выбор режима</h2>
+<p>Сначала пройдите <a href="synology.html">подготовку DSM</a>. Здесь используется Home Assistant Container. Образы, файлы проекта и обновления обслуживает Docker на NAS. Для отдельной установки HA не требуются загрузчик, медиатека и аккаунт Slack.</p>
+<div class="grid">
+<a class="card" href="#standalone"><b>Первый запуск HA</b><span>Новый дом, один контейнер. Владелец и штатные интеграции без оповещений проекта.</span><small>Начать автономно →</small></a>
+<a class="card" href="#full"><b>Полный мониторинг</b><span>Работающий медиастек, обработчик Slack и датчики DSM. Добавляется dockerproxy.</span><small>Подключить пакеты →</small></a>
+</div>
+<p>Для новой установки рекомендуем сначала создать владельца автономно, подключить датчики и только потом включать мониторинг. При восстановлении существующей системы сразу прочтите <a href="#restore">раздел о возврате данных</a>. Не запускайте второй экземпляр HA с тем же каталогом.</p>
+</section>
+<section id="files">
+<h2>Файлы и локальная сеть</h2>
+<p>Подготовьте <a href="prepare.html#ha-env">.env и config/secrets.yaml</a> из образцов в корне проекта. На NAS откройте каталог HA и проверьте права. Не выводите содержимое секретов.</p>
+<pre><code class="language-sh">cd /volume1/docker/hh-homelab/homeassistant
+pwd
+ls -ld config
+ls -l .env config/secrets.yaml config/configuration.yaml config/profiles/base.yaml
+sudo docker compose config -q
+sudo docker compose config --services
+</code></pre>
+<p>Замените номер тома. В дальнейшем команды выполняйте из этой папки. Ожидаются <code>homeassistant</code> и <code>dockerproxy</code> в описании проекта. Выбор запуска сделаем отдельно. На проверенном NAS у обоих файлов с локальными значениями режим 600. Убедитесь, что процесс может читать эти файлы и записывать данные в <code>config</code>.</p>
+<ul>
+<li>В <code>.env</code> задайте имя дома <code>HA_NAME</code>, часовой пояс <code>TZ</code> и локальный адрес NAS в <code>NAS_HOST</code> без протокола и порта. Проверьте <code>DOCKERPROXY_PORT</code>, обычно 2375.</li>
+<li>Задайте координаты и высоту в <code>config/secrets.yaml</code>. Сверьте страну, валюту и часовой пояс в <code>config/configuration.yaml</code>. Домашний адрес не публикуйте.</li>
+<li>Внутри HA рабочая папка монтируется как <code>/config</code>, часовой пояс хоста доступен через <code>/etc/localtime</code>. В режиме host проверьте, что порт 8123 свободен и доступ разрешён только из доверенной сети. Не задавайте второе перенаправление порта.</li>
+</ul>
+</section>
+<section id="standalone">
+<h2>Автономный первый запуск</h2>
+<p>Этот вариант предназначен для <strong>новой</strong> копии проекта. Он меняет одну строку в локальном файле под контролем Git. Сохраните исходную копию вне каталога конфигурации. Откройте <code>config/configuration.yaml</code> в текстовом редакторе. В разделе <code>homeassistant</code> поставьте знак комментария перед строкой подключения пакетов, сохранив отступ.</p>
+<pre><code class="language-yaml">  # packages: !include_dir_merge_named profiles
+</code></pre>
+<p>Это отключает все пакеты проекта, включая Slack, панели, голосовые сценарии и наблюдение за Docker. Штатный <code>default_config</code> остаётся. Не применяйте этот способ к работающей системе с настроенными автоматизациями. Убедитесь, что другие строки не изменились.</p>
+<pre><code class="language-sh">grep -q '^  # packages: !include_dir_merge_named profiles$' config/configuration.yaml &amp;&amp; sudo docker compose up -d homeassistant
+sudo docker compose ps -a
+</code></pre>
+<p>Если комментарий отсутствует или отступ отличается, проверка не запустит контейнер. Сверьте строку и повторите блок. На чистой установке в этом проекте работает один контейнер. При последующих обновлениях сохраняйте эту локальную правку и указывайте имя сервиса явно. Обычный запуск всего проекта поднимет также прокси. Перейдите к созданию владельца.</p>
+</section>
+<section id="owner">
+<h2>Владелец и проверка запуска</h2>
+<p>Первый запуск может занять несколько минут. Дождитесь <code>healthy</code> в Container Manager. На NAS можно отдельно проверить веб-интерфейс и конфигурацию.</p>
+<pre><code class="language-sh">curl -sS --max-time 5 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8123/manifest.json
+sudo docker compose exec -T homeassistant python -m homeassistant --script check_config -c /config
+</code></pre>
+<p>Ожидается HTTP 200 и завершение проверки без ошибок конфигурации. На компьютере откройте <code>http://адрес-NAS:8123</code>. Создайте дом и отдельного владельца HA, сохраните данные входа в менеджере паролей. Сверьте местоположение, часовой пояс и язык. Не подключайте все автоматически найденные устройства одновременно.</p>
+<p>После входа откройте «Настройки → Система → Журналы». На новой установке проверьте сохранение владельца после одного планового перезапуска. Если снова появился мастер, не создавайте второго владельца. Проверьте <code>config/.storage</code> и источник монтирования. Для самостоятельного HA можно закончить здесь или подключить штатную интеграцию DSM.</p>
+</section>
+<section id="dsm">
+<h2>Датчики Synology DSM</h2>
+<p class="note">Для получения системных показателей <a href="https://www.home-assistant.io/integrations/synology_dsm/#separate-user-configuration">штатной интеграции DSM</a> требуются административные полномочия. Запреты папок и приложений сохраняют эти полномочия. Данные входа останутся в локальной конфигурации HA. Если такой доступ неприемлем, пропустите интеграцию и оставьте автономный режим.</p>
+<ol>
+<li>В DSM откройте «Панель управления → Пользователь и группа → Пользователь → Создать». Задайте отдельное имя службы и уникальный пароль. Для этой задачи добавьте пользователя в administrators. Не используйте учётную запись медиаприложений.</li>
+<li>Для получения показателей запретите доступ к общим папкам и приложениям, включая DSM и File Station. Проверьте итог на экране подтверждения. Доступ к камерам и размещение резервных копий через эту запись не требуются. При обязательной двухфакторной проверке выполните <a href="https://www.home-assistant.io/integrations/synology_dsm/#two-step-verification-or-two-factor-authentication">настройку отдельного фактора</a> для служебной записи.</li>
+<li>В HA откройте «Настройки → Устройства и службы → Добавить интеграцию → Synology DSM». Укажите адрес NAS, фактический порт DSM и служебную запись. Для HTTPS используйте имя, соответствующее сертификату. При ошибке проверьте доверие к сертификату, часы и порт. Код подтверждения введите только в форме интеграции.</li>
+<li>Откройте устройство NAS, отключите ненужные управляющие сущности, включая перезагрузку и выключение. В разделе сущностей покажите отключённые датчики. Включите общий CPU, память, температуру, время работы, показатели тома, статус и SMART каждого установленного диска.</li>
+<li>Сопоставьте значения с «Диспетчером хранения» DSM. Через «Инструменты разработчика → Состояния» найдите фактические идентификаторы. В проекте используются, например, <code>sensor.ds725_cpu_utilization_total</code> и <code>sensor.ds725_drive_1_smart_status</code>. При расхождении настройте идентификаторы через интерфейс HA или согласованно адаптируйте пакеты, сводку и панель к своим дискам. Не подменяйте недоступный SMART нормальным состоянием.</li>
+</ol>
+<p>Для режима наблюдения в составе полного профиля есть локальный компонент <code>hh_dsm_monitor</code>. Он убирает из HA два устаревших действия <code>synology_dsm.reboot</code> и <code>synology_dsm.shutdown</code>. Это дополнительное ограничение интерфейса. Права службы в DSM остаются административными.</p>
+</section>
+<section id="full">
+<h2>Полный мониторинг и dockerproxy</h2>
+<p>Перед переходом проверьте <a href="synology-media.html#verify">семь медиасервисов</a>, <a href="synology-media.html#profiles">очередь Slack</a> и датчики DSM. В <code>config/secrets.yaml</code> укажите <code>slack_webhook_url</code> для локального источника HA и <code>slack_emergency_url</code> для аварийного вебхука. См. <a href="slack.html#sources">адреса источников</a>. После подключения пакетов запуск HA может отправить уведомление.</p>
+<p>Сеть хоста даёт HA доступ к <code>127.0.0.1:2375</code>. Только dockerproxy получает <code>/var/run/docker.sock</code>. Сохраните <code>POST=0</code> и существующие ограничения API. Не передавайте сокет в HA. Для Docker до 28 проверьте изоляцию служебных портов средствами сети с учётом <a href="https://docs.docker.com/engine/network/port-publishing/">ограничений петлевого интерфейса</a>.</p>
+<p>Если начинали автономно, восстановите исходную строку <code>packages: !include_dir_merge_named profiles</code> с двумя пробелами слева. Базовый профиль включает infrastructure, monitoring, docker и slack. Пока не создавайте local.yaml из примера целиком. При работающем HA сначала выполните проверку из раздела <a href="#owner">первого входа</a>.</p>
+<pre><code class="language-sh">sudo docker compose config -q &amp;&amp; sudo docker compose up -d dockerproxy homeassistant
+</code></pre>
+<p>При запуске через <a href="synology.html#manager">мастер DSM</a> используйте рабочую папку homeassistant с обоими сервисами и полными настройками. Пропустите команду запуска по SSH. Если HA уже работал автономно, после старта прокси и успешного <code>check_config</code> перезапустите HA через «Настройки → Система». Обновление содержимого YAML само по себе не пересоздаёт контейнер.</p>
+<pre><code class="language-sh">sudo docker compose ps -a
+sudo docker compose exec -T homeassistant python3 -B /config/bin/docker_state.py
+</code></pre>
+<p>Проверьте пустое поле <code>error</code>, значение <code>down</code> равное нулю и совпадение <code>running</code> с <code>total</code>. При очереди Slack и всех базовых сервисах ожидается 10 контейнеров. При наличии HH Cinema — 11. Остановленный бот остаётся в наблюдении, пока его контейнер существует. Отдельный ADB-сервер сюда не входит. Сверьте также семь целей в <code>packages/monitoring.yaml</code>.</p>
+</section>
+<section id="panel">
+<h2>Marketplace и панель</h2>
+<p>Этот раздел требует подключения пакетов. В используемой версии HA откройте «Настройки → <a href="https://www.home-assistant.io/integrations/marketplace">Marketplace</a>». Сверьте авторов сторонних компонентов и предупреждение о доступе. Для старых выпусков проверьте доступность магазина. Не дублируйте уже установленные ресурсы.</p>
+<ol>
+<li>Установите <a href="https://github.com/ualex73/monitor_docker/releases/tag/1.20">Monitor Docker от ualex73</a>. У тега 1.20 в <a href="https://raw.githubusercontent.com/ualex73/monitor_docker/1.20/custom_components/monitor_docker/manifest.json">манифесте указано 1.20b3</a>. Оставьте <code>switchenabled</code> и <code>buttonenabled</code> выключенными в <code>packages/docker_metrics.yaml</code>.</li>
+<li>Установите Bubble Card (Clooos), Button Card (custom-cards) и ApexCharts Card (RomRider). Выполните запрошенные перезапуски. В расширенном режиме пользователя откройте «Настройки → Панели → Ресурсы». Проверьте по одной записи каждого модуля. Для локальных путей учитывайте регистр <code>Bubble-Card/bubble-card.js</code>.</li>
+<li>Для локального ограничения действий DSM выполните блок ниже из каталога homeassistant. Он создаёт ссылку только при отсутствии предыдущего компонента. Если путь уже существует, сверьте его через <code>ls -ld</code> и не заменяйте чужие файлы.</li>
+</ol>
+<pre><code class="language-sh">(
+  set -eu
+  cd config
+  test -f local_integrations/hh_dsm_monitor/manifest.json
+  mkdir -p custom_components
+  test ! -e custom_components/hh_dsm_monitor
+  test ! -L custom_components/hh_dsm_monitor
+  ln -s ../local_integrations/hh_dsm_monitor custom_components/hh_dsm_monitor
+)
+</code></pre>
+<p>Создайте <code>config/profiles/local.yaml</code> в текстовом редакторе или дополните имеющийся. Включайте по одному блоку после установки его зависимостей. Сохраните остальные ключи. В примере local.yaml.example строка Docker уже активна.</p>
+<pre><code class="language-yaml">docker_metrics: !include ../packages/docker_metrics.yaml
+dsm_monitor:
+  hh_dsm_monitor: {}
+infrastructure_ui: !include ../dashboards/profile.yaml
+</code></pre>
+<p>После каждой правки проверьте конфигурацию и только при успехе перезапустите HA. Перезагрузите страницу <code>/hh-home/overview</code>. Сверьте общий статус, диски и сервисы. В «Инструменты разработчика → Действия» убедитесь в отсутствии двух старых действий питания без их вызова. Минутная проверка определяет доступность, часовые метрики Monitor Docker охватывают десять настроенных контейнеров.</p>
+</section>
+<section id="extras">
+<h2>Внешний контроль и кинотеатр</h2>
+<p>Для контроля отключения NAS сначала создайте <a href="https://healthchecks.io/docs/configuring_checks/">проверку Healthchecks.io</a> с периодом 5 минут и допуском 5 минут. Настройте получателей в самом сервисе. В закрытом <code>config/healthchecks.token</code> с режимом 600 сохраните одной строкой полный Ping URL вида <code>https://hc-ping.com/UUID</code>. Проверьте, что процесс HA читает файл. При согласии на исходящие сигналы добавьте в local.yaml следующую строку.</p>
+<pre><code class="language-yaml">heartbeat: !include ../packages/heartbeat.yaml
+</code></pre>
+<p>После проверки конфигурации и перезапуска дождитесь первого сигнала в личном кабинете. При ошибке сверьте исходящий HTTPS и адрес без публикации токена. Проверьте <a href="homeassistant.html#alerts">ежедневную сводку</a> в 09:00 по часовому поясу HA.</p>
+<p>Профили <code>media_tv</code>, <code>alice_tv</code> и <code>alice_playback</code> необязательны. Подключайте их последовательно после <a href="homeassistant.html#tv">настройки устройств</a> и сверки секретов. Пример для LG требует адаптации к другому телевизору. ADB с дополнением gx1.yaml — отдельный проект. Общий счётчик Docker с ним может показывать 12 при 11 целях основной проверки.</p>
+</section>
+<section id="trouble">
+<h2>Диагностика</h2>
+<dl>
+<dt><strong>Порт 8123 не отвечает</strong></dt><dd>Проверьте журнал homeassistant, свободный порт на хосте и привязку /config. Не публикуйте журнал целиком. Сверьте имена переменных и найденные ошибки YAML.</dd>
+<dt><strong>Все контейнеры недоступны одновременно</strong></dt><dd>Проверьте состояние dockerproxy, совпадение порта и DOCKER_PROXY_URL. Отдельно проверьте HTTP-цели. Сбой прокси не доказывает остановку приложений.</dd>
+<dt><strong>Панель пуста или отсутствует карточка</strong></dt><dd>Сверьте ключ infrastructure_ui, ресурсы Marketplace, регистр путей и идентификаторы датчиков. Обновите вкладку после загрузки модулей. Для возврата уберите только последнюю добавленную строку или блок, затем проверьте YAML.</dd>
+<dt><strong>DSM отклоняет вход</strong></dt><dd>Прекратите повторные попытки. Сверьте адрес, порт, сертификат, второй фактор и блокировки в DSM. Не ослабляйте ограничения доступа для устранения ошибки.</dd>
+</dl>
+</section>
+<section id="restore">
+<h2>Обновление и восстановление</h2>
+<p>До обновления сохраните <a href="https://www.home-assistant.io/common-tasks/general/backups/">резервную копию HA</a> и ключ восстановления вне NAS. Отдельно сохраните .env, локальные правки и секреты. Для файловой копии остановите HA и сохраните весь каталог config со скрытыми файлами, включая .storage, базу и пользовательские компоненты. Не открывайте этот каталог всем пользователям.</p>
+<p>Сверьте новую редакцию с <a href="homeassistant.html#upgrade">инструкцией обновления</a>. При автономном запуске сохраните комментарий перед packages. Для полной конфигурации проверьте совместимость сторонних компонентов. Обновляйте образ сервиса после проверки тега.</p>
+<pre><code class="language-sh">sudo docker compose config -q &amp;&amp; sudo docker compose pull homeassistant &amp;&amp; sudo docker compose up -d --no-deps homeassistant
+</code></pre>
+<p>Если обновление не удалось, остановите HA, сохраните неудачную копию отдельно, восстановите предыдущий тег и соответствующий ему каталог конфигурации. Проверьте владельца, датчики и интеграции. Для возврата из полного режима к автономному сначала отключите внешние сигналы у получателя, затем восстановите проверенную конфигурацию и остановите неиспользуемый dockerproxy, если он не обслуживает другие приложения.</p>
+<p><a href="synology.html">Подготовка DSM</a> · <a href="synology-media.html">Медиастек на Synology</a></p>
+</section>
+</main>
+</div>
+<footer>hh-homelab · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://github.com/hhypest/hh-homelab/blob/main/NOTICE.md">Лицензии</a> · <a href="https://github.com/hhypest/hh-homelab/releases">Выпуски</a> · <a href="https://github.com/hhypest/hh-homelab/issues">Сообщить об ошибке</a></footer>
+</body>
+</html>
