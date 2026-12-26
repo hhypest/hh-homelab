@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Подготовка QNAP · hh-homelab</title>
+<meta name="description" content="Выберите путь для QTS или QuTS hero. Подготовьте общее хранилище, доступ и Container Station для одного или двух проектов.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
+<div class="layout">
+<aside><nav aria-label="Справочник">
+<strong>Выбор схемы</strong>
+<a href="index.html">С чего начать</a>
+<a href="prepare.html">Подготовка</a>
+<a href="overview.html">Архитектура</a>
+<a href="portability.html">Платформы NAS</a>
+<a href="podman.html">Мини-ПК и Podman</a>
+<a href="synology.html">Synology DSM</a>
+<a aria-current="page" href="qnap.html">QNAP</a>
+<a href="qnap-media.html">Медиастек на QNAP</a>
+<a href="qnap-homeassistant.html">Home Assistant на QNAP</a>
+<strong>Сервисы</strong>
+<a href="media-stack.html">Медиатека</a>
+<a href="homeassistant.html">Home Assistant</a>
+<a href="slack.html">Slack</a>
+<strong>Эксплуатация</strong>
+<a href="logs.html">Журналы и сбои</a>
+<a href="roadmap.html">Планы</a>
+<a href="changelog.html">История версий</a>
+</nav></aside>
+<main>
+<div class="eyebrow">Установка · QTS и QuTS hero</div>
+<h1>Подготовка QNAP</h1>
+<p class="lead">Выберите путь для QTS или QuTS hero. Подготовьте общее хранилище, доступ и Container Station для одного или двух проектов.</p>
+<p class="note"><strong>Границы проверки.</strong> Руководство составлено по документации QNAP и конфигурации проекта. Установка и восстановление на физическом QNAP пока не проверены.</p>
+<div class="grid">
+<a class="card" href="qnap-media.html"><b>Медиастек</b><span>Пути, права, первый фильм, Slack и HH Cinema.</span><small>Открыть главу →</small></a>
+<a class="card" href="qnap-homeassistant.html"><b>Home Assistant</b><span>Первый вход, сенсоры QNAP и панель состояния NAS.</span><small>Открыть главу →</small></a>
+</div>
+<p>Пройдите подготовку ниже один раз. Для совместной установки сначала настройте медиасервисы, затем подключите наблюдение.</p>
+<nav aria-label="На странице">
+<a href="#system">Определите систему и возможности NAS</a>
+<a href="#shares">Общие папки и разрешения</a>
+<a href="#ssh">Вход на NAS и проверка путей</a>
+<a href="#architecture">Образы для x86-64 и ARM</a>
+<a href="#files">Получите весь проект</a>
+<a href="#station">Compose и Container Station</a>
+<a href="#trouble">Если подготовка прервалась</a>
+<a href="#restore">Обновление и возврат</a>
+</nav>
+<section id="system">
+<h2>Определите систему и возможности NAS</h2>
+<p>Откройте «Панель управления → Система → Состояние системы». Запишите модель, название ОС, версию, процессор, память и адрес локального интерфейса. Названия пунктов ниже ориентированы на QTS 5 и QuTS hero h5 с Container Station 3. На другой версии сверяйтесь со справкой своего устройства.</p>
+<ol>
+<li>В App Center найдите Container Station от QNAP. Убедитесь, что для вашей модели доступна совместимая версия. Если приложения нет, проверьте поддержку модели. Можно оставить видео на NAS и <a href="podman.html#storage">перенести вычисления на мини-ПК</a>.</li>
+<li>Сверьте <a href="prepare.html#hardware">запас памяти и вычислительные ресурсы</a>. Для первой проверки используйте файл, который клиент воспроизводит напрямую. Наличие процессора Intel само по себе не включает аппаратное декодирование в контейнере.</li>
+<li>В «Хранилище и моментальные снимки» проверьте состояние дисков, доступную ёмкость, квоты и запас под снимки. На заполненном устройстве используйте существующее хранилище. Остановитесь, если мастер предлагает инициализировать диски с данными.</li>
+</ol>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Система</th><th>Где создать общую папку</th><th>Что проверить</th></tr></thead>
+<tbody>
+<tr><th scope="row"><a href="https://www.qnap.com/en-us/how-to/tutorial/article/storage-and-snapshots-quick-start-guide-for-qts">QTS</a></th><td>На томе ext4. Для нового устройства сначала нужен готовый том. Статический том создаётся без пула, толстый или тонкий размещается в пуле.</td><td>Выберите нужный том в мастере папок. На тонком томе следите и за остатком в пуле.</td></tr>
+<tr><th scope="row"><a href="https://www.qnap.com/en/how-to/tutorial/article/storage-snapshots-quick-start-guide-for-quts-hero">QuTS hero</a></th><td>В пуле ZFS. Укажите его при <a href="https://docs.qnap.com/operating-system/quts-hero/5.2.x/en-us/creating-a-shared-folder-BD6E0DDB.html">создании общей папки</a>. Пропустите шаг создания тома QTS.</td><td>Оставьте загрузки и библиотеку в пределах одной общей папки. У разных наборов данных ZFS отдельные границы для жёстких ссылок.</td></tr>
+</tbody></table></div>
+<p>Когда хранилище готово, в App Center установите Container Station. Откройте его, завершите первичную настройку и дождитесь появления списка Containers. Служебное хранилище самого приложения оставьте под его управлением. Файлы проекта положим отдельно.</p>
+</section>
+<section id="shares">
+<h2>Общие папки и разрешения</h2>
+<p>Откройте «Панель управления → Права доступа → Общие папки». На QuTS hero можно начать и из File Station. Нажмите «Создать → Общая папка», задайте имя и место по таблице выше. Для новой установки используйте следующие имена или запишите собственные подстановки.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Папка</th><th>Содержимое</th><th>Кому нужен доступ</th></tr></thead>
+<tbody>
+<tr><td><code>Containers</code></td><td>Подпапка <code>hh-homelab</code> с кодом, конфигурацией и базами приложений.</td><td>Оператору установки. Отключите гостевой доступ. Ограничьте чтение секретов и запись в исполняемый код.</td></tr>
+<tr><td><code>MediaData</code></td><td>Обычные подпапки <code>torrents</code> и <code>media</code> внутри одной общей папки. Для одного HA она не нужна.</td><td>Служебной группе для импорта. Зрителям достаточно доступа через Jellyfin. Для существующей коллекции начните с чтения готовых видео.</td></tr>
+</tbody></table></div>
+<p>Если папки уже существуют, сначала посмотрите их содержимое. Не переносите библиотеку ради имён примера. Включите автоматическое подключение зашифрованных папок только после оценки рисков. Пока папка закрыта, контейнеры с её данными запускать нельзя.</p>
+<ol>
+<li>Для медиастека в разделе «Группы пользователей» создайте локальную группу <code>media_apps</code>. В «Пользователи» создайте <code>mediauser</code> без административных прав и добавьте в группу. Не включайте для этой записи SSH.</li>
+<li>У общей папки данных откройте изменение разрешений. Проверьте права пользователя и всех его групп, включая наследуемые запреты. Для нового дерева дайте группе чтение и запись. Для существующего откройте запись только в папки, готовые к импорту.</li>
+<li>Проверьте <a href="https://docs.qnap.com/operating-system/qts/5.2.x/en-us/configuring-advanced-folder-permissions-16E9201B.html">расширенные разрешения QTS</a>. При активной поддержке Windows ACL права вложенных папок настраиваются в свойствах безопасности Проводника. На QuTS hero проверьте ACL и наследование на выбранной папке. Оставьте действующий режим доступа.</li>
+</ol>
+<p>Доступ через File Station и доступ процесса с числовым UID внутри контейнера проверяются отдельно. Не распространяйте права на все вложенные файлы. Состояние сервисов требует отдельных владельцев, которые описаны в <a href="qnap-media.html#owners">главе медиастека</a>.</p>
+</section>
+<section id="ssh">
+<h2>Вход на NAS и проверка путей</h2>
+<p>В доверенной локальной сети откройте «Панель управления → Сеть и файловые службы → Telnet / SSH». Разрешите SSH для уполномоченного администратора, запишите порт. Оставьте Telnet выключенным. Откройте терминал на ПК, замените учётную запись, порт и учебный адрес своими.</p>
+<pre><code class="language-sh">ssh -p 22 operator@192.0.2.10
+</code></pre>
+<p>Сверьте отпечаток ключа хоста по доверенному каналу до согласия на подключение. Если появилось меню Console Management, выйдите из него клавишами Q, затем Y, как в <a href="https://www.qnap.com/en-us/how-to/faq/article/how-do-i-access-my-qnap-nas-using-ssh">инструкции QNAP</a>. Далее команды выполняются в оболочке NAS. Для Docker используйте разрешённый административный доступ через sudo.</p>
+<pre><code class="language-sh">uname -m
+sudo docker version --format '{{.Server.Version}}'
+sudo docker compose version
+(cd /share/Containers &amp;&amp; pwd -P &amp;&amp; df -h .)
+</code></pre>
+<p>Должны появиться архитектура, версия сервера Docker, версия Compose и физический путь общей папки со свободным местом. Используем <a href="https://www.qnap.com/en/how-to/faq/article/why-cant-i-use-docker-compose-commands-in-container-station">команду docker compose</a>. Если она недоступна, проверьте запуск Container Station и заново войдите по SSH. Не меняйте права сокета Docker.</p>
+<p>Только для медиастека дополнительно выполните следующие команды.</p>
+<pre><code class="language-sh">(cd /share/MediaData &amp;&amp; pwd -P &amp;&amp; df -h .)
+id mediauser
+</code></pre>
+<p>Запишите UID пользователя и GID группы <code>media_apps</code> из списка групп. У пользователя может быть другая основная группа. Примеры <code>/share/Containers</code> и <code>/share/MediaData</code> могут быть ссылками. Сверьте результат <code>pwd -P</code> с томом или пулом. Если каталог отсутствует, уточните имя в File Station. Не создавайте подменяющий каталог на системном разделе.</p>
+</section>
+<section id="architecture">
+<h2>Образы для x86-64 и ARM</h2>
+<p>Для <code>x86_64</code> ищите linux/amd64, для <code>aarch64</code> — linux/arm64. В таблице приведены платформы из манифестов реестров на момент подготовки главы. Проверка манифеста подтверждает публикацию сборки. Запуск на конкретном NAS требует отдельного испытания. Для 32-разрядного ARM полный комплект не подтверждён.</p>
+<div class="scroller" tabindex="0"><table id="images">
+<thead><tr><th>Компонент</th><th>Образ или основа сборки</th><th>amd64</th><th>arm64</th></tr></thead>
+<tbody>
+<tr><th scope="row">qbittorrent</th><td><code>lscr.io/linuxserver/qbittorrent:5.3.1_v2.1.3-ls492</code></td><td>Да</td><td>Да</td></tr>
+<tr><th scope="row">VueTorrent</th><td><code>ghcr.io/vuetorrent/vuetorrent-lsio-mod:2.38.0</code></td><td>Да</td><td>Нет в индексе</td></tr>
+<tr><th scope="row">prowlarr</th><td><code>lscr.io/linuxserver/prowlarr:3.1.0.5799-ls172</code></td><td>Да</td><td>Да</td></tr>
+<tr><th scope="row">radarr</th><td><code>lscr.io/linuxserver/radarr:7.0.3.10918-ls330</code></td><td>Да</td><td>Да</td></tr>
+<tr><th scope="row">sonarr</th><td><code>lscr.io/linuxserver/sonarr:4.0.20.3014-ls8</code></td><td>Да</td><td>Да</td></tr>
+<tr><th scope="row">flaresolverr</th><td><code>ghcr.io/flaresolverr/flaresolverr:v3.5.2</code></td><td>Да</td><td>Да</td></tr>
+<tr><th scope="row">jellyfin</th><td><code>lscr.io/linuxserver/jellyfin:12.4ubu2604-ls63</code></td><td>Да</td><td>Да</td></tr>
+<tr><th scope="row">seerr</th><td><code>ghcr.io/seerr-team/seerr:v3.5.2</code></td><td>Да</td><td>Да</td></tr>
+<tr><th scope="row">slack-notifier</th><td><code>docker.io/library/python:3.13.18-alpine3.24</code></td><td>Да</td><td>Да</td></tr>
+<tr><th scope="row">hh-cinema</th><td><code>docker.io/library/python:3.13.18-alpine3.24</code></td><td>Да</td><td>Да</td></tr>
+<tr><th scope="row">homeassistant</th><td><code>ghcr.io/home-assistant/home-assistant:2026.12.2</code></td><td>Да</td><td>Да</td></tr>
+<tr><th scope="row">dockerproxy</th><td><code>ghcr.io/tecnativa/docker-socket-proxy:3.4</code></td><td>Да</td><td>Да</td></tr>
+</tbody></table></div>
+<p>В таблице для <code>hh-cinema</code> указан базовый образ Python. Для него и <code>dockerproxy</code> в Compose дополнительно закреплены дайджесты. При обновлении проверяйте полную ссылку, включая часть после <code>@</code>. На ПК с Docker Buildx можно прочитать манифест без запуска образа.</p>
+<pre><code class="language-sh">docker buildx imagetools inspect ghcr.io/vuetorrent/vuetorrent-lsio-mod:2.38.0
+</code></pre>
+<p>У <a href="https://github.com/VueTorrent/VueTorrent/pkgs/container/vuetorrent-lsio-mod">мода VueTorrent</a> объявлен только amd64. Это дополнительный слой интерфейса. На ARM для первого запуска уберите из локальной копии <code>media/compose.yaml</code> только строку <code>DOCKER_MODS=…</code> вместе с маркером списка. Используйте встроенную панель qBittorrent. При переносе прежнего профиля заранее верните штатный Web UI на работающем экземпляре. Отдельная сборка ADB проекта требует x86-64 из-за Platform Tools, даже при наличии arm64 у базового Python.</p>
+</section>
+<section id="files">
+<h2>Получите весь проект</h2>
+<ol>
+<li>На ПК выберите <a href="https://github.com/hhypest/hh-homelab/releases">выпуск</a> и скачайте Source code (zip). Для ещё не выпущенных возможностей используйте архив конкретного коммита с нужной документацией. Запишите версию. В разных версиях состав сервисов отличается.</li>
+<li>Загрузите архив в закрытую папку Containers через File Station. Распакуйте и назовите папку с README <code>hh-homelab</code>. Сохраните точный регистр и скрытые файлы. При наличии Git вместо ZIP можно <a href="prepare.html#source">клонировать выбранный тег</a> из каталога <code>/share/Containers</code>.</li>
+<li>Проверьте на NAS, что между каталогом проекта и <code>media</code> нет лишнего уровня распаковки.</li>
+</ol>
+<pre><code class="language-sh">(
+  set -eu
+  cd /share/Containers/hh-homelab
+  pwd -P
+  ls -ld media slack/notifier slack/cinema homeassistant/config
+  ls -l media/compose.yaml media/.env.example homeassistant/compose.yaml homeassistant/.env.example homeassistant/config/secrets.yaml.example
+)
+</code></pre>
+<p>При ошибке исправьте структуру до старта. Создавайте <code>.env</code> отдельно для каждого проекта, в той же папке, что его <code>compose.yaml</code>. Сохраните в UTF-8 без расширения .txt. Параметры и секреты задаются в следующих главах.</p>
+</section>
+<section id="station">
+<h2>Compose и Container Station</h2>
+<p>Рекомендуемый путь для всего проекта — Compose из каталога нужного стека по SSH. В Container Station можно смотреть состояние и журналы в разделе Containers. Для запуска через графический интерфейс подготовьте YAML на самом NAS. Для каждого стека выберите один способ управления и сохраните его при обновлении.</p>
+<ol>
+<li>Пройдите шаги выбранной главы до команды запуска. В том же каталоге выполните <code>sudo docker compose config -q</code>. Успех означает, что конфигурация разобрана. Проверка существования каталогов и ACL остаётся за оператором.</li>
+<li>Для интерфейса получите развёрнутый YAML по команде из главы. Убедитесь, что значения из <code>.env</code> подставлены, пути <code>source</code> абсолютные и принадлежат этому NAS. Проверьте отсутствие лишних служб, непредусмотренных адресов и секретов. Полный вывод <a href="https://docs.docker.com/reference/cli/docker/compose/config/">docker compose config</a> оставляйте только на доверенном устройстве.</li>
+<li>В <a href="https://www.qnap.com/en/how-to/tutorial/article/how-to-use-container-station-3">Container Station → Applications → Create</a> задайте имя приложения по полю <code>name</code> проекта. Вставьте подготовленный YAML. Нажмите Validate. При конфликте имён, отклонении параметров или изменении путей отмените создание и используйте SSH. Проверьте показанные настройки и только затем нажмите Create.</li>
+<li>Сверьте подключения и сеть по инструкции нужного стека. Интерфейс хранит переданное описание. После редактирования .env заново подготовьте YAML. Простой перезапуск не подставит новые переменные.</li>
+</ol>
+<p class="note">Вставка исходного YAML в редактор не переносит папки <code>./config</code>, <code>../slack</code> или переменные из соседнего файла. Для профилей Slack и локальной сборки бота выбирайте SSH с самого начала. При совместной установке заведите отдельные проекты <code>media</code> и <code>homeassistant</code>.</p>
+</section>
+<section id="trouble">
+<h2>Если подготовка прервалась</h2>
+<p>При ошибке доступа проверьте роль оператора, права на каждую папку пути и статус Container Station. Если Docker видит одноимённый контейнер, сеть или занятый порт, сначала выясните, как запущен действующий проект. Сверьте <a href="prepare.html#network">порты</a> и <a href="logs.html#symptoms">признаки неисправности</a>. При пропаже каталога после перезапуска проверьте разблокировку хранилища и <code>pwd -P</code>.</p>
+</section>
+<section id="restore">
+<h2>Обновление и возврат</h2>
+<p>Запишите версию кода, пути и активные профили. До замены файлов остановите связанные приложения, сохраните согласованную копию их состояния вместе со скрытыми файлами, правами и локальными настройками. Распакуйте новую версию рядом для сравнения. Не запускайте её параллельно с рабочей. Сохраняйте исходный каталог и имя проекта для относительных монтирований.</p>
+<p>При откате верните прежние файлы и совместимые базы из одной точки, перепроверьте разрешения и запустите прежним способом. После работ отключите SSH, если он включался временно.</p>
+<p><a href="qnap-media.html">Развернуть медиастек</a> · <a href="qnap-homeassistant.html">Установить Home Assistant</a></p>
+</section>
+</main>
+</div>
+<footer>hh-homelab · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://github.com/hhypest/hh-homelab/blob/main/NOTICE.md">Лицензии</a> · <a href="https://github.com/hhypest/hh-homelab/releases">Выпуски</a> · <a href="https://github.com/hhypest/hh-homelab/issues">Сообщить об ошибке</a></footer>
+</body>
+</html>

@@ -18,6 +18,7 @@
 <a href="portability.html">Платформы NAS</a>
 <a href="podman.html">Мини-ПК и Podman</a>
 <a href="synology.html">Synology DSM</a>
+<a href="qnap.html">QNAP</a>
 <strong>Сервисы</strong>
 <a href="media-stack.html">Медиатека</a>
 <a href="homeassistant.html">Home Assistant</a>
@@ -192,7 +193,7 @@ ls -la "$MEDIA_ROOT"
 <tr><th scope="row">Оба проекта</th><td>cinema</td><td>10</td><td>Есть бот, отсутствует обработчик. Состав отличается от ожидаемого</td></tr>
 <tr><th scope="row">Оба проекта</th><td>slack + cinema</td><td>11</td><td>Очередь уведомлений и отдельный бот, семь HTTP-целей</td></tr>
 </tbody></table></div>
-<p><strong>Только HA или без Slack.</strong> До запуска остановитесь на сверке конфигурации. В <code>profiles/base.yaml</code> активны <code>infrastructure</code>, <code>monitoring</code>, <code>docker</code> и <code>slack</code>. Проверьте датчики DSM, семь URL в <code>packages/monitoring.yaml</code>, список <code>WATCHED</code> в <code>bin/docker_state.py</code>, сводки и получателей тревог. Бот учитывается при наличии контейнера, даже остановленного. Изменение общего числа на панели не меняет цели. Для новой установки на DSM доступен <a href="synology-homeassistant.html#standalone">запуск одного HA без пакетов проекта</a>.</p>
+<p><strong>Только HA или без Slack.</strong> До запуска остановитесь на сверке конфигурации. В <code>profiles/base.yaml</code> активны <code>infrastructure</code>, <code>monitoring</code>, <code>docker</code> и <code>slack</code>. Проверьте датчики DSM, семь URL в <code>packages/monitoring.yaml</code>, список <code>WATCHED</code> в <code>bin/docker_state.py</code>, сводки и получателей тревог. Бот учитывается при наличии контейнера, даже остановленного. Изменение общего числа на панели не меняет цели. Для новой установки на DSM доступен <a href="synology-homeassistant.html#standalone">запуск одного HA без пакетов проекта</a>. На QNAP используйте <a href="qnap-homeassistant.html#standalone">автономный режим</a> и <a href="qnap-homeassistant.html#sensors">датчики QNAP</a>.</p>
 <p><strong>Оба проекта с уведомлениями.</strong> Подготовьте <a href="slack.html#queue">очередь и секреты Slack</a> до активации профиля <code>slack</code>. Для <a href="slack.html#cinema">HH Cinema</a> дополнительно нужны исходники и закрытый каталог <code>media/config/hh-cinema</code>. Его автоматическое создание отключено. Отдельный ADB-сервер в число двух проектов не входит.</p>
 <p><strong>Дополнительные пакеты HA.</strong> В <code>profiles/local.yaml.example</code> уже активна строка <code>docker_metrics</code>. Сначала установите Monitor Docker или оставьте строку закомментированной в локальной копии. Подключайте панель, внешний контроль и кинотеатр только после проверки их <a href="homeassistant.html#files">зависимостей</a>.</p>
 </section>
@@ -207,7 +208,7 @@ ls -la "$MEDIA_ROOT"
 <pre><code class="language-sh">(cd media &amp;&amp; docker compose --profile slack --profile cinema config --services)
 </code></pre>
 <p>При ошибке переменной проверьте имя файла, подстановку и каталог проекта. Успешный разбор Compose ещё не проверяет доступ к томам, работу интеграций и занятость портов. На этом этапе контейнеры не запущены, откат запуска не требуется.</p>
-<p>На Synology продолжите с <a href="synology.html">главы о DSM</a>. Выберите <a href="index.html#designs">свой маршрут</a>. Для исходной схемы после сверки зависимостей переходите к <a href="media-stack.html#data">каталогам состояния медиастека</a> или <a href="homeassistant.html#setup">первому запуску HA</a>. При совместной установке сначала проверьте доступность медиасервисов, затем подключайте наблюдение.</p>
+<p>На Synology продолжите с <a href="synology.html">главы о DSM</a>. Для QNAP перейдите к <a href="qnap.html">подготовке QTS и QuTS hero</a>. Выберите <a href="index.html#designs">свой маршрут</a>. Для исходной схемы после сверки зависимостей переходите к <a href="media-stack.html#data">каталогам состояния медиастека</a> или <a href="homeassistant.html#setup">первому запуску HA</a>. При совместной установке сначала проверьте доступность медиасервисов, затем подключайте наблюдение.</p>
 </section>
 </main>
 </div>

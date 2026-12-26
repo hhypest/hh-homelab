@@ -48,10 +48,11 @@ def test_install_route(platform, stack, library):
     route.feed(block)
     assert route.depth == 0
     assert route.platforms == [platform]
-    synology = platform == "synology"
-    assert ("synology.html" in route.links) == synology
-    assert ("synology-media.html" in route.links) == (synology and stack != "ha")
-    assert ("synology-homeassistant.html" in route.links) == (synology and stack != "media")
+    for target in ("synology", "qnap"):
+        selected = target == platform
+        assert (f"{target}.html" in route.links) == selected
+        assert (f"{target}-media.html" in route.links) == (selected and stack != "ha")
+        assert (f"{target}-homeassistant.html" in route.links) == (selected and stack != "media")
     assert {"prepare.html#hardware", "prepare.html#access", "prepare.html#network"} <= route.links
     assert ("prepare.html#fresh" in route.links) == (library == "new")
     assert ("prepare.html#existing" in route.links) == (library == "existing")
@@ -98,22 +99,27 @@ def test_profile_totals():
     assert [(project, profile, int(n)) for project, profile, n in rows] == expected
 
 
-SYN_PAGES = ("synology", "synology-media", "synology-homeassistant")
+NAS_GUIDES = ("synology", "qnap")
 
 
-@pytest.mark.parametrize("page", SYN_PAGES)
-def test_synology_navigation(page):
+@pytest.mark.parametrize("platform", NAS_GUIDES)
+@pytest.mark.parametrize("suffix", ["", "-media", "-homeassistant"])
+def test_nas_navigation(platform, suffix):
+    page = platform + suffix
+    pages = {platform, f"{platform}-media", f"{platform}-homeassistant"}
     text = (DOCS / f"{page}.html").read_text(encoding="utf-8")
     article = text.split("<main>")[1].split("</main>")[0]
-    for other in set(SYN_PAGES) - {page}:
+    for other in pages - {page}:
         assert f'href="{other}.html' in article
     assert 'id="trouble"' in article and 'id="restore"' in article
     assert 'class="language-sh"' in article
     assert not re.search(r"chmod\s+777|chown\s+-R\b|down\s+(?:-v|--volumes)\b|docker system prune", article)
 
 
-@pytest.mark.parametrize("stack,page", [("media", "synology-media"), ("homeassistant", "synology-homeassistant")])
-def test_synology_mounts(stack, page):
+@pytest.mark.parametrize("platform", NAS_GUIDES)
+@pytest.mark.parametrize("stack", ["media", "homeassistant"])
+def test_nas_mounts(platform, stack):
+    page = f"{platform}-{stack}"
     text = (DOCS / f"{page}.html").read_text(encoding="utf-8")
     services = yaml.safe_load((ROOT / stack / "compose.yaml").read_text(encoding="utf-8"))["services"]
     assert services
@@ -136,11 +142,53 @@ def test_synology_standalone_ha():
     assert "standalone" in script and "packages: !include_dir_merge_named profiles" in script
 
 
-def test_synology_media_profiles():
-    text = (DOCS / "synology-media.html").read_text(encoding="utf-8")
+@pytest.mark.parametrize("platform", NAS_GUIDES)
+def test_nas_media_profiles(platform):
+    text = (DOCS / f"{platform}-media.html").read_text(encoding="utf-8")
     for profile in ("slack", "cinema"):
         assert f"--profile {profile}" in text
     services = yaml.safe_load((ROOT / "media/compose.yaml").read_text(encoding="utf-8"))["services"]
     assert "media:/data/media:ro" in services["jellyfin"]["volumes"][-1]
     assert "media:/data/media:ro" in text
     assert text.index("config -q") < text.index("compose up -d")
+
+
+def test_qnap_architectures():
+    page = (DOCS / "qnap.html").read_text(encoding="utf-8")
+    table = page.split('<table id="images">')[1].split("</table>")[0]
+    rows = dict(re.findall(r'<th scope="row">([^<]+)</th><td><code>([^<]+)</code>', table))
+    assert rows
+    for stack in ("media", "homeassistant"):
+        data = yaml.safe_load((ROOT / stack / "compose.yaml").read_text(encoding="utf-8"))
+        for name, service in data["services"].items():
+            image = service.get("image") or service["build"]["args"]["BASE_IMAGE"]
+            assert rows[name] == image.split("@")[0], name
+    env = (ROOT / "media/compose.yaml").read_text(encoding="utf-8")
+    mod = re.search(r"DOCKER_MODS=(\S+)", env).group(1)
+    assert rows["VueTorrent"] == mod and "arm64" in table and "amd64" in table
+
+
+def test_qnap_ha_without_dsm():
+    guide = (DOCS / "qnap-homeassistant.html").read_text(encoding="utf-8")
+    section = guide.split('id="standalone"')[1].split("</section>")[0]
+    assert "# packages: !include_dir_merge_named profiles" in section
+    assert "docker compose config homeassistant" in section
+    assert re.findall(r"docker compose up -d (.*)", section) == ["homeassistant"]
+    assert "System Monitoring" in guide and "https://www.home-assistant.io/integrations/qnap/" in guide
+    assert "network_mode: host" in guide and "8123" in guide
+
+
+def test_qnap_bind_paths():
+    for suffix in ("", "-media", "-homeassistant"):
+        text = (DOCS / f"qnap{suffix}.html").read_text(encoding="utf-8")
+        blocks = re.findall(r'<code class="language-sh">(.*?)</code>', text, re.S)
+        assert blocks and any("/share/Containers" in cmd for cmd in blocks)
+        for cmd in blocks:
+            assert not re.search(r"/volume\d+|/share/(?:CACHEDEV|ZFS)\d+", cmd)
+    media = (DOCS / "qnap-media.html").read_text(encoding="utf-8")
+    mounts = re.search(r'<code class="language-yaml">(.*?)</code>', media, re.S)
+    assert mounts
+    assert yaml.safe_load(mounts.group(1)) == [
+        "/share/MediaData/Movies:/data/media/movies:ro",
+        "/share/MediaData/Series:/data/media/tv:ro",
+    ]

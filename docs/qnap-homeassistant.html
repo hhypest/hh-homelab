@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home Assistant на QNAP · hh-homelab</title>
+<meta name="description" content="Создайте дом, подключите датчики NAS и проверьте сохранность настроек. Решите, какие функции мониторинга нужны именно вам.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
+<div class="layout">
+<aside><nav aria-label="Справочник">
+<strong>Выбор схемы</strong>
+<a href="index.html">С чего начать</a>
+<a href="prepare.html">Подготовка</a>
+<a href="overview.html">Архитектура</a>
+<a href="portability.html">Платформы NAS</a>
+<a href="podman.html">Мини-ПК и Podman</a>
+<a href="synology.html">Synology DSM</a>
+<a href="qnap.html">QNAP</a>
+<a href="qnap-media.html">Медиастек на QNAP</a>
+<a aria-current="page" href="qnap-homeassistant.html">Home Assistant на QNAP</a>
+<strong>Сервисы</strong>
+<a href="media-stack.html">Медиатека</a>
+<a href="homeassistant.html">Home Assistant</a>
+<a href="slack.html">Slack</a>
+<strong>Эксплуатация</strong>
+<a href="logs.html">Журналы и сбои</a>
+<a href="roadmap.html">Планы</a>
+<a href="changelog.html">История версий</a>
+</nav></aside>
+<main>
+<div class="eyebrow">Установка · QTS и QuTS hero</div>
+<h1>Home Assistant на QNAP</h1>
+<p class="lead">Создайте дом, подключите датчики NAS и проверьте сохранность настроек. Решите, какие функции мониторинга нужны именно вам.</p>
+<p class="note"><strong>Границы проверки.</strong> Руководство составлено по документации QNAP и конфигурации проекта. Установка и восстановление на физическом QNAP пока не проверены.</p>
+<nav aria-label="На странице">
+<a href="#mode">Выберите объём установки</a>
+<a href="#files">Подготовьте окружение и секреты</a>
+<a href="#standalone">Первый запуск без пакетов DSM</a>
+<a href="#owner">Проверка и создание дома</a>
+<a href="#sensors">Подключение датчиков QNAP</a>
+<a href="#monitor">Перенос мониторинга проекта</a>
+<a href="#trouble">Диагностика</a>
+<a href="#restore">Обновление и восстановление</a>
+</nav>
+<section id="mode">
+<h2>Выберите объём установки</h2>
+<p>Пройдите <a href="qnap.html#files">подготовку QNAP</a>. Для самостоятельного дома достаточно проекта homeassistant и его каталога config. Папка с видео и работающий медиастек не требуются. Если нужны оба стека, сначала проверьте <a href="qnap-media.html#http">медиасервисы</a>.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Задача</th><th>Что запустить</th><th>Результат</th></tr></thead>
+<tbody>
+<tr><td>Дом и автоматизации</td><td>Только <code>homeassistant</code>, пакеты проекта отключены</td><td>Мастер владельца и встроенные интеграции</td></tr>
+<tr><td>Состояние NAS</td><td>Тот же контейнер и интеграция QNAP из интерфейса</td><td>Показатели, доступные конкретной модели</td></tr>
+<tr><td>Контроль контейнеров</td><td>Дополнительно <code>dockerproxy</code> при подходящем сокете и доступе через loopback</td><td>Источник Docker API для локальной проверки. Датчики нужно настроить отдельно</td></tr>
+<tr><td>Все оповещения и панель проекта</td><td>Собственная адаптация пакетов, целей наблюдения и файлов панели</td><td>Требуется проверка каждой метрики и условий оповещения на вашем NAS</td></tr>
+</tbody></table></div>
+<p class="note"><strong>Готового пакета QNAP в проекте пока нет.</strong> Базовые правила рассчитаны на датчики Synology. Начните с автономного режима. Штатные датчики QNAP и панель из обычных карточек могут работать независимо от этих правил.</p>
+</section>
+<section id="files">
+<h2>Подготовьте окружение и секреты</h2>
+<p>В терминале NAS откройте нужную папку. Для работающего экземпляра сначала прочтите раздел <a href="#restore">обновления</a>. Если <code>cd</code> завершилась ошибкой, остановитесь.</p>
+<pre><code class="language-sh">cd /share/Containers/hh-homelab/homeassistant
+pwd -P
+ls -ld config
+ls -l compose.yaml .env.example config/configuration.yaml config/secrets.yaml.example /etc/localtime
+sudo docker ps -a --format '{{.Names}}'
+</code></pre>
+<p>Не должно быть второго экземпляра с тем же именем. Убедитесь, что <code>/etc/localtime</code> указывает на файл, TCP 8123 свободен, а локальные правила доступа разрешают подключение с вашего ПК. При отсутствии файла остановитесь и адаптируйте подключение часового пояса. Запуск с автоматически созданной папкой вместо файла приведёт к ошибке.</p>
+<p>Для новой установки создайте два закрытых файла. Блок остановится при обнаружении существующего файла или ссылки.</p>
+<pre><code class="language-sh">(
+  set -eu
+  umask 077
+  test -f config/configuration.yaml
+  test -f .env.example
+  test -f config/secrets.yaml.example
+  test -f /etc/localtime
+  for f in .env config/secrets.yaml; do
+    test ! -e "$f" &amp;&amp; test ! -L "$f" || exit 1
+  done
+  cp .env.example .env
+  cp config/secrets.yaml.example config/secrets.yaml
+)
+</code></pre>
+<ol>
+<li>В <code>homeassistant/.env</code> задайте имя дома <code>HA_NAME</code>, свой часовой пояс <code>TZ</code> и локальный IPv4 самого NAS <code>NAS_HOST</code> без схемы и порта. Оставьте <code>DOCKERPROXY_PORT</code> заполненным даже для одного контейнера. Переменная участвует в разборе Compose.</li>
+<li>В <code>config/secrets.yaml</code> для автономного запуска оставьте три числовых поля <code>home_latitude</code>, <code>home_longitude</code> и <code>home_elevation</code> (высота в метрах). Замените учебные значения. Прочие ключи из образца понадобятся только при подключении соответствующих пакетов.</li>
+<li>В <code>config/configuration.yaml</code> проверьте регион, валюту и <code>time_zone</code>. Согласуйте его с TZ. Оставьте ссылки на секреты и существующие включения automations, scripts и scenes. Проверьте права на оба файла после сохранения в редакторе и ограничьте доступ к каталогу config. Пароли интеграций могут храниться внутри него.</li>
+</ol>
+<p>Compose формирует локальный URL из NAS_HOST и назначает этому адресу псевдоним <code>media-nas</code>. Если приложения живут на другом узле, сохраните адрес HA и отдельно адаптируйте псевдоним и <a href="portability.html#monitoring">цели мониторинга</a>.</p>
+</section>
+<section id="standalone">
+<h2>Первый запуск без пакетов DSM</h2>
+<p>В локальной копии <code>config/configuration.yaml</code> найдите строку <code>packages: !include_dir_merge_named profiles</code> внутри homeassistant. Закомментируйте только её с сохранением двух начальных пробелов. Итоговая строка выглядит так.</p>
+<pre><code class="language-yaml">  # packages: !include_dir_merge_named profiles
+</code></pre>
+<p>Это локальное отличие от репозитория. Сохраните его при обновлении. Проверьте конфигурацию и список доступных служб.</p>
+<pre><code class="language-sh">sudo docker compose config -q
+sudo docker compose config --services
+</code></pre>
+<p>В списке будут две службы. Выберите один путь установки. Простая команда запуска всего проекта поднимет обе.</p>
+<p><strong>Через SSH.</strong> Команда ниже запустит одну службу только при совпадении изменённой строки. Если проверки не прошли, перепроверьте отступы, окончания строк и имена файлов.</p>
+<pre><code class="language-sh">grep -q '^  # packages: !include_dir_merge_named profiles$' config/configuration.yaml &amp;&amp; sudo docker compose up -d homeassistant
+sudo docker compose ps -a
+</code></pre>
+<p><strong>Через Container Station.</strong> Вместо запуска выше подготовьте YAML командой <code>sudo docker compose config homeassistant</code> в каталоге проекта. Если установленная версия Compose не поддерживает выбор службы, используйте SSH. Проверьте наличие только homeassistant в services, режима <code>network_mode: host</code>, абсолютного источника <code>/config</code> и подключения <code>/etc/localtime</code> только для чтения. Выполните <a href="qnap.html#station">создание приложения</a> с именем homeassistant. Не запускайте мастер публикации дополнительных портов.</p>
+<p>HA использует сеть самого NAS. В списке портов контейнера может отсутствовать отдельное сопоставление для 8123. Режим host нужен для выбранной схемы обнаружения и доступа к локальным службам. При ограничениях Container Station или сетевой политики сначала проверьте совместимость. Замена host на bridge изменит доступ к локальным адресам и обнаружение устройств.</p>
+</section>
+<section id="owner">
+<h2>Проверка и создание дома</h2>
+<p>Дождитесь первого запуска по журналу Containers. Из оболочки NAS проверьте режим сети, подключение файлов и HTTP. В команде проверки конфигурации используется имя работающего контейнера.</p>
+<pre><code class="language-sh">sudo docker inspect --format '{{.HostConfig.NetworkMode}}' homeassistant
+sudo docker inspect --format '{{range .Mounts}}{{println .Source .Destination .RW}}{{end}}' homeassistant
+curl -sS --max-time 5 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8123/manifest.json
+sudo docker exec homeassistant python -m homeassistant --script check_config -c /config
+</code></pre>
+<p>Ожидаются host, верный источник /config с RW=true, HTTP 200 и успешная проверка конфигурации. В папке config на NAS должны появиться данные самого HA. Не редактируйте <code>.storage</code> вручную.</p>
+<ol>
+<li>В домашней сети откройте <code>http://адрес-NAS:8123</code>. Создайте новый дом и учётную запись владельца Home Assistant с отдельным паролем. Уточните место, часовой пояс и единицы измерения.</li>
+<li>В «Настройки → Система → Журналы» проверьте ошибки чтения YAML и доступа к хранилищу. Посмотрите, доступна ли страница «Устройства и службы».</li>
+<li>Для нового, пока не используемого дома выполните один штатный перезапуск контейнера из Containers или через <code>sudo docker compose restart homeassistant</code> для проекта SSH. Войдите прежней записью. Повторный мастер указывает на проблему с сохранением /config. Остановитесь и проверьте путь.</li>
+</ol>
+</section>
+<section id="sensors">
+<h2>Подключение датчиков QNAP</h2>
+<p>Сначала сверяйтесь с <a href="https://www.home-assistant.io/integrations/qnap/">документацией интеграции QNAP</a> и указанным там списком устройств. Наличие Container Station не гарантирует доступность API мониторинга. Для QuTS hero проверяйте модель, версию ОС, доступность нужной роли и фактический ответ API отдельно.</p>
+<ol>
+<li>На NAS создайте отдельную локальную запись для чтения показателей. Запретите ей доступ к содержимому общих папок. В QTS 5 откройте Control Panel → Privilege → Delegated Administration → System Monitoring. Делегируйте этой записи только системный мониторинг. Не выдавайте ей SSH.</li>
+<li>Интеграция не поддерживает двухфакторную аутентификацию для используемой записи. Сохраните защиту владельца. Если политика требует второй фактор для всех или нельзя делегировать мониторинг, пропустите подключение и оставьте оповещения на самом NAS.</li>
+<li>Войдите этой записью в веб-интерфейс NAS, завершите первичные диалоги и проверьте доступ к показателям. Выйдите. В HA откройте «Настройки → Устройства и службы → Добавить интеграцию». Найдите QNAP. Укажите адрес, порт управления самой QTS или QuTS hero, параметры TLS и данные служебной записи. Для HTTPS используйте доверенный сертификат с подходящим именем.</li>
+<li>На странице устройства откройте сущности. Сравните температуру системы, загрузку CPU, память, объём хранения и SMART с показаниями NAS. Уточните единицы и идентификаторы дисков. Отсутствие сенсора отметьте отдельно.</li>
+<li>Создайте тестовую панель из штатных карточек HA. Добавьте карточку «Сущности» с температурой и SMART, график загрузки процессора и памяти. После нескольких обновлений сравните значения и время последнего изменения с монитором NAS.</li>
+</ol>
+</section>
+<section id="monitor">
+<h2>Перенос мониторинга проекта</h2>
+<p>Для домашней панели из предыдущего раздела дальнейшие действия необязательны. Для полного мониторинга работайте с отдельной копией конфигурации. Сохраните идентификаторы сущностей QNAP из «Инструменты разработчика → Состояния». Сопоставьте единицы, доступность, состояния ошибки и норму для каждой метрики.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Файл в config</th><th>Что адаптировать</th></tr></thead>
+<tbody>
+<tr><td><code>packages/infrastructure.yaml</code></td><td>Замените источники температуры, CPU и памяти в вычислениях и условиях доступности. Сохраните идентификаторы итоговых датчиков.</td></tr>
+<tr><td><code>packages/monitoring.yaml</code></td><td>Проверьте пороги, заполнение тома или общей папки, количество дисков и SMART каждого. Контролируйте запас пула отдельно, особенно при тонком выделении. Не суммируйте проценты разных папок.</td></tr>
+<tr><td><code>packages/slack.yaml</code></td><td>Согласуйте тревоги, восстановление и суточную сводку. Неизвестный SMART и недоступный источник должны быть видны. Проверьте, что при ошибке SMART и нормальном статусе диска тревога сохраняется.</td></tr>
+<tr><td><code>dashboards/hh-home.yaml</code> и <code>profiles/local.yaml.example</code></td><td>Замените ссылки на DSM, уберите карточки недоступных метрик и учтите зависимости интерфейса. Компонент <code>hh_dsm_monitor</code> предназначен для Synology.</td></tr>
+</tbody></table></div>
+<p>Для инвентаризации откройте каталог homeassistant и выведите имена файлов с привязками. Просмотрите отдельно правила, использующие производные датчики. Одинаковое слово в имени устройства не гарантирует одинаковый смысл.</p>
+<pre><code class="language-sh">grep -ilE 'ds725|synology_dsm|hh_dsm_monitor' config/packages/*.yaml config/dashboards/*.yaml config/profiles/*.example
+</code></pre>
+<p>Для контроля Docker сверяйте список реально запущенных контейнеров, <a href="prepare.html#profiles">профили и HTTP-цели</a>. Базовая схема ожидает также slack-notifier. Для варианта без медиастека исключите отсутствующие цели из локальных правил. Учтите, что бот и очередь уведомлений выполняют разные функции.</p>
+<p>В проекте под управлением SSH только при наличии штатного сокета <code>/var/run/docker.sock</code> и свободного локального порта можно добавить ограниченный прокси. До запуска проверьте, что Docker API остаётся на 127.0.0.1, а POST запрещён. Прямой доступ к сокету контейнеру HA не нужен. Если сокета нет или loopback недоступен, пропустите этот шаг.</p>
+<pre><code class="language-sh">test -S /var/run/docker.sock &amp;&amp; sudo docker compose config -q &amp;&amp; sudo docker compose up -d dockerproxy
+sudo docker port dockerproxy 2375/tcp
+</code></pre>
+<p>Ожидается <code>127.0.0.1</code> с портом из .env. При ином адресе остановите прокси. Только после проверки локальной привязки запросите сводку из HA.</p>
+<pre><code class="language-sh">sudo docker exec homeassistant python3 -B /config/bin/docker_state.py
+</code></pre>
+<p>Сравните ответ с Containers. На этом шаге пакеты по-прежнему отключены. Для подключения собственного набора укажите отдельный каталог профилей в строке packages, добавьте только адаптированные пакеты и необходимые секреты. Проверьте <a href="homeassistant.html#monitor">мониторинг</a> и <a href="slack.html#queue">очередь</a> перед включением уведомлений. Повторите check_config и испытайте на отдельной конфигурации норму, отказ, потерю датчика и восстановление. Не активируйте исходный profiles/base.yaml без адаптации.</p>
+</section>
+<section id="trouble">
+<h2>Диагностика</h2>
+<ul>
+<li><strong>8123 не отвечает.</strong> Сверьте host, конфликт портов, исходный IP, журнал запуска, наличие /etc/localtime и доступ к /config. При ответе с NAS и ошибке с ПК проверьте правила межсетевого экрана для локальной сети.</li>
+<li><strong>QNAP отклоняет вход.</strong> Проверьте порт управления, имя в сертификате, делегированную роль, требования второго фактора и первый вход через веб-интерфейс. При повторном отказе остановите попытки и проверьте журнал NAS.</li>
+<li><strong>Метрика отсутствует.</strong> Сначала проверьте исходную сущность QNAP. В шаблонах отделяйте недоступность от нулевого значения. Оставьте штатные предупреждения NAS включёнными.</li>
+</ul>
+</section>
+<section id="restore">
+<h2>Обновление и восстановление</h2>
+<p>Перед обновлением запишите версию образа и способ запуска. Остановите HA. Сохраните весь каталог <code>homeassistant/config</code>, включая <code>.storage</code>, секреты, базу и скрытые файлы, а также .env и локальные правки Compose. Защитите копию как учётные данные. Сравните новую конфигурацию со своей, в том числе строку packages.</p>
+<p>Для SSH после проверки версии обновите только HA. Для Container Station используйте Applications → Recreate с проверенным YAML и прежним источником /config.</p>
+<pre><code class="language-sh">sudo docker compose config -q &amp;&amp; sudo docker compose pull homeassistant &amp;&amp; sudo docker compose up -d --no-deps homeassistant
+</code></pre>
+<p>При ошибке остановите службу, восстановите прежний образ и совместимую копию всего config, проверьте ACL и запустите тем же способом. Сверьте вход владельца, содержимое панели и обновление показателей QNAP. Не включайте второй экземпляр с действующими автоматизациями для проверки копии.</p>
+<p><a href="qnap.html">Подготовка QNAP</a> · <a href="qnap-media.html">Медиастек</a> · <a href="logs.html#symptoms">Журналы и сбои</a></p>
+</section>
+</main>
+</div>
+<footer>hh-homelab · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://github.com/hhypest/hh-homelab/blob/main/NOTICE.md">Лицензии</a> · <a href="https://github.com/hhypest/hh-homelab/releases">Выпуски</a> · <a href="https://github.com/hhypest/hh-homelab/issues">Сообщить об ошибке</a></footer>
+</body>
+</html>

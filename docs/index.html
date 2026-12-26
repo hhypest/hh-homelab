@@ -19,6 +19,7 @@
 <a href="portability.html">Платформы NAS</a>
 <a href="podman.html">Мини-ПК и Podman</a>
 <a href="synology.html">Synology DSM</a>
+<a href="qnap.html">QNAP</a>
 <strong>Сервисы</strong>
 <a href="media-stack.html">Медиатека</a>
 <a href="homeassistant.html">Home Assistant</a>
@@ -71,7 +72,7 @@
 </div>
 <div class="directions">
 <p data-platform="synology"><b>Synology · исходная схема</b>Начните с <a href="synology.html">подготовки DSM 7</a>. Проверьте Container Manager, том и доступ к папкам.</p>
-<p data-platform="qnap"><b>QNAP · требуется адаптация</b>Для QTS или QuTS hero проверьте в <a href="portability.html#platforms">Container Station</a> каталог проекта, передачу переменных и доступ к относительным путям. Сверьте ACL.</p>
+<p data-platform="qnap"><b>QNAP · QTS и QuTS hero</b>Начните с <a href="qnap.html">подготовки QNAP</a>. Проверьте архитектуру, общие папки, ACL и Container Station.</p>
 <p data-platform="tos"><b>TerraMaster · глава в плане</b>Запишите версию TOS. Проверьте наличие контейнерной среды и возможность передать полную папку проекта. <a href="roadmap.html#platform-guides">Что предстоит проверить</a>.</p>
 <p data-platform="xpenology"><b>XPEnology · глава в плане</b>Для уже установленной DSM сверьте доступность пакетов, нумерацию дисков и поддержку образов. Предположения для DS725+ требуют <a href="roadmap.html#platform-guides">отдельной проверки</a>.</p>
 <p data-platform="truenas"><b>TrueNAS · требуется адаптация</b>Проверьте поддержку <a href="portability.html#platforms">Apps или Linux-VM</a> в своей версии. Различайте пути набора данных ZFS на NAS и точки монтирования внутри гостевой системы.</p>
@@ -83,8 +84,8 @@
 <li data-library="existing"><b>Подключить готовую коллекцию</b>Сначала <a href="prepare.html#existing">сверьте исходные файлы</a>. Оставьте автоматическую замену выключенной.</li>
 <li><b>Проверить доступ</b>Определите <a href="prepare.html#access">права процессов</a> и <a href="prepare.html#network">свободные порты</a>.</li>
 <li data-runtime="compose"><b>Сверить настройки Docker</b>Подготовьте <a href="prepare.html#environment">окружение и секреты</a>. Проверьте <a href="prepare.html#profiles">состав мониторинга</a> и <a href="prepare.html#verify">разбор Compose</a> без запуска.</li>
-<li data-stack="both media" data-runtime="compose"><b>Медиастек</b><span data-platform="synology"><a href="synology-media.html">Установка медиастека на Synology</a>. </span>После проверки совместимости переходите к <a href="media-stack.html#data">настройке сервисов</a> и <a href="media-stack.html#import">первому импорту</a>.</li>
-<li data-stack="both ha" data-runtime="compose"><b>Home Assistant</b><span data-platform="synology"><a href="synology-homeassistant.html">Установка HA на Synology</a>. </span>До <a href="homeassistant.html#setup">первого запуска</a> сверьте <a href="portability.html#monitoring">датчики платформы</a>. <span data-stack="ha">Для автономного HA <a href="prepare.html#profiles">базовые пакеты требуют адаптации</a>.</span><span data-stack="both">Сначала проверьте медиасервисы, затем подключите <a href="homeassistant.html#monitor">наблюдение</a>.</span></li>
+<li data-stack="both media" data-runtime="compose"><b>Медиастек</b><span data-platform="synology"><a href="synology-media.html">Установка медиастека на Synology</a>. </span><span data-platform="qnap"><a href="qnap-media.html">Установка медиастека на QNAP</a>. </span>После проверки совместимости переходите к <a href="media-stack.html#data">настройке сервисов</a> и <a href="media-stack.html#import">первому импорту</a>.</li>
+<li data-stack="both ha" data-runtime="compose"><b>Home Assistant</b><span data-platform="synology"><a href="synology-homeassistant.html">Установка HA на Synology</a>. </span><span data-platform="qnap"><a href="qnap-homeassistant.html">Установка HA на QNAP</a>. </span>До <a href="homeassistant.html#setup">первого запуска</a> сверьте <a href="portability.html#monitoring">датчики платформы</a>. <span data-stack="ha">Для автономного HA <a href="prepare.html#profiles">базовые пакеты требуют адаптации</a>.</span><span data-stack="both">Сначала проверьте медиасервисы, затем подключите <a href="homeassistant.html#monitor">наблюдение</a>.</span></li>
 <li data-stack="media both" data-platform="podman"><b>Медиастек на мини-ПК</b>Сопоставьте <a href="podman.html#storage">пути загрузок и импорта</a>. Проверьте <a href="podman.html#lifecycle">зависимость запуска от тома</a> до подключения библиотеки.</li>
 <li data-stack="ha both" data-platform="podman"><b>Home Assistant на мини-ПК</b>Оставьте конфигурацию локально. Подберите <a href="podman.html#ha">метрики без Docker API</a> и проверьте запуск HA при отключённом NAS.</li>
 <li data-runtime="compose"><b>Проверить результат</b>Сверьте состояние после перезапуска. При сбое откройте <a href="logs.html#symptoms">диагностику</a>.</li>
@@ -93,7 +94,7 @@
 </div>
 </div>
 </div>
-<p class="route-help">Для Synology уже доступны три главы. Руководства для остальных платформ готовятся <a href="roadmap.html#platform-guides">поэтапно</a>. Здесь собраны доступные сегодня материалы. <a href="prepare.html">Открыть всю подготовку</a>.</p>
+<p class="route-help">Для Synology и QNAP доступны отдельные главы подготовки, медиастека и Home Assistant. Руководства для остальных платформ готовятся <a href="roadmap.html#platform-guides">поэтапно</a>. Здесь собраны доступные сегодня материалы. <a href="prepare.html">Открыть всю подготовку</a>.</p>
 </section>
 <section id="tasks">
 <h2>Что вы хотите сделать</h2>

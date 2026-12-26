@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Медиастек на QNAP · hh-homelab</title>
+<meta name="description" content="Запустите приложения для фильмов и сериалов, проверьте первый импорт или подключите готовую коллекцию.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
+<div class="layout">
+<aside><nav aria-label="Справочник">
+<strong>Выбор схемы</strong>
+<a href="index.html">С чего начать</a>
+<a href="prepare.html">Подготовка</a>
+<a href="overview.html">Архитектура</a>
+<a href="portability.html">Платформы NAS</a>
+<a href="podman.html">Мини-ПК и Podman</a>
+<a href="synology.html">Synology DSM</a>
+<a href="qnap.html">QNAP</a>
+<a aria-current="page" href="qnap-media.html">Медиастек на QNAP</a>
+<a href="qnap-homeassistant.html">Home Assistant на QNAP</a>
+<strong>Сервисы</strong>
+<a href="media-stack.html">Медиатека</a>
+<a href="homeassistant.html">Home Assistant</a>
+<a href="slack.html">Slack</a>
+<strong>Эксплуатация</strong>
+<a href="logs.html">Журналы и сбои</a>
+<a href="roadmap.html">Планы</a>
+<a href="changelog.html">История версий</a>
+</nav></aside>
+<main>
+<div class="eyebrow">Установка · QTS и QuTS hero</div>
+<h1>Медиастек на QNAP</h1>
+<p class="lead">Запустите приложения для фильмов и сериалов, проверьте первый импорт или подключите готовую коллекцию.</p>
+<p class="note"><strong>Границы проверки.</strong> Руководство составлено по документации QNAP и конфигурации проекта. Установка и восстановление на физическом QNAP пока не проверены.</p>
+<nav aria-label="На странице">
+<a href="#owners">Файлы и владельцы приложений</a>
+<a href="#library">Пустая или существующая библиотека</a>
+<a href="#environment">Окружение и сеть</a>
+<a href="#start">Запустите медиастек</a>
+<a href="#apps">Первые входы и проверка импорта</a>
+<a href="#http">Семь ответов HTTP</a>
+<a href="#slack">Slack и HH Cinema по желанию</a>
+<a href="#trouble">Диагностика</a>
+<a href="#restore">Обновление и восстановление</a>
+</nav>
+<section id="owners">
+<h2>Файлы и владельцы приложений</h2>
+<p>Пройдите <a href="qnap.html#shares">подготовку NAS</a>. Ниже используются имена Containers, MediaData, mediauser и media_apps. Подставьте ваши имена и пути. После входа по SSH перейдите в каталог медиастека. Если <code>cd</code> или любая проверка завершилась ошибкой, остановитесь.</p>
+<pre><code class="language-sh">cd /share/Containers/hh-homelab/media
+pwd -P
+ls -la
+id mediauser
+</code></pre>
+<p>Ожидаются <code>compose.yaml</code> и <code>.env.example</code>. Если вы переносите состояние приложений, перейдите к <a href="#restore">восстановлению</a>. Наличие коллекции в отдельной общей папке не мешает создать новые настройки приложений.</p>
+<p>В «Панель управления → Пользователи» найдите локальные учётные записи и сверьте их UID через <code>id имя_пользователя</code>. Проверьте, кому на NAS принадлежит числовой UID 1000. <a href="https://docs.seerr.dev/getting-started/docker/">Seerr</a> использует 1000:1000 независимо от PUID и PGID. При совпадении с посторонним пользователем обеспечьте изоляцию каталога от него через права родительской папки и общих ресурсов до размещения секретов. Если изоляцию обеспечить нельзя, отложите запуск. Следующий блок предназначен для чистой установки. При обнаружении прежних каталогов или ссылок он прервётся.</p>
+<pre><code class="language-sh">(
+  set -eu
+  test -f compose.yaml
+  test -f .env.example
+  for dir in config watch cache; do
+    test ! -e "$dir" &amp;&amp; test ! -L "$dir" || exit 1
+  done
+  umask 077
+  mkdir -p config/qbittorrent config/prowlarr config/radarr config/sonarr
+  mkdir -p config/jellyfin config/seerr cache/jellyfin watch
+  sudo chown mediauser:media_apps config/qbittorrent config/prowlarr config/radarr config/sonarr config/jellyfin cache/jellyfin watch
+  sudo chown 1000:1000 config/seerr
+  sudo ls -ldn config/* cache/jellyfin watch
+)
+</code></pre>
+<p>Сверьте владельцев с выводом <code>id</code>. Внутри контейнеров LinuxServer рабочие папки настроек доступны как <code>/config</code>, Seerr использует <code>/app/config</code>, Jellyfin также получает <code>/cache</code>, qBittorrent — <code>/watch</code>. Проверьте ограничения ACL на каждый новый каталог. Не меняйте владельца всей общей папки.</p>
+</section>
+<section id="library">
+<h2>Пустая или существующая библиотека</h2>
+<p>В File Station откройте общую папку <code>MediaData</code>. В примере NAS видит её как <code>/share/MediaData</code>. Внутренние пути менеджеров фильмов и сериалов начинаются с <code>/data</code>.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Внутри MediaData</th><th>В приложении</th><th>Назначение</th></tr></thead>
+<tbody>
+<tr><td>torrents/incomplete</td><td><code>/data/torrents/incomplete</code></td><td>Незавершённые загрузки</td></tr>
+<tr><td>torrents/movies и torrents/tv</td><td><code>/data/torrents/movies</code> и <code>/data/torrents/tv</code></td><td>Категории готовых загрузок movies и tv</td></tr>
+<tr><td>media/movies</td><td><code>/data/media/movies</code></td><td>Корень фильмов Radarr и Jellyfin</td></tr>
+<tr><td>media/tv</td><td><code>/data/media/tv</code></td><td>Корень сериалов Sonarr и Jellyfin</td></tr>
+</tbody></table></div>
+<p><strong>С нуля.</strong> Создайте эти пять каталогов через File Station как вложенные папки. На QuTS hero оставьте их внутри одной общей папки. Проверьте запись от имени медиапользователя. Для проверки жёстких ссылок используйте <a href="prepare.html#probe">пробу с временным файлом</a> с путями вашего хранилища. Повторите проверку результата после первого импорта по номеру inode и устройству обоих файлов.</p>
+<p><strong>С имеющейся коллекцией.</strong> Сохраните сведения об исходных путях, размерах и количестве файлов. Убедитесь в возможности восстановления. До выдачи прав на запись проверьте фильмы и сериалы через Jellyfin. В проекте готовые видео подключены к нему как <code>media:/data/media:ro</code> относительно корня данных. Остальные программы получают более широкий доступ к <code>/data</code>.</p>
+<p>Если в общей папке есть Movies и Series прямо в корне, простая подстановка MEDIA_ROOT не создаёт нужное соответствие. Сначала составьте <a href="prepare.html#existing">карту путей</a>. Для первого просмотра можно в локальном Compose заменить одно подключение видео Jellyfin двумя явными источниками только для чтения, с назначениями <code>/data/media/movies</code> и <code>/data/media/tv</code>. До согласования путей импорта используйте только Jellyfin. Отдельные общие папки могут потребовать копирования и дополнительного места.</p>
+<p>Пример только для существующих каталогов Movies и Series в MediaData. В секции <code>services.jellyfin.volumes</code> оставьте строки для настроек и кэша. Вместо строки с назначением <code>/data/media:ro</code> вставьте эти две с тем же отступом, что у соседних элементов. Сначала убедитесь через File Station, что оба источника существуют и содержат ваши видео.</p>
+<pre><code class="language-yaml">      - /share/MediaData/Movies:/data/media/movies:ro
+      - /share/MediaData/Series:/data/media/tv:ro
+</code></pre>
+</section>
+<section id="environment">
+<h2>Окружение и сеть</h2>
+<p>В каталоге media создайте защищённую копию образца. Если файл уже есть, сначала сравните его с образцом. Блок ниже откажется от перезаписи.</p>
+<pre><code class="language-sh">(
+  set -eu
+  umask 077
+  test -f compose.yaml
+  test ! -e .env
+  test ! -L .env
+  cp .env.example .env
+)
+</code></pre>
+<p>Откройте <code>media/.env</code> локальным текстовым редактором через закрытую папку проекта. Имена переменных сохраните. Значения из примера нужно заменить до старта.</p>
+<ul>
+<li><code>PUID</code> и <code>PGID</code> возьмите из <a href="qnap.html#ssh">проверки пользователя и группы</a>. Для совместной записи группы проверьте <code>UMASK=002</code> и итоговые права на новый файл. Маска не отменяет ограничения ACL. Задайте свой <code>TZ</code>.</li>
+<li>В <code>MEDIA_ROOT</code> укажите проверенный абсолютный путь к корню данных, например <code>/share/MediaData</code> или результат <code>pwd -P</code> внутри этой папки. Завершающую часть <code>/media</code> добавляет Compose.</li>
+<li>Задайте <code>NAS_HOST</code> и <code>BIND_ADDR</code> равными постоянному локальному IPv4 NAS без протокола и порта. При нескольких адаптерах выберите тот, через который клиент открывает NAS. Для <code>FLARESOLVERR_BIND_ADDR</code> оставьте <code>127.0.0.1</code>. Задайте свободное имя <code>MEDIA_NETWORK</code>.</li>
+<li>Сверьте <a href="prepare.html#network">порты</a> со службами QNAP и существующими контейнерами. При изменении внешних портов поправьте проверки ниже и цели мониторинга. Внутренние адреса сервисов используют порты контейнеров.</li>
+</ul>
+<pre><code class="language-sh">sudo docker compose config -q
+sudo docker compose config --services
+sudo docker ps -a --format '{{.Names}}'
+sudo docker network ls
+</code></pre>
+<p>Ожидаются семь сервисов без профилей и отсутствие конфликтов имён. Если включены профили, сверяйтесь с <a href="prepare.html#profiles">таблицей состава</a>. Для ARM сначала выполните <a href="qnap.html#architecture">проверку VueTorrent</a>.</p>
+</section>
+<section id="start">
+<h2>Запустите медиастек</h2>
+<p><strong>SSH, рекомендуемый способ.</strong> Для проверки существующей коллекции с новой конфигурацией начните с одной службы. После сверки библиотеки и разрешений переходите к общему запуску.</p>
+<pre><code class="language-sh">sudo docker compose config -q &amp;&amp; sudo docker compose up -d jellyfin
+sudo docker compose ps jellyfin
+</code></pre>
+<p>Для подготовленной новой установки или после проверки видео запустите весь базовый набор из каталога media.</p>
+<pre><code class="language-sh">sudo docker compose config -q &amp;&amp; sudo docker compose pull &amp;&amp; sudo docker compose up -d
+sudo docker compose ps -a
+</code></pre>
+<p><strong>Через интерфейс.</strong> Если выбран этот способ, пропустите обе команды запуска выше. Для новой установки без дополнительных профилей выполните <code>sudo docker compose config</code> из media на NAS. Проверьте ровно семь служб, расположение /config и признак <code>read_only: true</code> для видео Jellyfin. Передайте результат в <a href="qnap.html#station">Applications → Create</a> как проект media. Если нужно сначала открыть только существующую библиотеку, предпочтителен пошаговый запуск через SSH.</p>
+<p>В Container Station проверьте, что приложения остаются запущенными. После старта Jellyfin сверьте фактический источник настроек, кэша и видео. Для <code>/data/media</code> ожидается <code>false</code> в столбце RW, для двух других — <code>true</code>. При отдельном подключении Movies и Series проверьте <code>false</code> у каждого из двух вложенных путей.</p>
+<pre><code class="language-sh">sudo docker inspect --format '{{range .Mounts}}{{println .Source .Destination .RW}}{{end}}' jellyfin
+</code></pre>
+</section>
+<section id="apps">
+<h2>Первые входы и проверка импорта</h2>
+<ol>
+<li>На ПК откройте <code>http://адрес-NAS:8096</code>. В мастере Jellyfin выберите язык, задайте пароль администратора, добавьте библиотеки «Фильмы» и «Сериалы» по путям таблицы. Для домашней установки отключите удалённый доступ. Создайте отдельного зрителя без административных прав.</li>
+<li>Положите свой тестовый фильм в отдельную подпапку movies или дождитесь сканирования готовой коллекции. Проверьте на клиенте название, год, звук и перемотку. Для сериалов сравните сезоны и номера эпизодов. При расхождениях приостановите импорт, сверьте имена вида <code>S01E02</code> и порядок эпизодов.</li>
+<li>После запуска остальных служб откройте qBittorrent на 9080. Если нужен временный пароль, посмотрите журнал первого запуска только на своём устройстве. Задайте постоянный пароль, путь временных файлов и две категории по таблице выше.</li>
+<li>В Radarr на 7878 и Sonarr на 8989 включите авторизацию. В Settings → Media Management задайте корни библиотеки. В Settings → Download Clients добавьте <code>qbittorrent</code> на 9080, правильную категорию и проверьте Test. Существующие данные подключайте через <a href="media-stack.html#import">Library Import</a> с отключёнными мониторингом и поиском, сверяя каждое совпадение.</li>
+<li>В Prowlarr на 9696 настройте вход и в Settings → Apps подключите оба менеджера с их собственными API-ключами. При необходимости локальный адрес вспомогательной службы — <code>http://flaresolverr:8191</code>. В Seerr на 5055 пройдите мастер с Jellyfin, укажите менеджеры и корневые папки, оставьте ручное одобрение. Используйте <a href="media-stack.html#addresses">внутренние адреса</a>.</li>
+<li>Для одного разрешённого к распространению материала проверьте категорию, завершение загрузки, импорт в нужную папку, сохранность исходного файла и появление видео в Jellyfin. Если импорт копирует файлы, проверьте границы томов, настройку жёстких ссылок и права группы. Не переименовывайте всю коллекцию для проверки.</li>
+</ol>
+</section>
+<section id="http">
+<h2>Семь ответов HTTP</h2>
+<p>Выполните на NAS после запуска всего базового набора. Вместо учебного адреса укажите значение BIND_ADDR. Последний запрос остаётся на самом узле. Если на NAS нет curl, проверьте первые шесть адресов из локальной сети и откройте журнал FlareSolverr в Container Station.</p>
+<pre><code class="language-sh">host=192.0.2.10
+for target in 9080/ 9696/ping 7878/ping 8989/ping 8096/health 5055/api/v1/status; do
+  curl --noproxy '*' -sS --max-time 5 -o /dev/null -w "$target %{http_code}\n" "http://$host:$target"
+done
+curl --noproxy '*' -sS --max-time 5 -o /dev/null -w '8191 %{http_code}\n' http://127.0.0.1:8191/
+</code></pre>
+<p>Для путей здоровья ожидается 200. Для веб-входа возможен переход на страницу авторизации. Код 000 у curl означает отсутствие HTTP-ответа. Сверьте адрес, порт и состояние контейнера. Успешный ответ ещё не проверяет импорт.</p>
+</section>
+<section id="slack">
+<h2>Slack и HH Cinema по желанию</h2>
+<p>После проверки медиатеки в проекте под управлением SSH подключайте профили по одному. Оба используют <code>/state</code>, каждый со своей папкой на NAS. Владелец — служебные PUID и PGID, режим каталога 700 и файлов с токенами 600. При наследовании ACL убедитесь, что файлы закрыты от остальных пользователей.</p>
+<p>Для <code>slack-notifier</code> подготовьте <code>config/slack/config.json</code> по <a href="slack.html#queue">инструкции очереди</a>. Проверьте наличие <code>../slack/notifier</code>, который подключается как <code>/app/notifier</code>. Запустите только после настройки каналов и ключей.</p>
+<pre><code class="language-sh">sudo docker compose --profile slack up -d --no-deps slack-notifier
+curl -fsS --max-time 5 http://127.0.0.1:8796/health
+</code></pre>
+<p>Для <code>hh-cinema</code> заранее создайте каталог <code>config/hh-cinema</code>. Возьмите образец <code>../slack/cinema/config.example.json</code> и подготовьте <code>config/hh-cinema/config.json</code> по <a href="slack.html#cinema">главе HH Cinema</a>. Сборка использует соседнюю папку с исходниками. Проверьте список доступных команд в личном диалоге без отправки реальной заявки.</p>
+<pre><code class="language-sh">sudo docker compose --profile cinema up -d --no-deps --build hh-cinema
+sudo docker compose --profile slack --profile cinema ps -a
+</code></pre>
+<p>Если обе службы нужны постоянно, добавьте <code>COMPOSE_PROFILES=slack,cinema</code> в media/.env. Для одной оставьте только её профиль. Сверьте список через <code>sudo docker compose config --services</code>.</p>
+</section>
+<section id="trouble">
+<h2>Диагностика</h2>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Признак</th><th>Что проверить первым</th></tr></thead>
+<tbody>
+<tr><td>Seerr перезапускается</td><td>Журнал, источник /app/config, права 1000:1000 и квоту. Установка PUID в другом контейнере не поменяет Seerr.</td></tr>
+<tr><td>После обновления снова мастер</td><td>Остановите затронутую службу до создания новой базы. Сравните прежний и текущий источник /config, состояние зашифрованной папки и вложенность архива.</td></tr>
+<tr><td>Менеджер видит загрузку, импорт запрещён</td><td>Проверьте одинаковые пути /data внутри трёх служб, числовые группы, ACL на целевом каталоге и свободное место в пуле.</td></tr>
+<tr><td>Просмотр доступен на NAS, клиент не подключается</td><td>Сопоставьте BIND_ADDR и NAS_HOST с активным интерфейсом, правила локального доступа и внешний порт Jellyfin.</td></tr>
+</tbody></table></div>
+</section>
+<section id="restore">
+<h2>Обновление и восстановление</h2>
+<p>Перед обновлением дождитесь окончания импорта. Запишите активные профили и версии. Остановите затрагиваемые приложения через тот же способ управления. Сохраните согласованные копии <code>media/config</code>, <code>.env</code>, локальных изменений и при необходимости содержимого watch. Кэш Jellyfin не заменяет базу. Видеофайлы хранятся отдельно.</p>
+<p>Пример обновления одной службы в проекте SSH после проверки новой версии Compose-файла.</p>
+<pre><code class="language-sh">sudo docker compose config -q &amp;&amp; sudo docker compose pull jellyfin &amp;&amp; sudo docker compose up -d --no-deps jellyfin
+sudo docker compose ps jellyfin
+</code></pre>
+<p>В Applications перед Recreate сохраните прежний YAML, сравните пути и заново выполните Validate. При откате остановите новую версию, верните согласованный набор настроек и образов, восстановите права. Проверьте вход прежнего зрителя, очередь, доступ к старому фильму и <a href="#http">ответы HTTP</a>.</p>
+<p><a href="qnap.html">Подготовка QNAP</a> · <a href="qnap-homeassistant.html">Установка Home Assistant</a></p>
+</section>
+</main>
+</div>
+<footer>hh-homelab · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://github.com/hhypest/hh-homelab/blob/main/NOTICE.md">Лицензии</a> · <a href="https://github.com/hhypest/hh-homelab/releases">Выпуски</a> · <a href="https://github.com/hhypest/hh-homelab/issues">Сообщить об ошибке</a></footer>
+</body>
+</html>
