@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home Assistant на XPEnology · hh-homelab</title>
+<meta name="description" content="Начните с одного контейнера. Проверьте обнаружение устройств и показания DSM, затем выберите, какие данные выводить на панель.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
+<div class="layout">
+<aside><nav aria-label="Справочник">
+<strong>Выбор схемы</strong>
+<a href="index.html">С чего начать</a>
+<a href="prepare.html">Подготовка</a>
+<a href="overview.html">Архитектура</a>
+<a href="portability.html">Платформы NAS</a>
+<a href="podman.html">Мини-ПК и Podman</a>
+<a href="synology.html">Synology DSM</a>
+<a href="qnap.html">QNAP</a>
+<a href="tos.html">TerraMaster TOS</a>
+<a href="xpenology.html">XPEnology</a>
+<a href="xpenology-media.html">Медиастек на XPEnology</a>
+<a aria-current="page" href="xpenology-homeassistant.html">Home Assistant на XPEnology</a>
+<strong>Сервисы</strong>
+<a href="media-stack.html">Медиатека</a>
+<a href="homeassistant.html">Home Assistant</a>
+<a href="slack.html">Slack</a>
+<strong>Эксплуатация</strong>
+<a href="logs.html">Журналы и сбои</a>
+<a href="roadmap.html">Планы</a>
+<a href="changelog.html">История версий</a>
+</nav></aside>
+<main>
+<div class="eyebrow">Установка · XPEnology</div>
+<h1>Home Assistant на XPEnology</h1>
+<p class="lead">Начните с одного контейнера. Проверьте обнаружение устройств и показания DSM, затем выберите, какие данные выводить на панель.</p>
+<p class="note"><strong>Границы проверки.</strong> Примеры сверены с конфигурацией проекта. Испытания на физическом узле и в ВМ с XPEnology ещё предстоят.</p>
+<div class="grid">
+<a class="card" href="xpenology.html"><b>Подготовка XPEnology</b><span>Совместимость DSM, сеть, тома и права доступа.</span><small>Открыть главу →</small></a>
+<a class="card" href="xpenology-media.html"><b>Медиастек на XPEnology</b><span>Просмотр, импорт и ускорение Intel по необходимости.</span><small>Открыть главу →</small></a>
+</div>
+<nav aria-label="На странице">
+<a href="#network">Сеть и конфигурация</a>
+<a href="#standalone">Первый запуск без пакетов DS725+</a>
+<a href="#discovery">Обнаружение устройств</a>
+<a href="#dsm">Подключение DSM по желанию</a>
+<a href="#sensors">Каким показателям можно доверять</a>
+<a href="#disk-example">Проверка пары датчиков без автоматизации</a>
+<a href="#monitor">Как подключить наблюдение проекта</a>
+<a href="#trouble">Если HA работает не полностью</a>
+<a href="#restore">Восстановление после обновления</a>
+</nav>
+<section id="network">
+<h2>Сеть и конфигурация</h2>
+<p>Пройдите <a href="xpenology.html">подготовку DSM</a>. Если запланировано наблюдение за <a href="xpenology-media.html">медиастеком</a>, сначала проверьте его приложения. Для одного HA хранить видео на NAS не требуется.</p>
+<p>Сервис homeassistant использует <code>network_mode: host</code>. В <a href="https://docs.docker.com/engine/network/drivers/host/">этом режиме Docker</a> HA использует сеть компьютера с Docker Engine. Для виртуальной DSM это сеть гостевой ОС. Выберите доступный из домашней сети адрес DSM. Проверьте, что TCP 8123 свободен, разрешите к нему доступ только из доверенной сети и не добавляйте отдельный проброс в Compose.</p>
+<ol>
+<li>В каталоге проекта <a href="prepare.html#ha-env">создайте .env и config/secrets.yaml из образцов</a>. Укажите HA_NAME, TZ, NAS_HOST и координаты. Сверьте часовой пояс, валюту и страну в config/configuration.yaml. Ограничьте доступ к файлам.</li>
+<li>Проверьте <a href="synology-homeassistant.html#files">права и состав конфигурации</a>. Каталог config доступен контейнеру для записи как /config, файл /etc/localtime подключается только для чтения. В SSH подставьте свой том и перейдите в рабочую папку.</li>
+</ol>
+<pre><code class="language-sh">cd /volume2/docker/hh-homelab/homeassistant
+pwd
+ls -ld config /etc/localtime
+ls -l .env config/secrets.yaml config/configuration.yaml
+sudo docker compose config -q
+sudo docker compose config --services
+</code></pre>
+<p>Ожидаются два имени — homeassistant и dockerproxy. При ошибке пути или подстановки переменной остановитесь. Дальше запускаем только первый сервис.</p>
+</section>
+<section id="standalone">
+<h2>Первый запуск без пакетов DS725+</h2>
+<p>Только для новой установки сохраните исходный config/configuration.yaml вне config. В секции homeassistant закомментируйте подключение пакетов, оставив два пробела слева. Штатные интеграции доступны. Панель, автоматизации, Slack и мониторинг проекта пока выключены.</p>
+<pre><code class="language-yaml">  # packages: !include_dir_merge_named profiles
+</code></pre>
+<pre><code class="language-sh">grep -q '^  # packages: !include_dir_merge_named profiles$' config/configuration.yaml &amp;&amp; sudo docker compose up -d homeassistant
+sudo docker compose ps -a
+</code></pre>
+<p>Если контейнер не появился, проверьте отступы. При обновлении также указывайте имя сервиса, пока нужен только HA. Дождитесь healthy и проверьте локальный ответ и конфигурацию.</p>
+<pre><code class="language-sh">curl -sS --max-time 5 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8123/manifest.json
+sudo docker compose exec -T homeassistant python -m homeassistant --script check_config -c /config
+</code></pre>
+<p>При HTTP 200 и успешной проверке откройте с компьютера <code>http://адрес-DSM:8123</code>. Создайте владельца HA, сохраните пароль, выберите местоположение и часовой пояс. Проверьте «Настройки → Система → Журналы». После штатного перезапуска HA вход должен сохраниться. Повторный мастер указывает на проблему с /config.</p>
+</section>
+<section id="discovery">
+<h2>Обнаружение устройств</h2>
+<p>В профиле владельца включите расширенный режим. В «Настройки → Система → Сеть» проверьте <a href="https://www.home-assistant.io/integrations/network/">выбранный сетевой интерфейс</a>. В «Настройки → Устройства и службы» найдите одно известное устройство локальной сети. Добавьте его и сравните состояние с фактическим.</p>
+<p>Если сайт HA работает, но список пуст, проверьте сетевой мост ВМ, сегмент сети, правила DSM и прохождение mDNS и SSDP. Для интеграции с ручной настройкой попробуйте адрес устройства. Успешный вход по IP ещё не подтверждает автоматическое обнаружение. Не открывайте порт HA в интернет.</p>
+</section>
+<section id="dsm">
+<h2>Подключение DSM по желанию</h2>
+<p>Для наблюдения используйте отдельную запись DSM. По требованиям <a href="https://www.home-assistant.io/integrations/synology_dsm/">интеграции Synology DSM</a> она должна входить в группу administrators. Ограничьте доступ к приложениям и общим папкам по <a href="synology-homeassistant.html#dsm">порядку для DSM</a>. Административные полномочия сохраняются, пароль хранится в локальной конфигурации HA. Если такой доступ неприемлем, пропустите интеграцию и оставьте наблюдение за хранилищем на стороне DSM или гипервизора.</p>
+<p>В «Устройства и службы → Добавить интеграцию» выберите Synology DSM. Укажите адрес DSM и её порт HTTPS, проверьте имя и доверие к сертификату. Используйте отдельную запись и отключите сущности выключения и перезагрузки. Если API не отвечает или выдаёт неполные данные, продолжайте автономно. Не выдавайте повышенные права пользователю медиастека.</p>
+</section>
+<section id="sensors">
+<h2>Каким показателям можно доверять</h2>
+<p>На странице интеграции покажите отключённые сущности. Включите нужные датчики. По умолчанию датчик SMART отключён для каждого диска. В «Инструменты разработчика → Состояния» запишите идентификаторы, исходные значения и единицы. Сравните с DSM в двух последовательных циклах опроса. Штатный интервал интеграции составляет 15 минут.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th scope="col">Показатель</th><th scope="col">С чем сравнить</th><th scope="col">Когда исключить из правил</th></tr></thead>
+<tbody>
+<tr><td>CPU и память</td><td>«Монитор ресурсов» DSM в покое и при сканировании. В ВМ сравнивайте с выделенными гостю ресурсами.</td><td>Значение не обновляется, единицы отличаются или отсутствует общий показатель CPU.</td></tr>
+<tr><td>Том</td><td>Номер, размер и занятые проценты в диспетчере хранения. Для ВМ проверьте запас на хосте отдельно.</td><td>Датчик относится к другому тому или показывает объём вместо процента.</td></tr>
+<tr><td>Диски и SMART</td><td>Сопоставьте каждый отсек с <a href="xpenology.html#physical">картой дисков</a>. Сверьте общий статус и SMART по отдельности.</td><td>Видны только виртуальные диски или неизвестен физический накопитель. Оставьте явную отметку об отсутствии проверки.</td></tr>
+<tr><td>Температура и вентиляторы</td><td>Различайте температуру системы, CPU и каждого диска. Сравните с независимым источником хоста. Режим вентилятора не измеряет обороты.</td><td>Неправдоподобные значения, фиксированная заглушка или недоступные обороты. Не подставляйте ноль.</td></tr>
+<tr><td>Сеть</td><td>Сравните приём и передачу при копировании файла с учётом единиц. В ВМ проверьте виртуальный адаптер.</td><td>Неизвестен интерфейс или агрегат скрывает состояние нужного порта.</td></tr>
+</tbody></table></div>
+</section>
+<section id="disk-example">
+<h2>Проверка пары датчиков без автоматизации</h2>
+<p>В «Инструменты разработчика → Шаблон» вставьте пример. Замените два учебных идентификатора на сущности одного диска. Используйте условие только там, где оба датчика в исправном состоянии действительно возвращают <code>normal</code>. Это предварительная проверка, она не изменяет конфигурацию и не отправляет сообщения.</p>
+<pre><code class="language-jinja2">{% set general = states('sensor.example_disk_status') | trim | lower %}
+{% set smart = states('sensor.example_disk_smart_status') | trim | lower %}
+{% set missing = ['', 'none', 'unknown', 'unavailable'] %}
+{% if (general != 'normal' and general not in missing)
+   or (smart != 'normal' and smart not in missing) %}
+  Проверить диск
+{% elif general in missing or smart in missing %}
+  Нет данных
+{% else %}
+  Норма
+{% endif %}
+</code></pre>
+<p>Явное отклонение хотя бы одного датчика требует проверки даже при отсутствии второго. При исправном общем статусе и недоступном SMART результатом будет «Нет данных». Повторите для каждого диска. Для недоступных источников покажите пробел в сводке и на панели.</p>
+</section>
+<section id="monitor">
+<h2>Как подключить наблюдение проекта</h2>
+<p>Автономный HA уже пригоден для работы. Полный профиль требует локальной адаптации. Исходная схема предполагает два диска, первый том, медиасервисы и Slack. Переименование одного префикса датчиков не изменит количество проверяемых дисков.</p>
+<ol>
+<li>В копии config сопоставьте сущности с <code>packages/monitoring.yaml</code>. Проверьте пороги температуры и заполнения, список триггеров общего статуса и SMART, формирование номера диска и сообщения. Для другого числа дисков измените также подсчёт доступных датчиков.</li>
+<li>Согласуйте <code>packages/slack.yaml</code>, <code>packages/infrastructure.yaml</code> и <code>dashboards/hh-home.yaml</code> с теми же источниками. Исключите недоступные показатели из расчётов, явно обозначьте пропуски и проверьте текст сводки в шаблонах. До этого не активируйте полный профиль.</li>
+<li>Сверьте <a href="prepare.html#profiles">состав контейнеров</a> и <a href="homeassistant.html#monitor">HTTP-цели</a>. Базовая схема ждёт десять контейнеров со slack-notifier и семь HTTP-целей. Если выбрали другой состав, измените списки и зависимости. Установите нужные компоненты и настройте секреты до подключения пакетов.</li>
+<li>Для наблюдения за Docker только dockerproxy получает <code>/var/run/docker.sock</code> DSM. Сохраните привязку прокси к 127.0.0.1 и сверяйте DOCKERPROXY_PORT. Не передавайте HA сокет гипервизора. Для одного HA без наблюдения прокси не требуется.</li>
+<li>После адаптации <a href="synology-homeassistant.html#full">подключите профиль</a>, восстановив строку packages в configuration.yaml. Сначала повторите check_config из первого запуска. При ошибке верните комментарий до перезапуска. При успехе запустите прокси по инструкции и перезапустите HA. Сверьте показания, журналы и панель после двух опросов.</li>
+</ol>
+</section>
+<section id="trouble">
+<h2>Если HA работает не полностью</h2>
+<p><strong>Локально HTTP 200, с телефона нет ответа.</strong> Сверьте адрес гостя, правила входа и интерфейс. <strong>После подключения DSM нет SMART.</strong> Проверьте отключённые сущности и видимость диска в самой DSM. При отсутствии данных наблюдайте физические диски отдельно. <strong>Ложные тревоги после запуска.</strong> Сверьте имена, единицы и время последнего обновления. Вернитесь к автономной конфигурации до исправления зависимостей.</p>
+</section>
+<section id="restore">
+<h2>Восстановление после обновления</h2>
+<p>Сохраните <a href="synology-homeassistant.html#restore">согласованную копию HA</a> вместе с .env, config, скрытой .storage, базой и локальными изменениями. Защитите копию как пароль администратора. После <a href="xpenology.html#restore">проверки DSM</a> верните совместимую версию HA и состояние при остановленном контейнере. Не запускайте две копии с активными автоматизациями.</p>
+<p>До повторного включения уведомлений сравните номера дисков и томов с картой, проверьте доступность API DSM, интерфейс обнаружения, владельца HA и показания за два опроса. После смены идентификаторов обновите шаблоны, сообщения и панель вместе.</p>
+</section>
+</main>
+</div>
+<footer>hh-homelab · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://github.com/hhypest/hh-homelab/blob/main/NOTICE.md">Лицензии</a> · <a href="https://github.com/hhypest/hh-homelab/releases">Выпуски</a> · <a href="https://github.com/hhypest/hh-homelab/issues">Сообщить об ошибке</a></footer>
+</body>
+</html>

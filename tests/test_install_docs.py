@@ -11,7 +11,7 @@ from conftest import ROOT
 from jinja2 import Environment, StrictUndefined
 
 DOCS = ROOT / "docs"
-NAS_GUIDES = ("synology", "qnap", "tos")
+NAS_GUIDES = ("synology", "qnap", "tos", "xpenology")
 PLATFORMS = ("synology", "qnap", "tos", "xpenology", "truenas", "podman")
 OPTIONS = (("ha", ""), *product(("media", "both"), ("new", "existing")))
 
@@ -249,3 +249,58 @@ def test_tos_docker_sensor(data, expected):
     assert "error" in sensor["json_attributes"]
     template = Environment(undefined=StrictUndefined).from_string(sensor["value_template"])
     assert template.render(value_json=data).strip() == expected
+
+
+def test_xpenology_jellyfin_overrides():
+    text = (DOCS / "xpenology-media.html").read_text(encoding="utf-8")
+    existing = text.split('id="existing"')[1].split("</section>")[0]
+    mounts = re.search(r'<code class="language-yaml">(.*?)</code>', existing, re.S)
+    assert mounts
+    assert yaml.safe_load(unescape(mounts.group(1))) == [
+        "/volume2/Films:/data/media/movies:ro",
+        "/volume2/Series:/data/media/tv:ro",
+    ]
+    assert re.findall(r"docker compose up -d (.*)", existing) == ["jellyfin"]
+    gpu = text.split('id="gpu"')[1].split("</section>")[0]
+    block = re.search(r'<code class="language-yaml">(.*?)</code>', gpu, re.S)
+    assert block
+    node = "/dev/dri/renderD128"
+    service = {"devices": [f"{node}:{node}"]}
+    assert yaml.safe_load(unescape(block.group(1))) == {"services": {"jellyfin": service}}
+    base = yaml.safe_load((ROOT / "media/compose.yaml").read_text(encoding="utf-8"))
+    assert not base["services"]["jellyfin"].get("devices")
+    assert text.index("Direct Play") < text.index('id="gpu"')
+    prefix = "docker compose -f compose.yaml -f compose.gpu.local.yaml "
+    assert gpu.index(prefix + "config -q") < gpu.index(prefix + "up -d --no-deps jellyfin")
+    assert "docker compose -f compose.yaml up -d --no-deps --force-recreate jellyfin" in text
+
+
+def test_xpenology_guest_and_standalone():
+    setup = (DOCS / "xpenology.html").read_text(encoding="utf-8")
+    assert all(f'id="{key}"' in setup for key in ("physical", "vm"))
+    assert "portability.html#images" in setup
+    guide = (DOCS / "xpenology-homeassistant.html").read_text(encoding="utf-8")
+    section = guide.split('id="standalone"')[1].split("</section>")[0]
+    assert "# packages: !include_dir_merge_named profiles" in section
+    assert re.findall(r"docker compose up -d (.*)", section) == ["homeassistant"]
+    assert "network_mode: host" in guide and "8123" in guide
+
+
+@pytest.mark.parametrize("general,smart,expected", [
+    ("normal", "normal", "Норма"),
+    ("normal", "critical", "Проверить диск"),
+    ("failure", "normal", "Проверить диск"),
+    ("unknown", "critical", "Проверить диск"),
+    ("normal", "unavailable", "Нет данных"),
+    ("unknown", "normal", "Нет данных"),
+    ("normal", "", "Нет данных"),
+    ("other", "normal", "Проверить диск"),
+])
+def test_xpenology_disk_template(general, smart, expected):
+    text = (DOCS / "xpenology-homeassistant.html").read_text(encoding="utf-8")
+    example = text.split('id="disk-example"')[1].split("</section>")[0]
+    block = re.search(r'<code class="language-jinja2">(.*?)</code>', example, re.S)
+    assert block
+    values = {"sensor.example_disk_status": general, "sensor.example_disk_smart_status": smart}
+    template = Environment(undefined=StrictUndefined).from_string(unescape(block.group(1)))
+    assert template.render(states=values.__getitem__).strip() == expected

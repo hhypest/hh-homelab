@@ -18,6 +18,7 @@
 | [Synology с Container Manager](docs/synology.html) | Docker Compose на NAS, данные в одном томе | Базовая конфигурация проекта |
 | [QNAP с Container Station](docs/qnap.html) | QTS и QuTS hero | Инструкция без испытания на физическом QNAP |
 | [TerraMaster с TOS](docs/tos.html) | Docker Engine, Projects или Compose по SSH | Инструкция без испытания на физическом TNAS |
+| [XPEnology с работающей DSM](docs/xpenology.html) | Физический компьютер или ВМ с Container Manager и Compose v2 | Установка на оборудовании и в ВМ пока не проверена |
 | [Другой NAS](docs/portability.html) | TrueNAS, другая Synology или Linux-сервер | Описана адаптация путей, прав и мониторинга |
 | [Мини-ПК с Linux и Podman](docs/podman.html) | Приложения и базы на SSD, библиотека на NAS через NFS или SMB | Проект развёртывания, предстоит проверить на стенде |
 
@@ -57,6 +58,10 @@ flowchart TB
 
 Проверьте [версию TOS, том и приложения](docs/tos.html). Для [медиастека](docs/tos-media.html) выберите структуру библиотеки и проверьте права на импорт. В [руководстве Home Assistant](docs/tos-homeassistant.html) описаны первый запуск без пакетов DSM и отдельный датчик контейнеров.
 
+## Установка на XPEnology
+
+На уже работающей DSM [сверьте ресурсы, тома и права](docs/xpenology.html). Начните с [медиастека без ускорения](docs/xpenology-media.html) или [автономного Home Assistant](docs/xpenology-homeassistant.html). Для виртуальной машины отдельно проверьте доступ гостя к дискам, сети и GPU.
+
 ## Запуск и эксплуатация
 
 Клонируйте репозиторий целиком. Для воспроизводимой установки выберите [выпуск](https://github.com/hhypest/hh-homelab/releases/latest) и используйте документацию того же тега. Перед первым запуском задайте пути и владельцев каталогов, скопируйте образцы окружения без перезаписи существующих файлов и замените заглушки секретов.
@@ -95,7 +100,7 @@ Git хранит конфигурацию, исходники обработчи
 
 [Планы](docs/roadmap.html) · [Участие в проекте](CONTRIBUTING.md) · [Проверки CI](.github/workflows/validate.yml)
 
-В проверку входят линтер и 1368 тестов на Python, валидация конфигурации, сущностей, ссылок и обезличивания. Для локального запуска см. [команды проекта](CLAUDE.md). В CI отдельно проверяются [голосовые профили кинотеатра](docs/homeassistant.html#alice-tv) с закреплённой версией Yandex Smart Home.
+В проверку входят линтер и 1384 теста на Python, валидация конфигурации, сущностей, ссылок и обезличивания. Для локального запуска см. [команды проекта](CLAUDE.md). В CI отдельно проверяются [голосовые профили кинотеатра](docs/homeassistant.html#alice-tv) с закреплённой версией Yandex Smart Home.
 
 ## Лицензия
 
