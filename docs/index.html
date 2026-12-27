@@ -79,7 +79,7 @@
 <p data-platform="tos"><b>TerraMaster · TOS</b>Начните с <a href="tos.html">подготовки TNAS</a>. Проверьте том, доступ к общим папкам и версию Container Manager.</p>
 <p data-platform="xpenology"><b>XPEnology · готовая DSM</b>Начните с <a href="xpenology.html">проверки компьютера или ВМ</a>. Сверьте архитектуру, видимость дисков и версию Compose.</p>
 <p data-platform="truenas"><b>TrueNAS · Community Edition</b>Начните с <a href="truenas.html">выбора Apps или Linux-ВМ</a>. Проверьте наборы данных ZFS, права и пути приложений.</p>
-<p data-platform="podman"><b>Мини-ПК и NAS · проект развёртывания</b>Приложения и базы остаются на SSD. Для запуска нужны <a href="podman.html#lifecycle">модули Quadlet</a>. В справочнике есть пример, полный набор ещё не готов.</p>
+<p data-platform="podman"><b>Мини-ПК и NAS · Linux</b>Начните с <a href="podman.html">установки Podman</a>. Приложения и базы остаются на SSD, библиотека подключается с NAS.</p>
 <ol>
 <li><b>Подготовить узел</b>Сверьте <a href="prepare.html#hardware">оборудование</a>, <a href="prepare.html#layout">размещение</a> и <a href="prepare.html#source">версию файлов</a>.</li>
 <li data-platform="podman" data-stack="media both"><b>Подключить хранилище</b>Проверьте <a href="podman.html#mount">экспорт NFS или SMB</a> до создания каталогов. После подготовки папок выполните <a href="podman.html#probe">проверку импорта</a>.</li>
@@ -89,15 +89,15 @@
 <li data-runtime="compose"><b>Сверить настройки Docker</b>Подготовьте <a href="prepare.html#environment">окружение и секреты</a>. Проверьте <a href="prepare.html#profiles">состав мониторинга</a> и <a href="prepare.html#verify">разбор Compose</a> без запуска.</li>
 <li data-stack="both media" data-runtime="compose"><b>Медиастек</b><span data-platform="synology"><a href="synology-media.html">Установка медиастека на Synology</a>. </span><span data-platform="qnap"><a href="qnap-media.html">Установка медиастека на QNAP</a>. </span><span data-platform="tos"><a href="tos-media.html">Установка медиастека на TerraMaster</a>. </span><span data-platform="xpenology"><a href="xpenology-media.html">Установка медиастека на XPEnology</a>. </span><span data-platform="truenas"><a href="truenas-media.html">Установка медиастека на TrueNAS</a>. </span>После проверки совместимости переходите к <a href="media-stack.html#data">настройке сервисов</a> и <a href="media-stack.html#import">первому импорту</a>.</li>
 <li data-stack="both ha" data-runtime="compose"><b>Home Assistant</b><span data-platform="synology"><a href="synology-homeassistant.html">Установка HA на Synology</a>. </span><span data-platform="qnap"><a href="qnap-homeassistant.html">Установка HA на QNAP</a>. </span><span data-platform="tos"><a href="tos-homeassistant.html">Установка HA на TerraMaster</a>. </span><span data-platform="xpenology"><a href="xpenology-homeassistant.html">Установка HA на XPEnology</a>. </span><span data-platform="truenas"><a href="truenas-homeassistant.html">Установка HA на TrueNAS</a>. </span>До <a href="homeassistant.html#setup">первого запуска</a> сверьте <a href="portability.html#monitoring">датчики платформы</a>. <span data-stack="ha">Для автономного HA <a href="prepare.html#profiles">базовые пакеты требуют адаптации</a>.</span><span data-stack="both">Сначала проверьте медиасервисы, затем подключите <a href="homeassistant.html#monitor">наблюдение</a>.</span></li>
-<li data-stack="media both" data-platform="podman"><b>Медиастек на мини-ПК</b>Сопоставьте <a href="podman.html#storage">пути загрузок и импорта</a>. Проверьте <a href="podman.html#lifecycle">зависимость запуска от тома</a> до подключения библиотеки.</li>
-<li data-stack="ha both" data-platform="podman"><b>Home Assistant на мини-ПК</b>Оставьте конфигурацию локально. Подберите <a href="podman.html#ha">метрики без Docker API</a> и проверьте запуск HA при отключённом NAS.</li>
+<li data-stack="media both" data-platform="podman"><b>Медиастек на мини-ПК</b>Откройте <a href="podman-media.html">установку медиастека</a>. Сопоставьте <a href="podman.html#storage">пути загрузок и импорта</a>. Проверьте <a href="podman.html#lifecycle">зависимость запуска от тома</a> до подключения библиотеки.</li>
+<li data-stack="ha both" data-platform="podman"><b>Home Assistant на мини-ПК</b>Откройте <a href="podman-homeassistant.html">запуск HA без root</a>. Оставьте конфигурацию локально. Подберите <a href="podman.html#ha">метрики без Docker API</a> и проверьте запуск HA при отключённом NAS.</li>
 <li data-runtime="compose"><b>Проверить результат</b>Сверьте состояние после перезапуска. При сбое откройте <a href="logs.html#symptoms">диагностику</a>.</li>
 <li data-platform="podman"><b>Проверить восстановление</b>Оцените последствия потери NAS до <a href="podman.html#migration">переноса и отката</a>.</li>
 </ol>
 </div>
 </div>
 </div>
-<p class="route-help">Для Synology, QNAP, TerraMaster, XPEnology и TrueNAS доступны отдельные главы подготовки, медиастека и Home Assistant. Для Linux с Podman есть <a href="podman.html">схема с отдельным хранилищем</a>. <a href="prepare.html">Открыть всю подготовку</a>.</p>
+<p class="route-help">Для каждой из шести платформ доступны подготовка, медиастек и Home Assistant. <a href="prepare.html">Открыть общую подготовку</a>.</p>
 </section>
 <section id="tasks">
 <h2>Что вы хотите сделать</h2>

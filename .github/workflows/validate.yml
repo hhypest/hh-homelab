@@ -150,6 +150,8 @@ jobs:
       - run: pip install -r requirements-dev.txt -c constraints.txt
       - name: Целостность HTML, ссылки и личные данные
         run: python3 scripts/validate_docs.py
+      - name: Проверить модули Quadlet генератором Podman без запуска служб
+        run: bash scripts/check_quadlet.sh
 
   files:
     name: Файлы · переводы строк и пробелы

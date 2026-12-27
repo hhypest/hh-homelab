@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home Assistant на Podman · hh-homelab</title>
+<meta name="description" content="Запустите домашнюю автоматизацию под отдельным пользователем. Храните настройки локально и проверяйте работу дома при недоступном NAS.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
+<div class="layout">
+<aside><nav aria-label="Справочник">
+<strong>Выбор схемы</strong>
+<a href="index.html">С чего начать</a>
+<a href="prepare.html">Подготовка</a>
+<a href="overview.html">Архитектура</a>
+<a href="portability.html">Платформы NAS</a>
+<a href="podman.html">Мини-ПК и Podman</a>
+<a href="podman-media.html">Медиастек на Podman</a>
+<a aria-current="page" href="podman-homeassistant.html">Home Assistant на Podman</a>
+<a href="synology.html">Synology DSM</a>
+<a href="qnap.html">QNAP</a>
+<a href="tos.html">TerraMaster TOS</a>
+<a href="xpenology.html">XPEnology</a>
+<a href="truenas.html">TrueNAS</a>
+<strong>Сервисы</strong>
+<a href="media-stack.html">Медиатека</a>
+<a href="homeassistant.html">Home Assistant</a>
+<a href="slack.html">Slack</a>
+<strong>Эксплуатация</strong>
+<a href="logs.html">Журналы и сбои</a>
+<a href="roadmap.html">Планы</a>
+<a href="changelog.html">История версий</a>
+</nav></aside>
+<main>
+<div class="eyebrow">Установка · Linux и Podman</div>
+<h1>Home Assistant на Podman</h1>
+<p class="lead">Запустите домашнюю автоматизацию под отдельным пользователем. Храните настройки локально и проверяйте работу дома при недоступном NAS.</p>
+<p class="note"><strong>Границы проверки.</strong> Примеры рассчитаны на Ubuntu Server 26.04 LTS. Проверка генерации модулей не подтверждает работу приложений и сетевого тома на конкретном оборудовании.</p>
+<div class="grid">
+<a class="card" href="podman.html"><b>Linux и Podman на мини-ПК</b><span>Подготовка ОС, NFS, SMB и проверка прав.</span><small>Открыть главу →</small></a>
+<a class="card" href="podman-media.html"><b>Медиастек на Podman</b><span>Jellyfin, семь сервисов, Slack и ускорение.</span><small>Открыть главу →</small></a>
+</div>
+<nav aria-label="На странице">
+<a href="#standalone">Локальный дом без зависимости от NAS</a>
+<a href="#files">Копирование конфигурации из выпуска</a>
+<a href="#start">Проверка Quadlet и первый вход</a>
+<a href="#network">Сеть и подключённые устройства</a>
+<a href="#monitor">Что именно отвечает</a>
+<a href="#outage">Проверка отключения NAS на стенде</a>
+<a href="#trouble">Если HA недоступен</a>
+<a href="#restore">Обновление и восстановление</a>
+</nav>
+<section id="standalone">
+<h2>Локальный дом без зависимости от NAS</h2>
+<p>Пройдите <a href="podman.html#linux">подготовку мини-ПК</a>. Для автономного дома не нужны экспорт NAS, учётная запись hhmedia или <a href="podman-media.html">медиастек</a>. Пример использует образ Home Assistant Container, локальный SSD и rootless Podman. Это вариант проекта для проверки на Linux. Supervisor и магазин приложений Home Assistant OS в него не входят. Сверьте <a href="https://www.home-assistant.io/installation/linux/">официальные варианты установки</a>.</p>
+<p>Ниже используется выделенная локальная запись hhhome без sudo. Её домашний каталог и хранилище Podman должны находиться на SSD. Войдите под администратором и создайте запись только при её отсутствии. Проверьте непересекающиеся диапазоны в /etc/subuid и /etc/subgid. Включите <a href="https://www.freedesktop.org/software/systemd/man/latest/loginctl.html">linger</a> для запуска пользовательского менеджера при загрузке компьютера.</p>
+<pre><code class="language-sh">sudo adduser hhhome
+grep '^hhhome:' /etc/subuid /etc/subgid
+sudo loginctl enable-linger hhhome
+loginctl show-user hhhome -p Linger
+</code></pre>
+<p>Ожидаются два диапазона и Linger=yes. При отсутствии диапазона исправьте настройку подчинённых UID и GID до запуска Podman. Не выдавайте пользователю права администратора. Убедитесь, что 8123 свободен на мини-ПК и доступ к нему ограничен доверенной сетью.</p>
+</section>
+<section id="files">
+<h2>Копирование конфигурации из выпуска</h2>
+<p>Выполните из корня проверенного выпуска в Bash под администратором. Команды рассчитаны на пустое место для нового дома. Git передаст только файлы выбранного коммита. Если уже есть настроенный дом, сохраните его состояние и откройте <a href="#restore">раздел восстановления</a>. Замените учебный адрес 192.0.2.20 адресом мини-ПК.</p>
+<pre><code class="language-sh">(
+  set -euo pipefail
+  root=/srv/hh-state/homeassistant
+  sudo test ! -e "$root"
+  python3 scripts/render_quadlet.py home --host 192.0.2.20 --timezone Europe/Moscow --out "$HOME/hh-home"
+  sudo install -d -m 0700 -o hhhome -g hhhome "$root" "$root/config"
+  git archive HEAD:homeassistant/config | sudo -u hhhome tar -x -C "$root/config"
+  sudo install -m 0600 -o hhhome -g hhhome "$HOME/hh-home/hh-homeassistant.container" "$root/"
+)
+</code></pre>
+<p>Завершите административный сеанс. Войдите в Linux обычным способом под hhhome с полноценным сеансом systemd. Все следующие команды этого раздела и запуск выполняйте без sudo. Проверьте, что <code>id -un</code> возвращает hhhome, а podman info показывает rootless и локальный GraphRoot.</p>
+<pre><code class="language-sh">podman info --format '{{.Host.Security.Rootless}} {{.Store.GraphRoot}}'
+cd /srv/hh-state/homeassistant/config
+umask 077
+cp -n secrets.yaml.example secrets.yaml
+</code></pre>
+<p>В secrets.yaml впишите свои home_latitude, home_longitude и home_elevation. Не переносите в него пароли и токены из чужой установки. В configuration.yaml проверьте страну, валюту и часовой пояс. Для первого запуска закомментируйте только подключение пакетов, сохранив отступ внутри homeassistant.</p>
+<pre><code class="language-yaml">  # packages: !include_dir_merge_named profiles
+</code></pre>
+<p>Штатный default_config останется. Профили Synology, Slack, Docker, телевизора и голосовых команд пока отключены. В hh-homeassistant.container проверьте HA_NAME, TZ, HA_INTERNAL_URL, сетевой режим host и каталог /config. Генератор не использует .env, поэтому локальные изменения переносите явно.</p>
+</section>
+<section id="start">
+<h2>Проверка Quadlet и первый вход</h2>
+<p>Из-под hhhome проверьте файл до установки. В выводе ожидается hh-homeassistant.service. У него нет монтирования /srv/media-data и секции публикации портов. Проверьте отсутствие одноимённого контейнера и существующей службы. Устанавливайте только после успешной проверки.</p>
+<pre><code class="language-sh">cd /srv/hh-state/homeassistant
+grep '^  # packages: !include_dir_merge_named profiles$' config/configuration.yaml
+QUADLET_UNIT_DIRS="$PWD" /usr/lib/systemd/system-generators/podman-system-generator --user --dryrun
+podman ps -a
+</code></pre>
+<pre><code class="language-sh">(
+  set -eu
+  cd /srv/hh-state/homeassistant
+  grep -q '^  # packages: !include_dir_merge_named profiles$' config/configuration.yaml
+  dest="$HOME/.config/containers/systemd"
+  mkdir -p "$dest"
+  test ! -e "$dest/hh-homeassistant.container"
+  install -m 0600 hh-homeassistant.container "$dest/"
+  systemctl --user daemon-reload
+  systemctl --user start hh-homeassistant
+)
+systemctl --user status hh-homeassistant --no-pager
+</code></pre>
+<p>Первый запуск включает загрузку образа в хранилище hhhome. Дождитесь готовности и выполните проверку внутри контейнера. Если команда curl отсутствует, установите пакет curl через администратора.</p>
+<pre><code class="language-sh">curl --max-time 5 -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8123/manifest.json
+podman exec hh-homeassistant python -m homeassistant --script check_config -c /config
+</code></pre>
+<p>При HTTP 200 и успешном разборе откройте с компьютера http://192.0.2.20:8123 по своему адресу. Создайте владельца дома, сохраните данные входа и проверьте местоположение. После штатного перезапуска HA убедитесь в сохранении владельца. Выйдите из сеанса hhhome и снова откройте веб-интерфейс с другого устройства.</p>
+</section>
+<section id="network">
+<h2>Сеть и подключённые устройства</h2>
+<p>В расширенном режиме профиля откройте «Настройки → Система → Сеть». Сверьте выбранный интерфейс с проводным подключением мини-ПК. В разделе «Устройства и службы» проверьте одно знакомое устройство в том же сегменте. При ручном подключении по IP дополнительно проверьте mDNS, SSDP и пробуждение по сети, если эти возможности нужны.</p>
+<p>Режим host открывает процессу сеть мини-ПК, включая локальные службы. Не публикуйте административные интерфейсы в интернет. В этом примере нет доступа к USB, Bluetooth или системной шине. Для адаптера определите постоянный путь устройства, минимальные права пользователя и отображение групп в Podman. Проверьте одну интеграцию на стенде. Не выдавайте контейнеру привилегированный режим для устранения ошибки обнаружения.</p>
+</section>
+<section id="monitor">
+<h2>Что именно отвечает</h2>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Объект</th><th>Как проверить</th><th>Что ещё остаётся проверить</th></tr></thead>
+<tbody>
+<tr><td>Мини-ПК и HA</td><td>Внешний сигнал от HA и запрос к /manifest.json с другого устройства</td><td>Работа NAS и чтение видео</td></tr>
+<tr><td>NAS</td><td>Отдельный сигнал NAS, штатные предупреждения, интеграция производителя или <a href="truenas-homeassistant.html#snmp">SNMPv3 для совместимого агента</a></td><td>Доступ конкретного пользователя к экспорту</td></tr>
+<tr><td>Том</td><td><a href="podman.html#mount">Источник, тип, режим, чтение маркера</a> от имени hhmedia</td><td>Запись и ссылки по результатам отдельной пробы</td></tr>
+<tr><td>Медиаприложения</td><td>systemctl, podman inspect, HTTP и фактическое воспроизведение</td><td>Соответствие ожидаемому набору служб и готовность данных</td></tr>
+</tbody></table></div>
+<p>Для системной части выполните под администратором мини-ПК следующие команды, если установлен Jellyfin. Просмотр состояния HA остаётся в сеансе hhhome через systemctl --user. Эти два менеджера не видят контейнеры друг друга.</p>
+<pre><code class="language-sh">systemctl is-active hh-jellyfin.service
+sudo podman inspect hh-jellyfin --format '{{.State.Status}}'
+sudo podman stats --no-stream
+</code></pre>
+<p>Не переносите dockerproxy и Monitor Docker как есть. Не публикуйте <a href="https://docs.podman.io/en/latest/markdown/podman-system-service.1.html">управляющий API Podman</a> и не передавайте сокет HA. Для первой автоматической проверки добавьте <a href="https://www.home-assistant.io/integrations/binary_sensor.rest/">датчик REST</a> только после проверки ответа Jellyfin на адресе мини-ПК. Ожидаются HTTP 200 и текст Healthy. В configuration.yaml добавьте секцию верхнего уровня. При наличии binary_sensor добавьте только элемент списка.</p>
+<pre><code class="language-yaml">binary_sensor:
+  - platform: rest
+    name: "HH Jellyfin HTTP"
+    resource: "http://192.0.2.20:8096/health"
+    scan_interval: 60
+    timeout: 5
+    value_template: "{{ (value | trim | lower) == 'healthy' }}"
+</code></pre>
+<p>Укажите свой адрес и порт, повторите check_config и после успеха перезапустите HA. Сопоставьте показание в «Инструменты разработчика → Состояния» с ответом сервера. Не считайте unknown или unavailable успехом. Даже положительный ответ не подтверждает наличие медиатеки на диске. Для автоматических оповещений дополнительно потребуется согласовать состояния, задержки, получателей и восстановление связи. Полная замена пакетов мониторинга Docker в этот пример не входит.</p>
+</section>
+<section id="outage">
+<h2>Проверка отключения NAS на стенде</h2>
+<p>На изолированной установке остановите запись и запланируйте перезагрузку мини-ПК без доступного тестового экспорта. Не отключайте рабочее хранилище во время записи. Убедитесь с другого устройства, что после загрузки без входа пользователя доступен HA, а Jellyfin и три службы с /data не запустились. Проверьте пустую локальную точку монтирования и отдельное предупреждение о NAS. Восстановите экспорт, проверьте SOURCE, маркер и доступ. Запустите только нужные медиаслужбы, проверьте один файл и повторите перезагрузку с доступным томом.</p>
+</section>
+<section id="trouble">
+<h2>Если HA недоступен</h2>
+<p>При ошибке подключения к пользовательской шине войдите непосредственно под hhhome, проверьте loginctl и XDG_RUNTIME_DIR. В журнале <code>journalctl --user -u hh-homeassistant -n 60 --no-pager</code> проверьте права на /config, синтаксис YAML и занятость 8123. Повторный мастер после перезапуска — повод остановить службу и проверить подключённое состояние. Для новых секретов и файлов ещё раз сверьте владельца через <code>podman unshare</code>.</p>
+</section>
+<section id="restore">
+<h2>Обновление и восстановление</h2>
+<p>Под hhhome остановите службу через <code>systemctl --user stop hh-homeassistant</code>. Сохраните локальный модуль, весь каталог config вместе с .storage, базой и секретами, а также версию образа. Сверьте <a href="podman.html#migration">план отката</a>. Сгенерируйте новую версию в другой папке и сравните отличия. Не копируйте чистый config поверх действующего дома. После замены модуля выполните daemon-reload и start с флагом --user. Проверьте вход, журналы и состояние устройств. Для возврата используйте согласованную копию данных и прежний образ при остановленной новой службе.</p>
+</section>
+</main>
+</div>
+<footer>hh-homelab · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://github.com/hhypest/hh-homelab/blob/main/NOTICE.md">Лицензии</a> · <a href="https://github.com/hhypest/hh-homelab/releases">Выпуски</a> · <a href="https://github.com/hhypest/hh-homelab/issues">Сообщить об ошибке</a></footer>
+</body>
+</html>

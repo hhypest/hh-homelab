@@ -22,6 +22,7 @@ git archive HEAD:homeassistant/config | docker run --rm -i --network none \
     --mount "type=bind,source=$archive,target=/alice.zip,readonly" \
     --mount "type=bind,source=$PWD/docs/tos-homeassistant.html,target=/tos.html,readonly" \
     --mount "type=bind,source=$PWD/docs/truenas-homeassistant.html,target=/truenas.html,readonly" \
+    --mount "type=bind,source=$PWD/docs/podman-homeassistant.html,target=/podman.html,readonly" \
     -e HA_NAME=Test -e HA_INTERNAL_URL=http://192.0.2.1:8123 \
     -e DOCKER_PROXY_URL=http://127.0.0.1:2375 "$image" -ec '
     cd /config
@@ -46,7 +47,7 @@ EOF
     python3 -m homeassistant --script check_config --fail-on-warnings -c /config
 
     # Проверим пример со страницы на той же временной конфигурации без сети.
-    echo "HA TOS Docker sensor + TrueNAS SNMP"
+    echo "HA TOS Docker sensor + TrueNAS SNMP + Podman Jellyfin REST"
     python3 - <<PY
 from html import unescape
 from pathlib import Path
@@ -64,6 +65,14 @@ section = guide.split("""<section id="snmp">""")[1].split("</section>")[0]
 sample = unescape(section.split("""<code class="language-yaml">""")[1].split("</code>")[0])
 if not sample.startswith("sensor:"):
     raise ValueError("Нет примера датчика TrueNAS")
+with Path("configuration.yaml").open("a", encoding="utf-8") as config:
+    print(file=config)
+    print(sample, file=config)
+guide = Path("/podman.html").read_text(encoding="utf-8")
+section = guide.split("""<section id="monitor">""")[1].split("</section>")[0]
+sample = unescape(section.split("""<code class="language-yaml">""")[1].split("</code>")[0])
+if not sample.startswith("binary_sensor:"):
+    raise ValueError("Нет примера проверки Jellyfin на Podman")
 with Path("configuration.yaml").open("a", encoding="utf-8") as config:
     print(file=config)
     print(sample, file=config)

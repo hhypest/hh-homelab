@@ -62,6 +62,8 @@ def test_install_route(platform, stack, library):
     assert ("prepare.html#verify" in route.links) == (runtime == "compose")
     assert ("media-stack.html#data" in route.links) == (runtime == "compose" and stack != "ha")
     assert ("homeassistant.html#setup" in route.links) == (runtime == "compose" and stack != "media")
+    assert ("podman-media.html" in route.links) == (runtime == "podman" and stack != "ha")
+    assert ("podman-homeassistant.html" in route.links) == (runtime == "podman" and stack != "media")
     assert ("podman.html#mount" in route.links) == (runtime == "podman" and stack != "ha")
     assert ("podman.html#storage" in route.links) == (runtime == "podman" and stack != "ha")
     assert ("podman.html#ha" in route.links) == (runtime == "podman" and stack != "media")
