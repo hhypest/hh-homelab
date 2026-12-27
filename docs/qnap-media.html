@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
+<a class="skip" href="#article">Перейти к содержанию</a>
 <header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
 <div class="layout">
 <aside><nav aria-label="Справочник">
@@ -38,7 +39,7 @@
 </nav></aside>
 <main>
 <div class="eyebrow">Установка · QTS и QuTS hero</div>
-<h1>Медиастек на QNAP</h1>
+<h1 id="article" tabindex="-1">Медиастек на QNAP</h1>
 <p class="lead">Запустите приложения для фильмов и сериалов, проверьте первый импорт или подключите готовую коллекцию.</p>
 <p class="note"><strong>Границы проверки.</strong> Руководство составлено по документации QNAP и конфигурации проекта. Установка и восстановление на физическом QNAP пока не проверены.</p>
 <nav aria-label="На странице">
@@ -100,7 +101,8 @@ id mediauser
 </section>
 <section id="environment">
 <h2>Окружение и сеть</h2>
-<p>В каталоге media создайте защищённую копию образца. Если файл уже есть, сначала сравните его с образцом. Блок ниже откажется от перезаписи.</p>
+<p>Если <code>.env</code> уже создан при <a href="prepare.html#media-env">подготовке</a>, пропустите блок копирования. Сверьте права 0600, владельца и значения переменных перед запуском.</p>
+<p>Для первого создания в каталоге media выполните следующий блок.</p>
 <pre><code class="language-sh">(
   set -eu
   umask 077

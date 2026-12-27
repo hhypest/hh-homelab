@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
+<a class="skip" href="#article">Перейти к содержанию</a>
 <header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
 <div class="layout">
 <aside><nav aria-label="Справочник">
@@ -38,7 +39,7 @@
 </nav></aside>
 <main>
 <div class="eyebrow">Установка · TrueNAS Community Edition</div>
-<h1>Медиастек на TrueNAS</h1>
+<h1 id="article" tabindex="-1">Медиастек на TrueNAS</h1>
 <p class="lead">Откройте готовую коллекцию в Jellyfin или настройте импорт с нуля. Проверьте монтирование и только затем подключайте остальные приложения.</p>
 <p class="note"><strong>Границы проверки.</strong> Примеры сверены с Compose и документацией ветки 25.10. Установка в Apps и испытания в ВМ на TrueNAS ещё предстоят.</p>
 <div class="grid">
@@ -168,7 +169,7 @@ sudo docker compose ps -a
 <pre><code class="language-yaml">devices:
   - /dev/dri/renderD128:/dev/dri/renderD128
 </code></pre>
-<p>В оболочке контейнера проверьте доступ пользователя abc к узлу и профили через <a href="https://jellyfin.org/docs/general/administration/hardware-acceleration/intel/">vainfo</a>. Выберите QSV или VA-API только для поддерживаемых кодеков.</p>
+<p>В оболочке контейнера проверьте доступ пользователя abc к узлу и профили через <a href="https://jellyfin.org/docs/general/post-install/transcoding/hardware-acceleration/intel/">vainfo</a>. Выберите QSV или VA-API только для поддерживаемых кодеков.</p>
 <p><strong>NVIDIA.</strong> Для Apps в ветке 25.10 <a href="https://www.truenas.com/docs/scale/25.10/gettingstarted/versionnotes/">открытые модули драйвера рассчитаны на Turing и новее</a>. Проверьте конкретную модель и поддержку NVENC. Используйте <a href="https://apps.truenas.com/getting-started/initial-setup/">Apps → Configuration → Settings → Install NVIDIA Drivers</a>, если пункт доступен. Для ВМ требуются отдельная передача GPU и настройка контейнерной среды в госте. При работающей среде выберите этот фрагмент вместо Intel.</p>
 <pre><code class="language-yaml">deploy:
   resources:
@@ -178,7 +179,7 @@ sudo docker compose ps -a
           count: 1
           capabilities: [gpu]
 </code></pre>
-<p>Сверьте <a href="https://docs.docker.com/compose/how-tos/gpu-support/">выдачу GPU контейнеру</a> и <a href="https://jellyfin.org/docs/general/administration/hardware-acceleration/nvidia/">настройки NVENC</a>. Проверьте изменённый файл через <code>docker compose -f hhmedia.yaml config -q</code> для Apps или <code>sudo docker compose config -q</code> для ВМ, примените его прежним способом и сопоставьте журнал FFmpeg с воспроизведением. Убедитесь, что используется аппаратный кодер и нет ошибок. Верните исходное качество. При сбое выключите ускорение в Jellyfin и верните прежний YAML.</p>
+<p>Сверьте <a href="https://docs.docker.com/compose/how-tos/gpu-support/">выдачу GPU контейнеру</a> и <a href="https://jellyfin.org/docs/general/post-install/transcoding/hardware-acceleration/nvidia/">настройки NVENC</a>. Проверьте изменённый файл через <code>docker compose -f hhmedia.yaml config -q</code> для Apps или <code>sudo docker compose config -q</code> для ВМ, примените его прежним способом и сопоставьте журнал FFmpeg с воспроизведением. Убедитесь, что используется аппаратный кодер и нет ошибок. Верните исходное качество. При сбое выключите ускорение в Jellyfin и верните прежний YAML.</p>
 </section>
 <section id="profiles">
 <h2>Slack и HH Cinema в ВМ</h2>

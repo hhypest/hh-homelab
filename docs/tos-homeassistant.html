@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
+<a class="skip" href="#article">Перейти к содержанию</a>
 <header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
 <div class="layout">
 <aside><nav aria-label="Справочник">
@@ -38,7 +39,7 @@
 </nav></aside>
 <main>
 <div class="eyebrow">Установка · TerraMaster TOS</div>
-<h1>Home Assistant на TerraMaster</h1>
+<h1 id="article" tabindex="-1">Home Assistant на TerraMaster</h1>
 <p class="lead">Создайте дом в локальной сети, проверьте сохранность настроек и добавьте наблюдение за двумя контейнерами.</p>
 <p class="note"><strong>Границы проверки.</strong> Маршрут подготовлен по документации TOS 7 и конфигурации проекта. Установка и восстановление на физическом TNAS пока не проверены.</p>
 <nav aria-label="На странице">
@@ -76,7 +77,7 @@ ls -l compose.yaml .env.example config/configuration.yaml config/secrets.yaml.ex
 sudo docker ps -a --format '{{.Names}}'
 </code></pre>
 <p>Не должно быть второго экземпляра с тем же именем. Убедитесь, что <code>/etc/localtime</code> указывает на файл, TCP 8123 свободен, а локальные правила доступа разрешают подключение с вашего ПК. При отсутствии файла остановитесь и адаптируйте подключение часового пояса. Запуск с автоматически созданной папкой вместо файла приведёт к ошибке.</p>
-<p>Для новой установки создайте два закрытых файла. Блок остановится при обнаружении существующего файла или ссылки.</p>
+<p>Если оба файла уже созданы при <a href="prepare.html#ha-env">общей подготовке</a>, сверьте их владельца и права 0600 и переходите к заполнению. Если есть один файл, создайте только недостающий по общей инструкции. Следующий блок предназначен для двух новых файлов и остановится при обнаружении существующего файла или ссылки.</p>
 <pre><code class="language-sh">(
   set -eu
   umask 077

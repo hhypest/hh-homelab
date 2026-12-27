@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
+<a class="skip" href="#article">Перейти к содержанию</a>
 <header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
 <div class="layout">
 <aside><nav aria-label="Справочник">
@@ -36,7 +37,7 @@
 </nav></aside>
 <main>
 <div class="eyebrow">Сервисы</div>
-<h1>Уведомления Slack</h1>
+<h1 id="article" tabindex="-1">Уведомления Slack</h1>
 <p class="lead">У приложений свои ключи источников. Очередь объединяет повторные события, а Home Assistant может отправить аварийное сообщение при отказе очереди.</p>
 
 <nav aria-label="На странице">
@@ -91,8 +92,8 @@
 
 <p>В каталоге media создайте config/slack с правами 700 и владельцем PUID:PGID из .env. Запустите из корня репозитория <code>python3 slack/setup_config.py</code> от этого пользователя. При отсутствии Python на NAS можно создать файл на ПК и передать его по SFTP. Защитите файл правами 600.</p>
 <p>Мастер создаёт <code>media/config/slack/config.json</code>. В нём hooks содержит три адреса Slack, tokens — отдельный случайный ключ каждого источника. В необязательный словарь links можно добавить локальные адреса интерфейсов по именам сервисов. Файл содержит секреты и исключён из Git.</p>
-<div class="code"><pre><code>cd media
-# В существующий .env добавьте SLACK_PORT=8796 и COMPOSE_PROFILES=slack
+<div class="code"><pre><code class="language-sh">cd media
+# В .env проверьте SLACK_PORT=8796. Добавьте slack к COMPOSE_PROFILES, сохранив другие выбранные профили.
 docker compose --profile slack up -d --no-deps slack-notifier
 curl -f http://127.0.0.1:8796/health</code></pre></div>
 <p>HTTP 200 показывает, что обработчик отвечает и поток отправки жив. Это не гарантирует, что очередь продвигается. Для проверки внешней доставки используйте Test в приложении и проверьте соответствующий канал. Порт опубликован только на loopback. Контейнеру не требуется Docker Socket или доступ к видео.</p>
@@ -111,7 +112,7 @@ curl -f http://127.0.0.1:8796/health</code></pre></div>
 <section id="episodes">
 <h2>Ошибки нумерации серий в Jellyfin</h2>
 <p>Дополнительная проверка работает внутри slack-notifier. Из каталога media укажите вместо viewer профиль Jellyfin без прав администратора с доступом к сериалам. Введите пароль только в терминале. Отдельный сеанс HH Episodes хранится в закрытом файле config/slack/episodes.json с правами 0600. Контейнер получает полномочия выбранного профиля. Сам проверяющий процесс только запрашивает список серий.</p>
-<div class="code"><pre><code>docker compose exec slack-notifier python -B -m notifier.episodes viewer
+<div class="code"><pre><code class="language-sh">docker compose exec slack-notifier python -B -m notifier.episodes viewer
 docker compose restart slack-notifier
 docker compose logs --tail 10 slack-notifier</code></pre></div>
 <p>После запуска и каждые пять минут проверяются повторы, отсутствующие номера сезона или эпизода и расхождения с S01E01 в именах файлов. После двух одинаковых замеров в #media уходит одно сообщение на проблемный сезон. Повтор подавляется даже после перезапуска, пока ошибка остаётся той же. После исправления повторное появление ошибки снова вызовет уведомление. Пропуски между номерами допустимы. Разные версии одной серии могут потребовать ручной сверки. Файлы, полностью пропущенные Jellyfin, и содержание видео проверка не видит.</p>
@@ -119,19 +120,24 @@ docker compose logs --tail 10 slack-notifier</code></pre></div>
 </section>
 <section id="cinema">
 <h2>HH Cinema</h2>
-<p>Этап 1.7.2.2-А позволяет проверить контейнер и локальную базу без учётных записей. При обычном запуске стека профиль <code>cinema</code> выключен. Уведомления и проверка серий остаются в отдельном профиле <code>slack</code>.</p>
+<p>Автономная диагностика позволяет проверить новый контейнер и локальную базу без учётных записей. При обычном запуске стека профиль <code>cinema</code> выключен. Уведомления и проверка серий остаются в отдельном профиле <code>slack</code>.</p>
 <h3>Первый запуск диагностики</h3>
-<p>Откройте каталог <code>media</code> с подготовленным <code>.env</code>. Выполняйте команды от имени владельца с указанными в нём PUID и PGID. Базу храните на локальном диске. Если каталог уже есть, сохраните его настройки. Для сборки нужен доступ к Docker Hub и PyPI.</p>
-<div class="code"><pre><code>mkdir -m 700 config/hh-cinema &amp;&amp; \
+<p>Откройте каталог <code>media</code> с подготовленным <code>.env</code>. Выполняйте команды от имени владельца с указанными в нём PUID и PGID. Базу храните на локальном диске. Если каталог уже есть, проверьте, что <code>config.json</code> содержит режим <code>diagnostic</code>, и пропустите создание каталога. Для работающего бота в режиме socket не повторяйте первоначальную установку. Для сборки нужен доступ к Docker Hub и PyPI.</p>
+<div class="code"><pre><code class="language-sh">(
+  set -eu
+  umask 077
+  test -f ../slack/cinema/config.example.json
+  mkdir -m 700 config/hh-cinema
   cp ../slack/cinema/config.example.json config/hh-cinema/config.json
-docker compose --profile cinema config --quiet
-docker compose --profile cinema up -d --build --no-deps --wait hh-cinema
+)</code></pre></div>
+<p>Только после проверки режима и владельца в каталоге media запустите диагностику. Команды Docker выполняйте от имени оператора с доступом к Docker. Для файлов нужен владелец, соответствующий PUID и PGID, с правом прохода через родительские каталоги. Не добавляйте служебную запись в группу Docker ради записи файлов.</p>
+<div class="code"><pre><code class="language-sh">docker compose --profile cinema config --quiet &amp;&amp; docker compose --profile cinema up -d --build --no-deps --wait hh-cinema
 docker compose --profile cinema ps hh-cinema
 docker compose --profile cinema logs --tail 10 hh-cinema</code></pre></div>
 <p>Ожидайте статус <code>healthy</code> и строку <code>SQLite готова</code>. Процесс обновляет отметку в <code>config/hh-cinema/cinema.sqlite3</code> каждые 30 секунд. Проверка открывает базу только для чтения и принимает отметку возрастом до 90 секунд. Это проверка процесса и хранилища. Подключений к Slack, Jellyfin и Seerr пока нет.</p>
 <p>В режиме <code>diagnostic</code> в <code>config.json</code> обязательны четыре поля. Для поиска заданы число результатов <code>result_limit</code> от 3 до 5, время выбора <code>selection_seconds</code> от 60 до 1800 секунд и подтверждения <code>confirmation_seconds</code> от 60 до 600 секунд в пределах времени выбора. Неизвестные и повторяющиеся поля отклоняются. Секреты здесь не нужны.</p>
 <p>При ошибке проверьте JSON и права записи в каталог. При несовместимой версии базы остановите сервис и сохраните каталог для диагностики. Для отключения выполните команды ниже. Они сохраняют базу и оставляют очередь уведомлений включённой, если она работала.</p>
-<div class="code"><pre><code>docker compose --profile cinema stop hh-cinema
+<div class="code"><pre><code class="language-sh">docker compose --profile cinema stop hh-cinema
 docker compose --profile cinema rm -f hh-cinema</code></pre></div>
 <p>Минутный датчик Docker в Home Assistant учитывает HH Cinema, пока контейнер существует. При остановке или статусе <code>unhealthy</code> он сообщает о проблеме. После удаления контейнера датчик возвращается к обычному числу сервисов. Часовые метрики остаются у основного набора.</p>
 </section>
@@ -168,7 +174,7 @@ docker compose --profile cinema rm -f hh-cinema</code></pre></div>
 <li>На той же странице в <strong>App-Level Tokens → Generate Token and Scopes</strong> создайте токен с единственным правом <code>connections:write</code>. В <strong>OAuth &amp; Permissions</strong> найдите Bot User OAuth Token. Оба должны принадлежать HH Cinema.</li>
 </ol>
 <p>Для первого ввода на Linux с Python 3 откройте интерактивный терминал. Скрипт запрашивает два значения без эха и отказывается перезаписывать существующий файл. Не публикуйте содержимое файла. После вставки очистите буфер обмена.</p>
-<div class="code"><pre><code>python3 - &lt;&lt;'PY'
+<div class="code"><pre><code class="language-sh">python3 - &lt;&lt;'PY'
 import getpass, json, os
 os.umask(0o077)
 app = getpass.getpass("App token (xapp): ")
@@ -208,7 +214,7 @@ docker compose --profile cinema ps hh-cinema</code></pre></div>
 <li>В Seerr проверьте, что разрешён локальный вход. В разделе пользователей создайте отдельную локальную запись HH Cinema с уникальным паролем. Сразу откройте её разрешения, снимите все флажки и сохраните. Новые пользователи наследуют стандартные права сервера. Проверьте именно новую запись, общие настройки не меняйте. В режиме поиска бот проверяет нулевую маску прав при входе. Административный API-ключ ему не требуется.</li>
 <li>В каталоге <code>media</code> от имени владельца каталога состояния создайте закрытый файл. Введите адрес локальной учётной записи Seerr и пароль этой записи. Скрипт откажется перезаписывать существующий файл.</li>
 </ol>
-<div class="code"><pre><code>python3 - &lt;&lt;'PY'
+<div class="code"><pre><code class="language-sh">python3 - &lt;&lt;'PY'
 import getpass, json, os
 os.umask(0o077)
 email = getpass.getpass("Seerr email: ").strip().lower()
@@ -233,7 +239,7 @@ docker compose --profile cinema up -d --no-deps --wait --wait-timeout 90 hh-cine
 <li>На вкладке доступа снимите разрешение на все библиотеки и выберите только фильмы и сериалы. Сохраните и повторно откройте профиль, чтобы сверить ограничения.</li>
 <li>Из каталога <code>media</code> соберите образ и запустите регистрацию в терминале. Введите пароль только новой записи. В закрытом файле <code>config/hh-cinema/jellyfin.json</code> сохраняются токен, идентификаторы пользователя, устройства и двух папок. Существующий файл не перезаписывается.</li>
 </ol>
-<div class="code"><pre><code>docker compose --profile cinema build hh-cinema
+<div class="code"><pre><code class="language-sh">docker compose --profile cinema build hh-cinema
 docker compose --profile cinema run --rm --no-deps hh-cinema python -B -m cinema.enroll
 docker compose --profile cinema up -d --no-deps --force-recreate hh-cinema</code></pre></div>
 <p>Напишите боту название имеющегося фильма и откройте подробности сериала. Убедитесь, что указан источник Jellyfin. Список фильмов, сериалов и эпизодов хранится в памяти до минуты. Даты серий из Seerr обновляются через 15 минут. Счётчик внутри сезона учитывает вышедшие по московской дате эпизоды, исключает спецвыпуски и повторные версии. Один файл с диапазоном номеров может покрывать несколько серий. Бот проверяет данные об источниках, видео не запускает.</p>
@@ -248,7 +254,7 @@ docker compose --profile cinema up -d --no-deps --force-recreate hh-cinema</code
 <li>В Seerr откройте пользователя HH Cinema. Запишите числовой ID из адреса его страницы. Выберите только REQUEST и AUTO_APPROVE (сумма 160), без 4K, управления и прав администратора. Пароль остаётся в <code>seerr.json</code>.</li>
 <li>От имени владельца каталога состояния создайте файл привязки и запустите бота. Скрипт не перезаписывает существующий файл. При входе и перед отправкой бот проверяет адрес, ID и точное совпадение прав.</li>
 </ol>
-<div class="code"><pre><code>python3 - &lt;&lt;'PY'
+<div class="code"><pre><code class="language-sh">python3 - &lt;&lt;'PY'
 import json, os
 os.umask(0o077)
 with open("/dev/tty") as terminal:
@@ -266,6 +272,7 @@ docker compose --profile cinema up -d --no-deps --force-recreate hh-cinema</code
 </section>
 <section id="delivery">
 <h2>Доставка и переход с 1.3.0</h2>
+<p>Перед переносом остановите обработку и сохраните <a href="prepare.html#recovery">состояние очереди и бота</a>. Проверьте владельца каталогов. Два экземпляра с действующими ключами могут отправлять повторные сообщения.</p>
 
 <p>В config.json параметр mode принимает normal, minimal или verbose. Обычный режим подавляет повторы, скрывает переименование, успешный вход, остановку просмотра и Grab Prowlarr. В minimal остаются основные заявки, импорт и тревоги. В verbose дополнительно включите желаемые события в самих сервисах. После правок перезапустите обработчик.</p>
 <p>SQLite хранит до 5000 ожидающих сообщений. Импорт эпизодов из одной загрузки объединяется за 30 секунд. Повторы готовности фильма с общим идентификатором TMDB подавляются на две минуты. При тайм-ауте, 429 или 5xx очередь повторяет отправку до десяти попыток с учётом Retry-After. После исчерпания попыток или постоянной ошибки запись удаляется. Проверьте код HTTP в <code>docker compose logs slack-notifier</code>. После обрыва связи возможна повторная доставка.</p>

@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
+<a class="skip" href="#article">Перейти к содержанию</a>
 <header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
 <div class="layout">
 <aside><nav aria-label="Справочник">
@@ -38,7 +39,7 @@
 </nav></aside>
 <main>
 <div class="eyebrow">Установка · Linux и Podman</div>
-<h1>Linux и Podman на мини-ПК</h1>
+<h1 id="article" tabindex="-1">Linux и Podman на мини-ПК</h1>
 <p class="lead">Подготовьте мини-ПК с локальным SSD и подключите библиотеку NAS. Выберите запуск одного Jellyfin, медиастека или отдельного дома.</p>
 <p class="note"><strong>Границы проверки.</strong> Примеры рассчитаны на Ubuntu Server 26.04 LTS. Проверка генерации модулей не подтверждает работу приложений и сетевого тома на конкретном оборудовании.</p>
 <div class="grid">
@@ -59,7 +60,7 @@
 </nav>
 <section id="roles">
 <h2>Мини-ПК и два независимых запуска</h2>
-<p>Пример рассчитан на Ubuntu Server 26.04 LTS x86-64 с systemd, cgroup v2 и <a href="https://packages.ubuntu.com/resolute/podman">Podman 5.7</a>. Для первой установки выберите мини-ПК с проводной сетью, SSD и запасом памяти. В качестве отправной точки для обоих проектов я рекомендую 16 ГБ RAM. Подберите CPU и встроенную графику под одновременные потоки и реальные кодеки. Согласуйте адреса сервера приложений и NAS в локальной сети.</p>
+<p>Пример рассчитан на Ubuntu Server 26.04 LTS x86-64 с systemd, cgroup v2 и <a href="https://packages.ubuntu.com/en/resolute/amd64/podman">Podman 5.7</a>. Для первой установки выберите мини-ПК с проводной сетью, SSD и запасом памяти. В качестве отправной точки для обоих проектов я рекомендую 16 ГБ RAM. Подберите CPU и встроенную графику под одновременные потоки и реальные кодеки. Согласуйте адреса сервера приложений и NAS в локальной сети.</p>
 <pre><code class="language-text">Мини-ПК 192.0.2.20 · SSD
 ├── ~/hh-homelab                    код выбранного выпуска
 ├── /srv/hh-state/media             базы, настройки, watch и кэш

@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
+<a class="skip" href="#article">Перейти к содержанию</a>
 <header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
 <div class="layout">
 <aside><nav aria-label="Справочник">
@@ -38,7 +39,7 @@
 </nav></aside>
 <main>
 <div class="eyebrow">Установка · Linux и Podman</div>
-<h1>Медиастек на Podman</h1>
+<h1 id="article" tabindex="-1">Медиастек на Podman</h1>
 <p class="lead">Проверьте коллекцию через Jellyfin, настройте импорт и добавьте нужные службы Slack. Системные модули Quadlet запускаются через systemd.</p>
 <p class="note"><strong>Границы проверки.</strong> Примеры рассчитаны на Ubuntu Server 26.04 LTS. Проверка генерации модулей не подтверждает работу приложений и сетевого тома на конкретном оборудовании.</p>
 <div class="grid">
@@ -177,7 +178,7 @@ sudo podman inspect "$name" --format '{{.State.Health.Status}}'
 <h2>Ускорение после Direct Play</h2>
 <p>На штатном клиенте Jellyfin начните с исходного качества. Если панель показывает Direct Play и просмотр плавный, ускорение можно пропустить. Если нужна перекодировка видео, сохраните рабочую копию hh-jellyfin.container. Изменяйте только секцию Container локального модуля.</p>
 <ul>
-<li><strong>Intel.</strong> Проверьте <code>ls -ln /dev/dri</code>. Только для доступного и совместимого устройства добавьте <code>AddDevice=/dev/dri/renderD128</code>, подставив фактический путь. Проверьте разрешения процесса abc и поддержку кодеков через vainfo. Выберите <a href="https://jellyfin.org/docs/general/administration/hardware-acceleration/intel/">QSV или VA-API</a>.</li>
+<li><strong>Intel.</strong> Проверьте <code>ls -ln /dev/dri</code>. Только для доступного и совместимого устройства добавьте <code>AddDevice=/dev/dri/renderD128</code>, подставив фактический путь. Проверьте разрешения процесса abc и поддержку кодеков через vainfo. Выберите <a href="https://jellyfin.org/docs/general/post-install/transcoding/hardware-acceleration/intel/">QSV или VA-API</a>.</li>
 <li><strong>NVIDIA.</strong> После установки совместимого драйвера и <a href="https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/cdi-support.html">настройки CDI</a> проверьте <code>nvidia-ctk cdi list</code>. Для одного доступного устройства используйте, например, <code>AddDevice=nvidia.com/gpu=0</code> и выберите NVENC. Не добавляйте обе настройки без проверки необходимости.</li>
 </ul>
 <p>После dryrun и установки обновлённого файла выполните <code>sudo systemctl daemon-reload</code> и <code>sudo systemctl restart hh-jellyfin</code>. На одном файле понизьте битрейт, проверьте аппаратный видеокодер в журнале FFmpeg, звук, изображение и перемотку. Верните качество. При ошибке отключите ускорение в Jellyfin, восстановите модуль и повторите перезапуск.</p>

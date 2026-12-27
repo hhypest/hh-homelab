@@ -5,7 +5,12 @@
 body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-wrap:anywhere}
 a{color:var(--teal);text-underline-offset:.2em}
 a:hover{text-decoration-thickness:2px}
-:focus-visible{outline:3px solid #e8a343;outline-offset:3px}
+.skip{position:absolute;left:1rem;top:0;transform:translateY(-150%);z-index:2;background:var(--panel);color:var(--teal);padding:.7rem 1rem;border-radius:8px}
+.skip:focus{transform:none;top:.5rem}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+header :focus-visible,.jump:focus-visible{outline:3px solid #e8a343;outline-offset:-3px}
+#article,.directions a{scroll-margin-top:1rem}
+aside a:focus-visible{outline-offset:-3px}
 header{background:var(--nav);color:white}
 .bar,.layout,footer{max-width:1280px;margin:auto;padding:0 4vw}
 .bar{display:flex;align-items:center;gap:24px;min-height:70px}

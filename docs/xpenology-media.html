@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
+<a class="skip" href="#article">Перейти к содержанию</a>
 <header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
 <div class="layout">
 <aside><nav aria-label="Справочник">
@@ -38,7 +39,7 @@
 </nav></aside>
 <main>
 <div class="eyebrow">Установка · XPEnology</div>
-<h1>Медиастек на XPEnology</h1>
+<h1 id="article" tabindex="-1">Медиастек на XPEnology</h1>
 <p class="lead">Запустите Jellyfin с новой или готовой коллекцией. Проверьте импорт и воспроизведение до настройки аппаратного ускорения.</p>
 <p class="note"><strong>Границы проверки.</strong> Примеры сверены с конфигурацией проекта. Испытания на физическом узле и в ВМ с XPEnology ещё предстоят.</p>
 <div class="grid">
@@ -108,11 +109,11 @@ sudo docker compose ps -a
 <h2>Что делает сервер при просмотре</h2>
 <p>После запуска откройте <a href="jellyfin.html">первый вход и просмотр в Jellyfin</a>. Для полного стека продолжите с <a href="downloads.html">настройкой загрузок</a> и <a href="seerr.html">одобрением заявки в Seerr</a>.</p>
 <p>Первую проверку проведите без ускорения. На обычном клиенте запустите знакомый файл в исходном качестве с совместимой дорожкой и без субтитров. В панели администратора Jellyfin откройте сведения о текущем воспроизведении. Запишите режим и загрузку CPU в DSM.</p>
-<p><strong>Direct Play</strong> означает передачу исходного файла. Если обычные фильмы идут плавно, GPU можно пропустить. При смене контейнера или преобразовании только звука видеокодер может не использоваться. При перекодировании видео посмотрите причину, затем повторите тест с привычными субтитрами. Сравните <a href="https://jellyfin.org/docs/general/clients/codec-support/">поддержку кодеков клиентом</a> и <a href="https://jellyfin.org/docs/general/server/transcoding/">режимы воспроизведения</a>.</p>
+<p><strong>Direct Play</strong> означает передачу исходного файла. Если обычные фильмы идут плавно, GPU можно пропустить. При смене контейнера или преобразовании только звука видеокодер может не использоваться. При перекодировании видео посмотрите причину, затем повторите тест с привычными субтитрами. Сравните <a href="https://jellyfin.org/docs/general/clients/codec-support/">поддержку кодеков клиентом</a> и <a href="https://jellyfin.org/docs/general/post-install/transcoding/">режимы воспроизведения</a>.</p>
 </section>
 <section id="gpu">
 <h2>Необязательное ускорение Intel QSV или VA-API</h2>
-<p>Проверьте <a href="https://jellyfin.org/docs/general/administration/hardware-acceleration/intel/">поддержку поколения Intel и нужных кодеков</a>. В SSH самой DSM выполните проверку ниже. В виртуальной машине устройство должно быть доступно гостю. Одного наличия GPU на хосте недостаточно.</p>
+<p>Проверьте <a href="https://jellyfin.org/docs/general/post-install/transcoding/hardware-acceleration/intel/">поддержку поколения Intel и нужных кодеков</a>. В SSH самой DSM выполните проверку ниже. В виртуальной машине устройство должно быть доступно гостю. Одного наличия GPU на хосте недостаточно.</p>
 <pre><code class="language-sh">ls -ln /dev/dri/
 test -c /dev/dri/renderD128 &amp;&amp; echo "DRM OK"
 </code></pre>

@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
+<a class="skip" href="#article">Перейти к содержанию</a>
 <header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
 <div class="layout">
 <aside><nav aria-label="Справочник">
@@ -36,7 +37,7 @@
 </nav></aside>
 <main>
 <div class="eyebrow">Сервисы</div>
-<h1>Home Assistant</h1>
+<h1 id="article" tabindex="-1">Home Assistant</h1>
 <p class="lead">Базовый профиль следит за NAS, контейнерами и доступностью приложений. Панель, управление телевизором, голос и внешний контроль подключаются независимо.</p>
 
 <nav aria-label="На странице">
@@ -56,17 +57,30 @@
 <p class="note">Для Linux откройте <a href="podman-homeassistant.html">установку HA с Podman</a>. Для DSM выберите <a href="synology-homeassistant.html">режим установки на Synology</a> или <a href="xpenology-homeassistant.html">запуск на XPEnology</a>. Для автономной установки выберите <a href="qnap-homeassistant.html#standalone">QNAP</a>, <a href="tos-homeassistant.html#standalone">TerraMaster</a> или <a href="truenas-homeassistant.html#standalone">TrueNAS</a>. Сначала проверьте <a href="prepare.html#profiles">состав наблюдения</a>. При установке только HA, без Slack или на другой модели NAS потребуется адаптация базовых пакетов до запуска.</p>
 <p>На одном узле нужны <code>homeassistant/compose.yaml</code>, каталог <code>config</code> и локальные значения переменных. Для другого NAS сначала изучите <a href="portability.html#monitoring">замену датчиков DSM</a>. Для Podman нужен <a href="podman.html#ha">другой источник метрик</a>.</p>
 <p>Из корня клона подготовьте файлы только при первом запуске. Если они уже существуют, сохраните рабочие значения.</p>
-<pre><code class="language-sh">cd homeassistant
-umask 077
-test -e .env || cp .env.example .env
-test -e config/secrets.yaml || cp config/secrets.yaml.example config/secrets.yaml
-chmod 600 .env config/secrets.yaml
+<pre><code class="language-sh">(
+  set -eu
+  cd homeassistant
+  umask 077
+  test -f compose.yaml
+  test -f config/configuration.yaml
+  for file in .env config/secrets.yaml; do
+    test ! -L "$file"
+    test -e "$file" || cp -n "$file.example" "$file"
+    test -f "$file"
+  done
+  ls -l .env config/secrets.yaml
+)
 </code></pre>
 <p>В <code>.env</code> заполните <code>HA_NAME</code>, <code>TZ</code> и <code>NAS_HOST</code>. В <code>config/secrets.yaml</code> задайте координаты и высоту дома, локальный адрес обработчика Slack и прямой аварийный вебхук. <a href="slack.html">Как получить адреса</a>. Уберите неиспользуемые заглушки дополнительных интеграций. Убедитесь, что контейнер сможет читать файлы.</p>
-<pre><code class="language-sh">docker compose config -q
-docker compose up -d
-docker compose ps
-docker compose exec homeassistant python -m homeassistant --script check_config -c /config
+<p>Проверьте права 0600 и владельца обоих файлов. Следующие команды рассчитаны на полный профиль Docker с подготовленными датчиками и уведомлениями. Для автономного запуска используйте отдельную главу своей платформы. Выполните блок из корня проекта в новой оболочке.</p>
+<pre><code class="language-sh">(
+  set -eu
+  cd homeassistant
+  docker compose config -q
+  docker compose up -d
+  docker compose ps
+  docker compose exec -T homeassistant python -m homeassistant --script check_config -c /config
+)
 </code></pre>
 <p>Откройте <code>http://адрес-сервера:8123</code> из локальной сети и создайте владельца. Если система уже была настроена, а на экране появился мастер первого запуска, остановитесь и проверьте монтирование <code>/config</code> и наличие <code>.storage/</code>.</p>
 </section>
@@ -113,7 +127,7 @@ infrastructure_ui: !include ../dashboards/profile.yaml
 <section id="alerts">
 <h2>Slack и внешний контроль</h2>
 <p><a href="slack.html">Локальная очередь Slack</a> принимает события приложений. Утром в 09:00 по часовому поясу HA сценарий <code>script.slack_report</code> формирует сводку. Пример исправной системы приведён ниже.</p>
-<pre><code>📊 <b>DS725+ — сводка за сутки</b>
+<pre><code class="language-text">📊 <b>DS725+ — сводка за сутки</b>
 
 ✅ Всё в порядке
 
@@ -256,6 +270,7 @@ infrastructure_ui: !include ../dashboards/profile.yaml
 </section>
 <section id="upgrade">
 <h2>Обновление и восстановление</h2>
+<p>Сначала определите <a href="prepare.html#recovery">состав состояния и порядок восстановления</a>. Не заменяйте рабочий каталог config новой копией из Git. Включайте только уже настроенные зависимости.</p>
 <p><strong>Переход с 1.5.0.</strong> Если нужен только мониторинг, оставьте дополнительные профили кинотеатра отключёнными. Если в <code>homeassistant/config/profiles/local.yaml</code> уже есть <code>media_tv</code>, сверьте <a href="#entities">сущности</a>, настройте прямой запуск на GX1 и проверьте данные Jellyfin перед перезапуском. Голосовые профили подключайте после проверки панели.</p>
 <p>Для «Продолжить просмотр» используйте отдельный сеанс профиля приставки без прав администратора. Если он уже настроен, сохраните его. Для создания сеанса проверьте, что <code>media-nas:8096</code> указывает на ваш Jellyfin в доверенной локальной сети. Утилита передаёт пароль по HTTP. Запускайте её из каталога <code>homeassistant</code> в интерактивном терминале, заменив <code>PROFILE</code> именем профиля.</p>
 <pre><code class="language-bash">docker compose exec homeassistant python3 /config/bin/jellyfin_resume.py PROFILE</code></pre>

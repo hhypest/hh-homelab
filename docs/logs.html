@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
+<a class="skip" href="#article">Перейти к содержанию</a>
 <header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
 <div class="layout">
 <aside><nav aria-label="Справочник">
@@ -36,7 +37,7 @@
 </nav></aside>
 <main>
 <div class="eyebrow">Эксплуатация</div>
-<h1>Журналы и диагностика</h1>
+<h1 id="article" tabindex="-1">Журналы и диагностика</h1>
 <p class="lead">Сначала определите, где прерывается операция. Проверка контейнера, HTTP-ответ и успешный импорт файла дают разные сведения о работе системы.</p>
 
 <nav aria-label="На странице">
@@ -97,7 +98,7 @@
 </section>
 <section id="docker">
 <h2>Команды для Docker</h2>
-<p>Запускайте Compose из каталога соответствующего проекта. Используйте тот же профиль, с которым поднимались сервисы. Перед публикацией удалите из вывода токены, имена пользователей, адреса и названия файлов.</p>
+<p>Следующий блок выполняйте в каталоге media. Если профиль slack не установлен, пропустите команду для slack-notifier. Используйте тот же профиль, с которым поднимались сервисы. Перед публикацией удалите из вывода токены, имена пользователей, адреса и названия файлов.</p>
 <pre><code class="language-sh">docker compose ps -a
 docker compose logs --since 15m --timestamps --tail 120 radarr sonarr
 docker compose logs --since 15m --tail 80 jellyfin
@@ -109,7 +110,15 @@ docker system df
 </section>
 <section id="rotation">
 <h2>Рост журналов</h2>
-<p>В основных Compose-файлах используется <code>json-file</code>. Для большинства служб заданы 10 МБ на файл и три файла, для slack-notifier — 5 МБ и два файла, для dockerproxy — 2 МБ и два файла. Лимиты относятся к stdout и stderr. Файлы самого приложения, SQLite и кэш Jellyfin учитываются отдельно.</p>
+<p>Для драйвера <code>json-file</code> в Compose заданы следующие пределы. Первый столбец перечисляет имена сервисов. <code>max-size</code> ограничивает размер одного файла, <code>max-file</code> задаёт их количество с учётом ротации.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th scope="col">Сервисы</th><th scope="col">max-size</th><th scope="col">max-file</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>qbittorrent</code>, <code>prowlarr</code>, <code>radarr</code>, <code>sonarr</code>, <code>flaresolverr</code>, <code>jellyfin</code>, <code>seerr</code>, <code>homeassistant</code></th><td>10m</td><td>3</td></tr>
+<tr><th scope="row"><code>slack-notifier</code>, <code>hh-cinema</code></th><td>5m</td><td>2</td></tr>
+<tr><th scope="row"><code>dockerproxy</code>, <code>adb-server</code> из отдельного проекта ADB</th><td>2m</td><td>2</td></tr>
+</tbody></table></div>
+<p>Лимиты относятся к stdout и stderr. Файлы самого приложения, SQLite и кэш Jellyfin учитываются отдельно. При нехватке места сначала определите источник роста и <a href="prepare.html#recovery">место хранения рабочих данных</a>. Не удаляйте каталог проекта, очереди и базы ради освобождения места.</p>
 <p>После изменения параметров журнала выполните <code>docker compose config -q</code> и пересоздайте затронутую службу в подходящее время. Простой перезапуск не подменяет параметры создания контейнера. Сверьте результат через <code>docker inspect</code>. Не редактируйте файлы активного драйвера вручную.</p>
 <p>При росте объёма сначала найдите источник повторов. Проверьте уровни Debug и Trace, неудачные попытки подключения и повторяющиеся ошибки доступа. Сохраните короткий фрагмент с временем события до изменения уровня детализации.</p>
 </section>

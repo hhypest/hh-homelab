@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
+<a class="skip" href="#article">Перейти к содержанию</a>
 <header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
 <div class="layout">
 <aside><nav aria-label="Справочник">
@@ -38,7 +39,7 @@
 </nav></aside>
 <main>
 <div class="eyebrow">Установка · Synology DSM 7</div>
-<h1>Медиастек на Synology</h1>
+<h1 id="article" tabindex="-1">Медиастек на Synology</h1>
 <p class="lead">От пустой папки на NAS до первого фильма в Jellyfin. Существующую коллекцию подключим отдельно, после сверки путей.</p>
 <p class="note"><strong>Проверено на работающем DS725+.</strong> Сверены версии, права, монтирования и ответы сервисов. Инструкция для чистой установки подготовлена по этим данным. Повторная установка на пустой NAS не проводилась.</p>
 <nav aria-label="На странице">
@@ -120,10 +121,10 @@ curl --noproxy '*' -sS --max-time 5 -o /dev/null -w '8191 %{http_code}\n' http:/
 </code></pre>
 <p>На DS725+ все семь целей вернули 200. Ответ 000 означает, что HTTP-ответ не получен. Проверьте адрес и порт. При 401 или 403 выясните, какой сервис запросил авторизацию. Не отключайте защиту ради успешного кода.</p>
 <pre><code class="language-sh">sudo docker inspect --format '{{range .Mounts}}{{println .Destination .RW}}{{end}}' jellyfin
-sudo docker compose exec -T radarr ls -ld /data/torrents/movies /data/media/movies
-sudo docker compose exec -T sonarr ls -ld /data/torrents/tv /data/media/tv
+sudo docker compose exec -T --user abc radarr ls -ld /data/torrents/movies /data/media/movies
+sudo docker compose exec -T --user abc sonarr ls -ld /data/torrents/tv /data/media/tv
 </code></pre>
-<p>У Jellyfin ожидается <code>/data/media false</code>, у конфигурации и кэша — true. Наличие папок подтверждает монтирование. Запись со стороны процесса проверьте на <a href="prepare.html#probe">контрольном образце</a> и при импорте. Если библиотека смонтирована для записи в Jellyfin, остановите его и исправьте путь до продолжения.</p>
+<p>У Jellyfin ожидается <code>/data/media false</code>, у конфигурации и кэша — true. Команда ls проверяет видимость папок для пользователя abc образов LinuxServer. Сопоставьте источник монтирования с выбранным томом в Container Manager. Пустая папка может находиться на другом диске. Запись со стороны процесса проверьте на <a href="prepare.html#probe">контрольном образце</a> и при импорте. Если библиотека смонтирована для записи в Jellyfin, остановите его и исправьте путь до продолжения.</p>
 </section>
 <section id="import">
 <h2>Первый файл в Jellyfin</h2>
@@ -141,7 +142,7 @@ sudo docker compose exec -T sonarr ls -ld /data/torrents/tv /data/media/tv
 <h2>Уведомления и HH Cinema</h2>
 <p>Оба профиля включаются отдельно. Для каждого создайте закрытый каталог в <code>media/config</code> с владельцем PUID:PGID и режимом 700. Файлы конфигурации и токены храните с режимом 600. Для обоих контейнеров каталог состояния внутри называется <code>/state</code>.</p>
 <ol>
-<li>Создайте <code>config/slack</code>. Пройдите <a href="slack.html#queue">настройку очереди</a>, проверьте наличие <code>config/slack/config.json</code> и исходников <code>../slack/notifier</code>, смонтированных как <code>/app/notifier</code>. Если мастер запускал оператор DSM, до запуска контейнера проверьте владельца файла и каталога через <code>sudo ls -ldn config/slack config/slack/config.json</code>. При необходимости для новой установки задайте <code>sudo chown mediauser:media_apps config/slack config/slack/config.json</code>, подставив свои имена. Сохраните <code>COMPOSE_PROFILES=slack</code> в .env, если очередь нужна постоянно. Проверка доставки в канал отправляет реальное сообщение.</li>
+<li>Создайте <code>config/slack</code>. Пройдите <a href="slack.html#queue">настройку очереди</a>, проверьте наличие <code>config/slack/config.json</code> и исходников <code>../slack/notifier</code>, смонтированных как <code>/app/notifier</code>. Если мастер запускал оператор DSM, до запуска контейнера проверьте владельца файла и каталога через <code>sudo ls -ldn config/slack config/slack/config.json</code>. При необходимости для новой установки задайте <code>sudo chown mediauser:media_apps config/slack config/slack/config.json</code>, подставив свои имена. Если очередь нужна постоянно, добавьте slack к COMPOSE_PROFILES в .env. Для двух дополнений используйте <code>COMPOSE_PROFILES=slack,cinema</code> после подготовки каталогов обоих приложений. Проверка доставки в канал отправляет реальное сообщение.</li>
 <li>Для бота сначала проверьте наличие каталога <code>../slack/cinema</code> в своей версии. На новой установке подготовьте <code>config/hh-cinema</code> и начальный файл по примеру ниже. В общей инструкции пропустите повторное создание каталога. Затем выполните <a href="slack.html#cinema">автономную проверку</a>, <a href="slack.html#cinema-app">установку приложения</a> и <a href="slack.html#cinema-socket">подключение Socket Mode</a>. Публиковать входящий порт бота не требуется.</li>
 </ol>
 <p>Только для нового бота выполните этот блок под оператором DSM в каталоге media. Замените пользователя и группу. В уже настроенной системе не перезаписывайте config.json. После переноса закрытых файлов сверьте их владельца и разрешения.</p>

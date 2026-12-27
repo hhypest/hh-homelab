@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
+<a class="skip" href="#article">Перейти к содержанию</a>
 <header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
 <div class="layout">
 <aside><nav aria-label="Справочник">
@@ -36,7 +37,7 @@
 </nav></aside>
 <main>
 <div class="eyebrow">Сервисы</div>
-<h1>Медиатека</h1>
+<h1 id="article" tabindex="-1">Медиатека</h1>
 <p class="lead">Семь приложений для заявок, загрузки, импорта и просмотра. Базовая схема использует Docker Compose на одном узле. Профили slack и cinema добавляют по одному контейнеру.</p>
 <span class="fact">контейнеров <b>9</b></span>
 <nav aria-label="На странице">
@@ -53,7 +54,7 @@
 <section id="data">
 <h2>Каталоги и права</h2>
 <p>Для Linux откройте <a href="podman-media.html">медиастек с Podman</a>. Для DSM выберите <a href="synology-media.html">Synology</a> или <a href="xpenology-media.html">XPEnology</a>. Для других NAS откройте <a href="qnap-media.html">медиастек на QNAP</a> или <a href="tos-media.html">медиастек на TerraMaster</a>. Для TrueNAS выберите <a href="truenas-media.html">Apps или ВМ</a>. Сначала подготовьте <a href="prepare.html#fresh">пустую медиатеку</a> или <a href="prepare.html#existing">существующую коллекцию</a>. Проверьте <a href="prepare.html#access">учётные записи и доступ</a> до запуска контейнеров.</p>
-<p>Клонируйте <a href="https://github.com/hhypest/hh-homelab">репозиторий</a> целиком. Команды ниже выполняются в каталоге <code>media</code> на узле Docker. В примере для DSM данные находятся в <code>/volume1/data</code>. На <a href="portability.html">другой платформе</a> замените путь.</p>
+<p>Если проект уже установлен, переходите к <a href="#addresses">таблице подключений</a>. Для новой установки выберите <a href="prepare.html#source">редакцию проекта</a>. Команды ниже выполняются в каталоге <code>media</code> на узле Docker. В примере для DSM данные находятся в <code>/volume1/data</code>. На <a href="portability.html">другой платформе</a> замените путь.</p>
 <pre><code class="language-text">MEDIA_ROOT
 ├── torrents
 │   ├── incomplete
@@ -64,13 +65,23 @@
     └── tv
 </code></pre>
 <p>Создайте каталоги состояния до первого запуска. Для примера используется учётная запись с правом записи и каталоги на одном томе. Укажите её числовые UID и GID в <code>.env</code>. Не меняйте рекурсивно владельца уже существующей библиотеки. Для Seerr проверьте отдельно, может ли пользователь образа писать в <code>/app/config</code>.</p>
-<pre><code class="language-sh">id
-(umask 077; test -e .env || cp .env.example .env)
-chmod 600 .env
-mkdir -p config/qbittorrent config/prowlarr config/radarr config/sonarr
-mkdir -p config/jellyfin config/seerr cache/jellyfin watch
+<pre><code class="language-sh">(
+  set -eu
+  id
+  umask 077
+  test -f compose.yaml
+  test -f .env.example
+  test ! -L .env
+  test -e .env || cp -n .env.example .env
+  test -f .env
+  for dir in config cache watch; do
+    test ! -e "$dir" &amp;&amp; test ! -L "$dir" || exit 1
+  done
+  mkdir -p config/qbittorrent config/prowlarr config/radarr config/sonarr
+  mkdir -p config/jellyfin config/seerr cache/jellyfin watch
+)
 </code></pre>
-<p>Проверьте владельца <code>config/seerr</code> и доступ к нему из контейнера. Если UID процесса отличается от вашего, выдайте ему права на этот каталог через ACL. Переменные PUID и PGID действуют только для образов, которые их поддерживают. Права на каталог <code>config/slack</code> описаны в <a href="slack.html">руководстве Slack</a>. Каталоги данных подготовьте под выбранным корнем, с доступом на проход для всех нужных процессов. Для NAS с ACL проверьте также права общей папки.</p>
+<p>Если каталоги уже созданы при установке платформы, пропустите блок выше. Для новой установки проверьте владельца <code>config/seerr</code> (в образце 1000:1000) и доступ к нему из контейнера. Если UID процесса отличается от вашего, выдайте ему права на этот каталог через ACL. Переменные PUID и PGID действуют только для образов, которые их поддерживают. Права на каталог <code>config/slack</code> описаны в <a href="slack.html">руководстве Slack</a>. Каталоги данных подготовьте под выбранным корнем, с доступом на проход для всех нужных процессов. Для NAS с ACL проверьте также права общей папки.</p>
 </section>
 <section id="compose">
 <h2>Переменные и запуск</h2>
@@ -108,17 +119,16 @@ mkdir -p config/jellyfin config/seerr cache/jellyfin watch
 </tr>
 </tbody>
 </table></div>
-<pre><code class="language-sh">docker compose config -q
-docker compose up -d
+<pre><code class="language-sh">docker compose config -q &amp;&amp; docker compose up -d
 docker compose ps
-docker compose exec radarr ls -ld /data/torrents/movies /data/media/movies
-docker compose exec sonarr ls -ld /data/torrents/tv /data/media/tv
+docker compose exec -T --user abc radarr ls -ld /data/torrents/movies /data/media/movies
+docker compose exec -T --user abc sonarr ls -ld /data/torrents/tv /data/media/tv
 </code></pre>
 <p>Убедитесь, что Jellyfin видит <code>/data/media</code> только для чтения. На мини-ПК с сетевым хранилищем сначала настройте <a href="podman.html#lifecycle">зависимости от тома</a>.</p>
 </section>
 <section id="addresses">
 <h2>Адреса сервисов</h2>
-<p>Здесь приведены примеры адресов из исходной конфигурации. Между контейнерами используйте имя сервиса и внутренний порт. Локальный адрес хоста и опубликованный порт нужны браузеру и Home Assistant.</p>
+<p>В таблице использованы порты из образца и учебный адрес <code>192.0.2.20</code>. Замените его локальным адресом узла приложений. Столбец HA рассчитан на полный профиль Compose на том же узле. Между контейнерами используйте имя сервиса и внутренний порт. Локальный адрес хоста и опубликованный порт нужны браузеру и Home Assistant.</p>
 <div class="scroller" tabindex="0"><table>
 <thead>
 <tr>
@@ -129,13 +139,13 @@ docker compose exec sonarr ls -ld /data/torrents/tv /data/media/tv
 </tr>
 </thead>
 <tbody>
-<tr><td>qBittorrent</td><td><code>qbittorrent:9080</code></td><td><code>media-nas:9080</code></td><td><code>192.168.3.53:9080</code></td></tr>
-<tr><td>Prowlarr</td><td><code>prowlarr:9696</code></td><td><code>media-nas:9696</code></td><td><code>192.168.3.53:9696</code></td></tr>
-<tr><td>Sonarr</td><td><code>sonarr:8989</code></td><td><code>media-nas:8989</code></td><td><code>192.168.3.53:8989</code></td></tr>
-<tr><td>Radarr</td><td><code>radarr:7878</code></td><td><code>media-nas:7878</code></td><td><code>192.168.3.53:7878</code></td></tr>
+<tr><td>qBittorrent</td><td><code>qbittorrent:9080</code></td><td><code>media-nas:9080</code></td><td><code>192.0.2.20:9080</code></td></tr>
+<tr><td>Prowlarr</td><td><code>prowlarr:9696</code></td><td><code>media-nas:9696</code></td><td><code>192.0.2.20:9696</code></td></tr>
+<tr><td>Sonarr</td><td><code>sonarr:8989</code></td><td><code>media-nas:8989</code></td><td><code>192.0.2.20:8989</code></td></tr>
+<tr><td>Radarr</td><td><code>radarr:7878</code></td><td><code>media-nas:7878</code></td><td><code>192.0.2.20:7878</code></td></tr>
 <tr><td>FlareSolverr</td><td><code>flaresolverr:8191</code></td><td><code>127.0.0.1:8191</code></td><td>— не публикуется</td></tr>
-<tr><td>Jellyfin</td><td><code>jellyfin:8096</code></td><td><code>media-nas:8096</code></td><td><code>192.168.3.53:8096</code></td></tr>
-<tr><td>Seerr</td><td><code>seerr:5055</code></td><td><code>media-nas:5055</code></td><td><code>192.168.3.53:5055</code></td></tr>
+<tr><td>Jellyfin</td><td><code>jellyfin:8096</code></td><td><code>media-nas:8096</code></td><td><code>192.0.2.20:8096</code></td></tr>
+<tr><td>Seerr</td><td><code>seerr:5055</code></td><td><code>media-nas:5055</code></td><td><code>192.0.2.20:5055</code></td></tr>
 </tbody>
 </table></div>
 </section>
@@ -164,6 +174,7 @@ docker compose exec sonarr ls -ld /data/torrents/tv /data/media/tv
 </section>
 <section id="service">
 <h2>Эксплуатация</h2>
+<p>Перед обновлением сверьте <a href="prepare.html#recovery">базы и закрытые файлы</a>. У каталога загрузок и готового видео может быть общий источник данных. Проверяйте оба пути до сканирования.</p>
 <p>Для исходной схемы с профилем Slack и HA ожидаются 10 контейнеров и 7 HTTP-проверок. С дополнительным профилем <a href="slack.html#cinema">cinema</a> ожидаются 11 контейнеров и 7 HTTP-проверок. Процедура <a href="homeassistant.html#upgrade">обновления</a> учитывает изменения переменных окружения. При переносе сервера сохраните настройки <code>media/config</code>, пути внутри контейнеров и файлы, используемые для раздачи.</p>
 </section>
 </main>

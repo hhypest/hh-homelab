@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
+<a class="skip" href="#article">Перейти к содержанию</a>
 <header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
 <div class="layout">
 <aside><nav aria-label="Справочник">
@@ -38,7 +39,7 @@
 </nav></aside>
 <main>
 <div class="eyebrow">Установка · TerraMaster TOS</div>
-<h1>Медиастек на TerraMaster</h1>
+<h1 id="article" tabindex="-1">Медиастек на TerraMaster</h1>
 <p class="lead">Подключите готовую коллекцию или создайте новую. Проверьте права на импорт, первый просмотр и работу сервисов.</p>
 <p class="note"><strong>Границы проверки.</strong> Маршрут подготовлен по документации TOS 7 и конфигурации проекта. Установка и восстановление на физическом TNAS пока не проверены.</p>
 <nav aria-label="На странице">
@@ -104,6 +105,7 @@ id mediauser
 </section>
 <section id="environment">
 <h2>Настройте .env и проверьте Compose</h2>
+<p>Если <code>.env</code> уже создан при <a href="prepare.html#media-env">подготовке</a>, пропустите блок копирования. Сверьте права 0600, владельца и значения переменных перед запуском.</p>
 <p>В каталоге media создайте копию образца. Если файл уже есть, сравните его с образцом вручную. Не публикуйте содержимое .env.</p>
 <pre><code class="language-sh">(
   set -eu

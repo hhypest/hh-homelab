@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
+<a class="skip" href="#article">Перейти к содержанию</a>
 <header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
 <div class="layout">
 <aside><nav aria-label="Справочник">
@@ -36,13 +37,14 @@
 </nav></aside>
 <main>
 <div class="eyebrow">Установка с нуля · 1.7.4.1</div>
-<h1>Подготовка к установке</h1>
+<h1 id="article" tabindex="-1">Подготовка к установке</h1>
 <p class="lead">К концу подготовки у вас будут выбранный узел, проверенные пути, отдельные настройки каждого проекта и список ожидаемых сервисов. Запуск контейнеров — в следующей главе.</p>
 <p class="note"><strong>Границы примеров.</strong> Команды рассчитаны на оболочку Linux на сервере и Docker Compose с командой <code>docker compose</code>. Выполняйте их из учётной записи с доступом к нужным каталогам. На мини-ПК с Podman используйте разделы о ресурсах, данных, правах и сети, затем <a href="podman.html#lifecycle">схему запуска через systemd</a>. Модули Quadlet создаёт scripts/render_quadlet.py.</p>
 <nav aria-label="На странице">
 <a href="#hardware">Оборудование и ресурсы</a>
 <a href="#layout">Размещение сервисов</a>
 <a href="#source">Версия и файлы проекта</a>
+<a href="#recovery">Как сохранить рабочую установку</a>
 <a href="#storage">Каталоги и запас места</a>
 <a href="#access">Учётные записи и права</a>
 <a href="#network">Адреса и порты</a>
@@ -79,16 +81,50 @@ df -h
 </section>
 <section id="source">
 <h2>Версия и файлы проекта</h2>
-<p>Для стабильной установки выберите тег в <a href="https://github.com/hhypest/hh-homelab/releases">списке выпусков</a>. В примере <code>v1.6.0</code> — выпущенная версия без HH Cinema. Для этого тега пропустите команды с профилем <code>cinema</code>. Новые возможности ветки 1.7.0 доступны только в соответствующей редакции. Перед копированием команд откройте <code>docs/index.html</code> из полученного каталога и сверьте состав сервисов.</p>
-<p>В терминале узла перейдите в каталог для проектов. Замените тег на выбранный и используйте свободное имя каталога. Если Git отсутствует, распакуйте архив исходного кода того же выпуска целиком, включая скрытые файлы.</p>
-<pre><code class="language-sh">git clone --branch v1.6.0 --depth 1 https://github.com/hhypest/hh-homelab.git hh-homelab
+<p>Используйте код и справочник одной редакции. Для стабильной установки выберите тег в <a href="https://github.com/hhypest/hh-homelab/releases">списке выпусков</a>. На странице выпуска проверьте наличие нужных функций. В <code>v1.6.0</code> ещё нет HH Cinema и генератора Quadlet. Для них нужна редакция 1.7.0 с соответствующими файлами. Текущий статус проверяйте в <a href="changelog.html">истории версий</a>.</p>
+<p>На узле перейдите в каталог проектов. Имя каталога назначения должно быть свободно. Ниже вместо <code>ТЕГ_ВЫПУСКА</code> укажите существующий тег из списка выпусков вместе с начальной буквой v. После клонирования сравните выведенный тег с выбранным. Команда останавливается, если вы оставили заглушку. На NAS без Git для Compose распакуйте архив исходников одного выпуска целиком, включая скрытые файлы.</p>
+<pre><code class="language-sh">(
+  set -eu
+  release='ТЕГ_ВЫПУСКА'
+  test "$release" != 'ТЕГ_ВЫПУСКА' || exit 1
+  test ! -e hh-homelab &amp;&amp; test ! -L hh-homelab || exit 1
+  git clone --branch "$release" --depth 1 https://github.com/hhypest/hh-homelab.git hh-homelab
+  git -C hh-homelab describe --tags --exact-match
+)
 </code></pre>
-<p>После успешного клонирования перейдите в новый каталог. Для архива откройте папку, где лежит README. Здесь и далее это корень проекта.</p>
-<pre><code class="language-sh">cd hh-homelab
-ls -l media/compose.yaml media/.env.example homeassistant/compose.yaml homeassistant/.env.example
-docker compose version
+<p>Продолжайте только после успешного получения выбранного выпуска. Для изучения ещё не выпущенных изменений используйте отдельную копию проверенного коммита. Сверьте его полный идентификатор через <code>git rev-parse HEAD</code> из корня этой копии. Не переключайте ветку на действующем сервере ради пробы.</p>
+<p>Перейдите в новый каталог. Для архива замените имя на имя распакованной папки с README. Здесь и далее это корень проекта. В выводе должны быть четыре файла. Открывайте <code>docs/index.html</code> из той же папки.</p>
+<pre><code class="language-sh">cd hh-homelab &amp;&amp; ls -l media/compose.yaml media/.env.example homeassistant/compose.yaml homeassistant/.env.example
 </code></pre>
-<p>Ожидаются четыре файла и версия Compose. Если видите вложенный каталог с именем выпуска, перейдите в него и повторите проверку. При импорте через интерфейс NAS проверьте рабочий каталог каждого проекта. Для уведомлений нужен <code>../slack/notifier</code>, для сборки бота — <code>../slack/cinema</code> относительно <code>media</code>. При ошибке версии оставьте действующую установку на месте и распакуйте правильный выпуск в отдельный каталог.</p>
+<h3 id="podman-version">Linux с Podman</h3>
+<p>Здесь нужен <a href="podman.html#linux">Podman с systemd</a>. Для HA используйте клон Git, поскольку <code>git archive</code> читает сохранённое дерево HEAD. Обычный ZIP не содержит истории Git. Проверьте из корня клона наличие генератора, PyYAML и конфигурации в коммите. Если какого-то файла нет, остановитесь и проверьте редакцию.</p>
+<pre><code class="language-sh">git cat-file -e HEAD:homeassistant/config/configuration.yaml &amp;&amp; python3 scripts/render_quadlet.py --help
+</code></pre>
+<p>Генератор читает <code>media/.env.example</code> и манифесты репозитория. Пользовательский файл <code>.env</code> здесь не применяется. Перейдите к <a href="podman-media.html#state">локальным данным медиастека</a> или <a href="podman-homeassistant.html#standalone">учётной записи HA</a>.</p>
+<h3 id="compose-version">NAS или ВМ с Docker Compose</h3>
+<p>В терминале узла проверьте версию плагина. Если Docker требует повышенных прав, используйте согласованный для платформы способ. В варианте TrueNAS Apps выполняйте подготовку YAML на <a href="truenas-media.html#render">отдельной машине с Compose</a>.</p>
+<pre><code class="language-sh">docker compose version
+</code></pre>
+<p>При импорте через интерфейс NAS проверьте рабочий каталог каждого проекта. Для уведомлений нужен <code>../slack/notifier</code>, для сборки бота — <code>../slack/cinema</code> относительно <code>media</code>. Сначала сверьте <a href="#recovery">рабочие данные</a>. Для новой установки переходите к <a href="#storage">папкам медиатеки</a> или <a href="#access">правам HA</a>.</p>
+</section>
+<section id="recovery">
+<h2>Как сохранить рабочую установку</h2>
+<p class="note"><strong>Перед обновлением, переносом или повторной установкой.</strong> Чистый вывод Git не означает, что каталог пуст. В исходной схеме Compose рабочие файлы могут лежать рядом с кодом и попадать под <code>.gitignore</code>. Не удаляйте каталог проекта и не выполняйте <a href="https://git-scm.com/docs/git-clean">очистку Git с удалением игнорируемых файлов</a>. Для эксперимента возьмите отдельный клон. До проверки путей не запускайте из него сервисы.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Где искать</th><th>Что сохранить отдельно от кода</th><th>Как проверить</th></tr></thead>
+<tbody>
+<tr><th scope="row">Оба проекта Compose</th><td>Файлы <code>.env</code>, локальные переопределения YAML, пути, имена проектов, версии образов, UID, GID и ACL</td><td>Сопоставьте имена переменных с образцами и сверьте монтирования. Не выводите секреты в общий журнал.</td></tr>
+<tr><th scope="row">Медиастек</th><td><code>media/config</code> целиком, включая базы приложений, состояние загрузчика, очередь Slack и секреты HH Cinema. Отдельно учтите <code>MEDIA_ROOT</code> и содержимое watch, если оно используется.</td><td>Сверьте число записей и доступ к контрольному видео. Для раздач и библиотеки проверьте сохранность жёстких ссылок и запас места.</td></tr>
+<tr><th scope="row">Home Assistant</th><td><code>homeassistant/config</code> вместе с <code>.storage</code>, историей, профилями, секретами, ресурсами и сторонними компонентами. Для ADB отдельно сохраните том ключей, по умолчанию <code>hh-adb_keys</code>.</td><td>Нужны прежний владелец, интеграции и панели. Новый мастер при восстановлении означает, что нужно проверить путь к конфигурации.</td></tr>
+<tr><th scope="row">Podman</th><td>Локальные данные в <code>/srv/hh-state</code>, системные и пользовательские файлы Quadlet, настройки и закрытые реквизиты подключения тома. Файлы NAS учитываются отдельно.</td><td>Проверьте владельцев, доступ из пользовательской службы и источник сетевого тома до разрешения записи.</td></tr>
+</tbody></table></div>
+<ol>
+<li>Определите фактические тома и каталоги на узле. Зафиксируйте прежнюю версию. Новые файлы конфигурации не должны подменить действующие.</li>
+<li>Используйте штатный экспорт приложения или согласуйте остановку процессов записи перед копированием. Для живой SQLite недостаточно копии одного файла базы. Храните согласованную копию в закрытом месте вне рабочей папки с сохранением прав и скрытых файлов.</li>
+<li>Проверьте восстановление на отдельном узле или в изолированной ВМ. До запуска отключите доступ к боевым томам, устройствам и внешним сервисам. Копии очереди и бота могут повторно отправить сообщения или обработать события. Для проверки чтения используйте отдельный образец видео.</li>
+<li>При ошибке остановите новую версию. Восстановите совместимые образы и состояние одной даты, особенно после обновления схемы базы. Запускайте только один экземпляр с правом записи. Сверьте вход, контрольный файл и датчики до возобновления обработки.</li>
+</ol>
+<p>Для первой установки достаточно заранее определить расположение данных и порядок восстановления. Перед реальным переходом используйте <a href="homeassistant.html#upgrade">правила обновления HA</a> и раздел восстановления своей платформы.</p>
 </section>
 <section id="storage">
 <h2>Каталоги и запас места</h2>
@@ -156,16 +192,31 @@ ls -la "$MEDIA_ROOT"
 </ul>
 <p>Откройте <a href="overview.html#ports">таблицу TCP и UDP</a>. На Linux с установленной утилитой <code>ss</code> выполните <code>ss -lntu</code>. Сопоставьте адрес, порт и протокол с уже занятыми. На NAS дополнительно проверьте опубликованные порты в менеджере контейнеров. При совпадении выясните владельца порта до запуска.</p>
 <p>Например, при смене внешнего порта Sonarr с 8989 на 8990 браузер будет использовать 8990. Внутри сети <code>media</code> остаётся <code>sonarr:8989</code>. В <code>homeassistant/config/packages/monitoring.yaml</code> потребуется заменить адрес цели на <code>http://media-nas:8990/ping</code>. Сверьте также ссылки в панели и адреса интеграций. Иначе приложение может работать при красном индикаторе.</p>
+<h3 id="port-changes">Если стандартный порт занят</h3>
+<p>Сначала установите, какой процесс его использует. Не останавливайте неизвестную службу. Проверьте <a href="overview.html#ports">таблицу портов</a> и схему сети. Значения из <code>.env</code> действуют при разборе Compose. Приложения и интеграции могут хранить прежние адреса.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Изменение</th><th>Что проверить вместе с ним</th></tr></thead>
+<tbody>
+<tr><th scope="row">Порт веб-интерфейса в media/.env</th><td>Укажите новый порт в браузере и датчике <code>homeassistant/config/packages/monitoring.yaml</code>. Например, при <code>RADARR_PORT=7879</code> проверка с хоста идёт на <code>media-nas:7879</code>, а Seerr и Prowlarr внутри сети по-прежнему используют <code>radarr:7878</code>.</td></tr>
+<tr><th scope="row">JELLYFIN_PORT</th><td>Сверьте также клиенты ТВ, адреса в <code>packages/media_tv.yaml</code> и <code>config/bin/jellyfin_resume.py</code>. В этих файлах задан <code>media-nas:8096</code>. Для штатного кинотеатра предпочтительно сохранить 8096. У бота в контейнерной сети остаётся <code>jellyfin:8096</code>.</td></tr>
+<tr><th scope="row">SLACK_PORT</th><td>На одном узле проверьте <code>slack_webhook_url</code> в secrets.yaml и опрос <code>127.0.0.1:8796/health</code> в <code>packages/slack.yaml</code>. Внутри сети остаётся <code>slack-notifier:8796</code>. При разделении узлов петлевой адрес ведёт на текущий узел.</td></tr>
+<tr><th scope="row">DOCKERPROXY_PORT</th><td>Для HA в Compose адрес передаётся через <code>DOCKER_PROXY_URL</code>. Сохраните привязку к 127.0.0.1 и проверьте показания после пересоздания затронутых сервисов. В Podman этот прокси не требуется.</td></tr>
+<tr><th scope="row">Торренты и обнаружение</th><td>У <code>QBITTORRENT_TORRENT_PORT</code> меняются обе стороны публикации TCP и UDP. Для автоматического обнаружения Jellyfin оставьте стандартный 7359/UDP. Если он занят, подключайтесь вручную после устранения конфликта публикации.</td></tr>
+</tbody></table></div>
+<p>Повторите <a href="#verify">проверку конфигурации</a> и проверьте доступ отдельно из клиента, сети контейнеров и HA. Сохраните локальные изменения вне Git перед следующим обновлением. Для Quadlet сверьте сгенерированные PublishPort до установки модулей.</p>
 </section>
 <section id="environment">
 <h2>Переменные и секреты</h2>
+<p>Для Docker Compose создавайте каждый файл один раз. Если уже подготовили его здесь, пропустите повторное создание в главе платформы. На QNAP и TerraMaster можно сразу использовать блоки своей платформы. Если нашли ссылку или неожиданный тип файла, остановитесь и сверьте путь. Для Podman перейдите к <a href="#podman-version">требованиям Quadlet</a>.</p>
 <p>Выполняйте нужные блоки из корня <strong>новой</strong> копии проекта. Они создают только отсутствующие файлы с закрытыми для группы и остальных правами. Существующие файлы оставляют как есть. Для рабочего сервера сначала сохраните отдельную защищённую копию старых значений.</p>
 <h3 id="media-env">Медиастек</h3>
 <pre><code class="language-sh">(
   set -eu
   umask 077
   cd media
+  test ! -L .env
   test -e .env || cp -n .env.example .env
+  test -f .env
   ls -l .env
 )
 </code></pre>
@@ -175,8 +226,12 @@ ls -la "$MEDIA_ROOT"
   set -eu
   umask 077
   cd homeassistant
+  test ! -L .env
   test -e .env || cp -n .env.example .env
+  test -f .env
+  test ! -L config/secrets.yaml
   test -e config/secrets.yaml || cp -n config/secrets.yaml.example config/secrets.yaml
+  test -f config/secrets.yaml
   ls -l .env config/secrets.yaml
 )
 </code></pre>
@@ -205,6 +260,7 @@ ls -la "$MEDIA_ROOT"
 </section>
 <section id="verify">
 <h2>Проверка без запуска</h2>
+<p>Эти команды относятся к Docker Compose. Они разбирают конфигурацию без запуска. Проверка не требует вывода итогового YAML с подставленными значениями. На мини-ПК используйте режим <code>--dryrun</code> из инструкций <a href="podman-media.html#library">медиастека</a> или <a href="podman-homeassistant.html#start">HA</a>.</p>
 <p>Из корня проекта выполните только блоки выбранных приложений. При совместной установке складывайте количество строк от двух проектов. В чистом терминале без заданного <code>COMPOSE_PROFILES</code> первый блок должен показать семь имён, второй — два.</p>
 <pre><code class="language-sh">(cd media &amp;&amp; docker compose config -q &amp;&amp; docker compose config --services)
 </code></pre>

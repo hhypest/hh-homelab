@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
+<a class="skip" href="#article">Перейти к содержанию</a>
 <header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
 <div class="layout">
 <aside><nav aria-label="Справочник">
@@ -38,7 +39,7 @@
 </nav></aside>
 <main>
 <div class="eyebrow">Установка · Linux и Podman</div>
-<h1>Home Assistant на Podman</h1>
+<h1 id="article" tabindex="-1">Home Assistant на Podman</h1>
 <p class="lead">Запустите домашнюю автоматизацию под отдельным пользователем. Храните настройки локально и проверяйте работу дома при недоступном NAS.</p>
 <p class="note"><strong>Границы проверки.</strong> Примеры рассчитаны на Ubuntu Server 26.04 LTS. Проверка генерации модулей не подтверждает работу приложений и сетевого тома на конкретном оборудовании.</p>
 <div class="grid">
@@ -68,6 +69,7 @@ loginctl show-user hhhome -p Linger
 </section>
 <section id="files">
 <h2>Копирование конфигурации из выпуска</h2>
+<p>Нужен <a href="prepare.html#source">клон Git с генератором Quadlet</a>. Перед созданием каталогов выполните <code>git cat-file -e HEAD:homeassistant/config/configuration.yaml</code> из его корня. Если команда завершилась ошибкой, проверьте каталог и редакцию проекта.</p>
 <p>Выполните из корня проверенного выпуска в Bash под администратором. Команды рассчитаны на пустое место для нового дома. Git передаст только файлы выбранного коммита. Если уже есть настроенный дом, сохраните его состояние и откройте <a href="#restore">раздел восстановления</a>. Замените учебный адрес 192.0.2.20 адресом мини-ПК.</p>
 <pre><code class="language-sh">(
   set -euo pipefail

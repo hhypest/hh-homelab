@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
+<a class="skip" href="#article">Перейти к содержанию</a>
 <header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
 <div class="layout">
 <aside><nav aria-label="Справочник">
@@ -36,7 +37,7 @@
 </nav></aside>
 <main>
 <div class="eyebrow">Настройка приложений</div>
-<h1>Загрузка и импорт</h1>
+<h1 id="article" tabindex="-1">Загрузка и импорт</h1>
 <p class="lead">Свяжите qBittorrent, Radarr, Sonarr и Prowlarr. Сначала проверьте пути и одну запись вручную. Автоматический поиск включайте после проверки источников и правил отбора.</p>
 <nav aria-label="На странице">
 <a href="#connections">Куда подключаться</a>
@@ -124,7 +125,7 @@
 <section id="naming">
 <h2>Новые серии и поиск после одобрения</h2>
 <p>После сверки библиотеки в Sonarr откройте Settings → Media Management → Show Advanced и включите Rename Episodes. Для Standard и Anime используйте первую строку, для Daily вторую, для Season Folder Format третью.</p>
-<pre><code>{Series TitleYear} - S{season:00}E{episode:00} - {Episode Title} [{Quality Full}]{-Release Group}
+<pre><code class="language-text">{Series TitleYear} - S{season:00}E{episode:00} - {Episode Title} [{Quality Full}]{-Release Group}
 {Series TitleYear} - S{season:00}E{episode:00} - {Air-Date} - {Episode Title} [{Quality Full}]{-Release Group}
 Season {season:00}</code></pre>
 <p>В предпросмотре сверьте год, <code>S01E01</code>, диапазон <code>S01E01-E03</code> и <code>Season 01</code>. Проверьте формат нескольких эпизодов отдельно. Не запускайте массовое переименование. При пополнении старого сезона учитывайте разницу между <code>Season 1</code> и <code>Season 01</code>. Для новых сериалов включите Season Folders в Seerr.</p>
