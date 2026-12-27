@@ -24,6 +24,9 @@
 <a href="truenas.html">TrueNAS</a>
 <strong>Сервисы</strong>
 <a href="media-stack.html">Медиатека</a>
+<a href="jellyfin.html">Просмотр в Jellyfin</a>
+<a href="downloads.html">Загрузка и импорт</a>
+<a href="seerr.html">Заявки в Seerr</a>
 <a href="homeassistant.html">Home Assistant</a>
 <a aria-current="page" href="slack.html">Slack</a>
 <strong>Эксплуатация</strong>
@@ -37,6 +40,7 @@
 <p class="lead">У приложений свои ключи источников. Очередь объединяет повторные события, а Home Assistant может отправить аварийное сообщение при отказе очереди.</p>
 
 <nav aria-label="На странице">
+<a href="#start">Выбор приложения и первая проверка</a>
 <a href="#channels">Назначение каналов</a>
 <a href="#queue">Очередь на NAS</a>
 <a href="#sources">Адреса источников</a>
@@ -50,6 +54,27 @@
 <a href="#cinema-orders">Заявки из Slack</a>
 <a href="#delivery">Доставка и переход с 1.3.0</a>
 </nav>
+<section id="start">
+<h2>Выбор приложения и первая проверка</h2>
+<p>Для уведомлений и личного диалога в проекте есть два независимых приложения. Если нужен только один вариант, второй можно пропустить. При подключении к действующему мониторингу заранее сверьте <a href="prepare.html#profiles">ожидаемые контейнеры</a>.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Задача</th><th>Манифест</th><th>Права бота в Slack</th></tr></thead>
+<tbody>
+<tr><th scope="row">Сообщения в каналы · HH Homelab</th><td><code>slack/app-manifest.yaml</code></td><td><code>incoming-webhook</code></td></tr>
+<tr><th scope="row">Личный диалог · HH Cinema</th><td><code>slack/cinema/app-manifest.yaml</code></td><td><code>im:history</code> и <code>chat:write</code></td></tr>
+</tbody></table></div>
+<p>Для HH Cinema нужен также отдельный токен приложения с <code>connections:write</code>. <a href="https://docs.slack.dev/apis/events-api/using-socket-mode/">Socket Mode</a> устанавливает исходящее соединение. Уведомления используют <a href="https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/">входящие вебхуки Slack</a>. Ни для одного варианта не нужен входящий порт из интернета.</p>
+<h3>Если нужны сообщения в каналах</h3>
+<ol>
+<li>Выберите рабочее пространство, создайте <a href="#channels">каналы</a> и приложение для уведомлений. Добавьте по одному вебхуку на канал. При выдаче доступа проверьте название канала. Для закрытого канала сначала вступите в него. Сохраните соответствие адресов и каналов в менеджере паролей.</li>
+<li>Настройте <a href="#queue">очередь</a>. Вводите каждый адрес только в запрос своего канала. Если файл уже существует, сначала сохраните его закрытую копию. При замене вебхука сохраните действующие ключи источников и очередь.</li>
+<li>Проверьте локальный /health, затем добавьте один <a href="#sources">источник</a>, например Radarr. В его форме Test отправляет реальное событие. Используйте согласованный канал. Сверьте доставку в Slack и время сообщения до подключения остальных сервисов. Исправный /health сам по себе не подтверждает доставку.</li>
+<li>Если сообщение не пришло, проверьте адрес обработчика из сети источника, имя и ключ источника, режим фильтрации и <a href="#delivery">ответ Slack в журнале</a>. При ошибке канала замените только соответствующий вебхук. Не пересылайте ссылки с ключами. Проверка повторяющихся номеров серий <a href="#episodes">подключается отдельно</a>.</li>
+</ol>
+<h3>Если нужен личный помощник</h3>
+<p>Пройдите <a href="#cinema">диагностику</a>, <a href="#cinema-app">регистрацию</a> и <a href="#cinema-socket">подключение</a>. Сначала получите ответ на ping в личном диалоге владельца. Затем подключите <a href="#cinema-search">поиск с нулевыми правами Seerr</a> и <a href="#cinema-library">сверку с профилем Jellyfin без воспроизведения</a>. Проверьте имеющийся фильм и отсутствующий. Неизвестный статус требует уточнения. После <a href="seerr.html#trial">проверки цепочки в Seerr</a> при необходимости разрешите <a href="#cinema-orders">заявки</a>. Для пробного запроса остановитесь на «Отмена». Уведомление о готовности в #media требует приложения для каналов.</p>
+<p class="note">Команды Docker Compose ниже относятся к установке из каталога media. На мини-ПК используйте <a href="podman-media.html#slack">дополнения Quadlet</a>. Создавайте закрытые файлы в соответствующих каталогах состояния на SSD и не запускайте параллельный экземпляр через Compose. При вводе через getpass нужен интерактивный терминал. Если ввод отображается открыто, прервите его.</p>
+</section>
 <section id="channels">
 <h2>Назначение каналов</h2>
 
@@ -58,7 +83,7 @@
 <tr><td>#media</td><td>Заявки и обращения Seerr, загрузки, импорт, просмотр</td></tr>
 <tr><td>#monitoring</td><td>Ошибки, восстановление, Prowlarr, состояние NAS и сводка в 09:00</td></tr>
 <tr><td>#security</td><td>Ошибки входа и блокировки пользователей Jellyfin</td></tr></tbody></table></div></div>
-<p>Создайте три закрытых канала. На <a href="https://api.slack.com/apps">странице приложений</a> выберите Create New App → Paste a manifest и вставьте <code>slack/app-manifest.yaml</code>. Требуется только incoming-webhook. Для каждого канала добавьте отдельный адрес через Incoming Webhooks → Add New Webhook. Участники канала увидят имена зрителей и название контента. Для пробных карточек используйте отдельный тестовый канал и вымышленные данные.</p>
+<p>Создайте три закрытых канала. На <a href="https://api.slack.com/apps">странице приложений</a> выберите Create New App → Paste a manifest и вставьте <code>slack/app-manifest.yaml</code>. Требуется только incoming-webhook. Для каждого канала добавьте отдельный адрес через Incoming Webhooks → Add New Webhook. Участники канала увидят имена зрителей и название контента. Для пробных карточек используйте отдельный тестовый канал и вымышленные данные. Для новой установки не требуется переход со старой системы уведомлений.</p>
 
 </section>
 <section id="queue">
@@ -70,7 +95,7 @@
 # В существующий .env добавьте SLACK_PORT=8796 и COMPOSE_PROFILES=slack
 docker compose --profile slack up -d --no-deps slack-notifier
 curl -f http://127.0.0.1:8796/health</code></pre></div>
-<p>HTTP 200 означает, что процесс и его отправитель работают. Для проверки внешней доставки используйте Test в приложении и проверьте соответствующий канал. Порт опубликован только на loopback. Контейнеру не требуется Docker Socket или доступ к видео.</p>
+<p>HTTP 200 показывает, что обработчик отвечает и поток отправки жив. Это не гарантирует, что очередь продвигается. Для проверки внешней доставки используйте Test в приложении и проверьте соответствующий канал. Порт опубликован только на loopback. Контейнеру не требуется Docker Socket или доступ к видео.</p>
 </section>
 <section id="sources">
 <h2>Адреса источников</h2>
@@ -81,7 +106,7 @@ curl -f http://127.0.0.1:8796/health</code></pre></div>
 <tr><td>prowlarr</td><td>Settings → Connect → Webhook, POST. Включите обе проверки здоровья и обновление. Grab по умолчанию выключен.</td></tr>
 <tr><td>seerr</td><td>Settings → Notifications → Webhook. Используйте slack/payloads/seerr.json. Включите все события заявок и обращений.</td></tr>
 <tr><td>jellyfin</td><td>Установите Webhook из официального каталога. Когда нет просмотров, перезапустите Jellyfin. Добавьте Generic Destination с шаблоном slack/payloads/jellyfin.handlebars и Content-Type application/json. Выберите ItemAdded, PlaybackStart, AuthenticationFailure, UserLockedOut и PluginInstalled. В интерфейсе плагина вставьте исходный текст шаблона. При настройке через API плагина Webhook 22 поле Template должно содержать этот текст в UTF-8, закодированный в Base64.</td></tr>
-<tr><td>homeassistant</td><td>В secrets.yaml задайте slack_webhook_url с адресом http://127.0.0.1:8796/homeassistant/КЛЮЧ и slack_emergency_url с прямым вебхуком #monitoring. После перезагрузки вызовите script.slack_report. Отдельная автоматизация обходит очередь при её отказе дольше трёх минут.</td></tr></tbody></table></div></div>
+<tr><td>homeassistant</td><td>В схеме с HA в сети хоста и обработчиком на том же узле в secrets.yaml задайте slack_webhook_url с адресом http://127.0.0.1:8796/homeassistant/КЛЮЧ и slack_emergency_url с прямым вебхуком #monitoring. После перезагрузки вызовите script.slack_report. Отдельная автоматизация обходит очередь при её отказе дольше трёх минут.</td></tr></tbody></table></div></div>
 </section>
 <section id="episodes">
 <h2>Ошибки нумерации серий в Jellyfin</h2>

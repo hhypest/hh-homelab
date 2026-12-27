@@ -26,6 +26,9 @@
 <a href="truenas.html">TrueNAS</a>
 <strong>Сервисы</strong>
 <a href="media-stack.html">Медиатека</a>
+<a href="jellyfin.html">Просмотр в Jellyfin</a>
+<a href="downloads.html">Загрузка и импорт</a>
+<a href="seerr.html">Заявки в Seerr</a>
 <a href="homeassistant.html">Home Assistant</a>
 <a href="slack.html">Slack</a>
 <strong>Эксплуатация</strong>
@@ -103,6 +106,7 @@ sudo docker compose ps -a
 </section>
 <section id="play">
 <h2>Что делает сервер при просмотре</h2>
+<p>После запуска откройте <a href="jellyfin.html">первый вход и просмотр в Jellyfin</a>. Для полного стека продолжите с <a href="downloads.html">настройкой загрузок</a> и <a href="seerr.html">одобрением заявки в Seerr</a>.</p>
 <p>Первую проверку проведите без ускорения. На обычном клиенте запустите знакомый файл в исходном качестве с совместимой дорожкой и без субтитров. В панели администратора Jellyfin откройте сведения о текущем воспроизведении. Запишите режим и загрузку CPU в DSM.</p>
 <p><strong>Direct Play</strong> означает передачу исходного файла. Если обычные фильмы идут плавно, GPU можно пропустить. При смене контейнера или преобразовании только звука видеокодер может не использоваться. При перекодировании видео посмотрите причину, затем повторите тест с привычными субтитрами. Сравните <a href="https://jellyfin.org/docs/general/clients/codec-support/">поддержку кодеков клиентом</a> и <a href="https://jellyfin.org/docs/general/server/transcoding/">режимы воспроизведения</a>.</p>
 </section>

@@ -26,6 +26,9 @@
 <a href="truenas.html">TrueNAS</a>
 <strong>Сервисы</strong>
 <a href="media-stack.html">Медиатека</a>
+<a href="jellyfin.html">Просмотр в Jellyfin</a>
+<a href="downloads.html">Загрузка и импорт</a>
+<a href="seerr.html">Заявки в Seerr</a>
 <a href="homeassistant.html">Home Assistant</a>
 <a href="slack.html">Slack</a>
 <strong>Эксплуатация</strong>
@@ -89,6 +92,7 @@ cp -n secrets.yaml.example secrets.yaml
 </section>
 <section id="start">
 <h2>Проверка Quadlet и первый вход</h2>
+<p>После запуска пройдите <a href="homeassistant.html#owner">первый вход владельца и проверку одного датчика</a>. Затем вернитесь к особенностям этой платформы.</p>
 <p>Из-под hhhome проверьте файл до установки. В выводе ожидается hh-homeassistant.service. У него нет монтирования /srv/media-data и секции публикации портов. Проверьте отсутствие одноимённого контейнера и существующей службы. Устанавливайте только после успешной проверки.</p>
 <pre><code class="language-sh">cd /srv/hh-state/homeassistant
 grep '^  # packages: !include_dir_merge_named profiles$' config/configuration.yaml

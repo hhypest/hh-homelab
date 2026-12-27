@@ -26,6 +26,9 @@
 <a href="truenas.html">TrueNAS</a>
 <strong>Сервисы</strong>
 <a href="media-stack.html">Медиатека</a>
+<a href="jellyfin.html">Просмотр в Jellyfin</a>
+<a href="downloads.html">Загрузка и импорт</a>
+<a href="seerr.html">Заявки в Seerr</a>
 <a href="homeassistant.html">Home Assistant</a>
 <a href="slack.html">Slack</a>
 <strong>Эксплуатация</strong>
@@ -89,6 +92,7 @@ sudo docker compose ps -a
 </section>
 <section id="owner">
 <h2>Владелец и проверка запуска</h2>
+<p>После запуска пройдите <a href="homeassistant.html#owner">первый вход владельца и проверку одного датчика</a>. Затем вернитесь к особенностям этой платформы.</p>
 <p>Первый запуск может занять несколько минут. Дождитесь <code>healthy</code> в Container Manager. На NAS можно отдельно проверить веб-интерфейс и конфигурацию.</p>
 <pre><code class="language-sh">curl -sS --max-time 5 -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8123/manifest.json
 sudo docker compose exec -T homeassistant python -m homeassistant --script check_config -c /config

@@ -26,6 +26,9 @@
 <a href="truenas.html">TrueNAS</a>
 <strong>Сервисы</strong>
 <a href="media-stack.html">Медиатека</a>
+<a href="jellyfin.html">Просмотр в Jellyfin</a>
+<a href="downloads.html">Загрузка и импорт</a>
+<a href="seerr.html">Заявки в Seerr</a>
 <a href="homeassistant.html">Home Assistant</a>
 <a href="slack.html">Slack</a>
 <strong>Эксплуатация</strong>
@@ -112,6 +115,7 @@ sudo docker compose ps -a
 </section>
 <section id="owner">
 <h2>Проверка и создание дома</h2>
+<p>После запуска пройдите <a href="homeassistant.html#owner">первый вход владельца и проверку одного датчика</a>. Затем вернитесь к особенностям этой платформы.</p>
 <p>Дождитесь первого запуска по журналу Containers. Из оболочки NAS проверьте режим сети, подключение файлов и HTTP. В команде проверки конфигурации используется имя работающего контейнера.</p>
 <pre><code class="language-sh">sudo docker inspect --format '{{.HostConfig.NetworkMode}}' homeassistant
 sudo docker inspect --format '{{range .Mounts}}{{println .Source .Destination .RW}}{{end}}' homeassistant

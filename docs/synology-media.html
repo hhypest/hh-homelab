@@ -26,6 +26,9 @@
 <a href="truenas.html">TrueNAS</a>
 <strong>Сервисы</strong>
 <a href="media-stack.html">Медиатека</a>
+<a href="jellyfin.html">Просмотр в Jellyfin</a>
+<a href="downloads.html">Загрузка и импорт</a>
+<a href="seerr.html">Заявки в Seerr</a>
 <a href="homeassistant.html">Home Assistant</a>
 <a href="slack.html">Slack</a>
 <strong>Эксплуатация</strong>
@@ -124,14 +127,15 @@ sudo docker compose exec -T sonarr ls -ld /data/torrents/tv /data/media/tv
 </section>
 <section id="import">
 <h2>Первый файл в Jellyfin</h2>
+<p>После запуска откройте <a href="jellyfin.html">первый вход и просмотр в Jellyfin</a>. Для полного стека продолжите с <a href="downloads.html">настройкой загрузок</a> и <a href="seerr.html">одобрением заявки в Seerr</a>.</p>
 <ol>
 <li>Откройте в браузере <code>http://адрес-NAS:8096</code>. Задайте язык, создайте администратора Jellyfin и отдельный профиль просмотра. Для локальной установки оставьте удалённый доступ выключенным. Создайте типы библиотек «Фильмы» и «Сериалы» с путями <code>/data/media/movies</code> и <code>/data/media/tv</code>.</li>
 <li>На пустой установке положите собственный тестовый файл в отдельную папку фильма через File Station. На существующей библиотеке сравните год, названия, сезоны и количество серий. Проверьте воспроизведение, звук и остановку на клиенте.</li>
 <li>Откройте интерфейсы qBittorrent на 9080, Prowlarr на 9696, Radarr на 7878 и Sonarr на 8989. Настройте уникальные пароли. В загрузчике задайте временную папку <code>/data/torrents/incomplete</code>, категории movies и tv с каталогами <code>/data/torrents/movies</code> и <code>/data/torrents/tv</code>.</li>
-<li>После сверки разрешите запись группе медиаприложений в целевые папки. В Radarr и Sonarr задайте соответствующие корни готовых видео. В Settings → Download Clients добавьте qBittorrent по имени <code>qbittorrent</code> на 9080, укажите категорию и проверьте Test. Для импорта имеющихся файлов используйте <a href="media-stack.html#import">Library Import без автопоиска и замены</a>.</li>
-<li>В Prowlarr добавьте Radarr и Sonarr через Settings → Apps с их API-ключами. В Seerr на 5055 подключите Jellyfin и оба менеджера. Используйте <a href="media-stack.html#addresses">внутренние адреса</a> в сети media. Для первой проверки сохраните ручное одобрение. <a href="media-stack.html#requests">Порядок связки и проверки заявок</a>.</li>
+<li>После сверки разрешите запись группе медиаприложений в целевые папки. В Radarr и Sonarr задайте соответствующие корни готовых видео. В Settings → Download Clients добавьте qBittorrent по имени <code>qbittorrent</code> на 9080, укажите категорию и проверьте Test. Для импорта имеющихся файлов используйте <a href="downloads.html#import">Library Import без автопоиска и замены</a>.</li>
+<li>В Prowlarr добавьте Radarr и Sonarr через Settings → Apps с их API-ключами. В Seerr на 5055 подключите Jellyfin и оба менеджера. Используйте <a href="media-stack.html#addresses">внутренние адреса</a> в сети media. Для первой проверки сохраните ручное одобрение. <a href="seerr.html">Порядок связки и проверки заявок</a>.</li>
 </ol>
-<p>Если названия или номера повторяются, прервите массовый импорт и проверьте <a href="media-stack.html#downloads">нумерацию новых файлов</a>. Успешный результат — нужный файл воспроизводится, у менеджера правильный путь и загрузчик видит исходный файл.</p>
+<p>Если названия или номера повторяются, прервите массовый импорт и проверьте <a href="downloads.html#naming">нумерацию новых файлов</a>. Успешный результат — нужный файл воспроизводится, у менеджера правильный путь и загрузчик видит исходный файл.</p>
 </section>
 <section id="profiles">
 <h2>Уведомления и HH Cinema</h2>

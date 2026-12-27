@@ -26,6 +26,9 @@
 <a href="truenas.html">TrueNAS</a>
 <strong>Сервисы</strong>
 <a href="media-stack.html">Медиатека</a>
+<a href="jellyfin.html">Просмотр в Jellyfin</a>
+<a href="downloads.html">Загрузка и импорт</a>
+<a href="seerr.html">Заявки в Seerr</a>
 <a href="homeassistant.html">Home Assistant</a>
 <a href="slack.html">Slack</a>
 <strong>Эксплуатация</strong>
@@ -114,6 +117,7 @@ sudo docker compose ps -a
 </section>
 <section id="owner">
 <h2>Вход и проверка сети</h2>
+<p>После запуска пройдите <a href="homeassistant.html#owner">первый вход владельца и проверку одного датчика</a>. Затем вернитесь к особенностям этой платформы.</p>
 <p>Дождитесь первого запуска в разделе контейнеров. Через SSH с TNAS сверьте сеть, источники подключений и ответ HA. При отсутствии curl проверьте manifest.json с домашнего ПК по адресу NAS.</p>
 <pre><code class="language-sh">sudo docker inspect --format '{{.HostConfig.NetworkMode}}' homeassistant
 sudo docker inspect --format '{{range .Mounts}}{{println .Source .Destination .RW}}{{end}}' homeassistant

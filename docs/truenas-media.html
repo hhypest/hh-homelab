@@ -26,6 +26,9 @@
 <a href="truenas-homeassistant.html">Home Assistant на TrueNAS</a>
 <strong>Сервисы</strong>
 <a href="media-stack.html">Медиатека</a>
+<a href="jellyfin.html">Просмотр в Jellyfin</a>
+<a href="downloads.html">Загрузка и импорт</a>
+<a href="seerr.html">Заявки в Seerr</a>
 <a href="homeassistant.html">Home Assistant</a>
 <a href="slack.html">Slack</a>
 <strong>Эксплуатация</strong>
@@ -150,6 +153,7 @@ sudo docker compose ps -a
 </section>
 <section id="verify">
 <h2>Проверка приложений и импорта</h2>
+<p>После запуска откройте <a href="jellyfin.html">первый вход и просмотр в Jellyfin</a>. Для полного стека продолжите с <a href="downloads.html">настройкой загрузок</a> и <a href="seerr.html">одобрением заявки в Seerr</a>.</p>
 <p>Для обоих способов используйте адрес узла приложений. На странице <a href="media-stack.html#addresses">внутренних адресов</a> сверьте порты. Сразу смените временный пароль администратора qBittorrent из локального журнала. Установите пароли остальных сервисов. Не публикуйте журналы и ключи.</p>
 <ol>
 <li>Проверьте qBittorrent на 9080, Prowlarr на 9696, Radarr на 7878, Sonarr на 8989, Jellyfin на 8096 и Seerr на 5055. Сервис FlareSolverr доступен внутри сети как http://flaresolverr:8191. Учитывайте свои изменения портов.</li>

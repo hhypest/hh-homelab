@@ -78,6 +78,8 @@ flowchart TB
 | Задача | Документация | Исходники |
 |---|---|---|
 | Подготовить пути, подключить фильмы и сериалы | [Медиатека](docs/media-stack.html) | [Compose](media/compose.yaml) · [Переменные](media/.env.example) |
+| Настроить приложения после установки | [Jellyfin](docs/jellyfin.html) → [Загрузка и импорт](docs/downloads.html) → [Seerr](docs/seerr.html) | [Проверка заявки](docs/seerr.html#trial) · [Причины сбоев](docs/seerr.html#trouble) |
+| Проверить первый вход и дополнительные сервисы | [Владелец и датчики HA](docs/homeassistant.html#owner) | [Уведомления и HH Cinema](docs/slack.html#start) |
 | Разместить медиатеку на сетевом томе | [Монтаж, права и отказ NAS](docs/podman.html#mount) | [Образец путей](media/.env.example) |
 | Настроить мониторинг, панель и внешний контроль | [Home Assistant](docs/homeassistant.html) | [Compose](homeassistant/compose.yaml) · [Профили](homeassistant/config/profiles/) |
 | Связать LG, Android TV и Jellyfin | [Телевизор](docs/homeassistant.html#tv) | [Пакет ТВ](homeassistant/config/packages/media_tv.yaml) · [ADB и запуск приложений](homeassistant/adb/README.md) |
@@ -109,7 +111,7 @@ Git хранит конфигурацию, исходники обработчи
 
 [Планы](docs/roadmap.html) · [Участие в проекте](CONTRIBUTING.md) · [Проверки CI](.github/workflows/validate.yml)
 
-В проверку входят линтер и 1422 теста на Python, валидация конфигурации, сущностей, ссылок и обезличивания. Для локального запуска см. [команды проекта](AGENTS.md). В CI отдельно проверяются [голосовые профили кинотеатра](docs/homeassistant.html#alice-tv) с закреплённой версией Yandex Smart Home.
+В проверку входят линтер и 1431 тест на Python, валидация конфигурации, сущностей, ссылок и обезличивания. Для локального запуска см. [команды проекта](AGENTS.md). В CI отдельно проверяются [голосовые профили кинотеатра](docs/homeassistant.html#alice-tv) с закреплённой версией Yandex Smart Home.
 
 ## Лицензия
 

@@ -26,6 +26,9 @@
 <a href="truenas.html">TrueNAS</a>
 <strong>Сервисы</strong>
 <a href="media-stack.html">Медиатека</a>
+<a href="jellyfin.html">Просмотр в Jellyfin</a>
+<a href="downloads.html">Загрузка и импорт</a>
+<a href="seerr.html">Заявки в Seerr</a>
 <a href="homeassistant.html">Home Assistant</a>
 <a href="slack.html">Slack</a>
 <strong>Эксплуатация</strong>
@@ -86,6 +89,7 @@ sudo docker compose exec -T homeassistant python -m homeassistant --script check
 </section>
 <section id="discovery">
 <h2>Обнаружение устройств</h2>
+<p>После запуска пройдите <a href="homeassistant.html#owner">первый вход владельца и проверку одного датчика</a>. Затем вернитесь к особенностям этой платформы.</p>
 <p>В профиле владельца включите расширенный режим. В «Настройки → Система → Сеть» проверьте <a href="https://www.home-assistant.io/integrations/network/">выбранный сетевой интерфейс</a>. В «Настройки → Устройства и службы» найдите одно известное устройство локальной сети. Добавьте его и сравните состояние с фактическим.</p>
 <p>Если сайт HA работает, но список пуст, проверьте сетевой мост ВМ, сегмент сети, правила DSM и прохождение mDNS и SSDP. Для интеграции с ручной настройкой попробуйте адрес устройства. Успешный вход по IP ещё не подтверждает автоматическое обнаружение. Не открывайте порт HA в интернет.</p>
 </section>

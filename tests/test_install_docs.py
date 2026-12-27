@@ -68,6 +68,41 @@ def test_install_route(platform, stack, library):
     assert ("podman.html#storage" in route.links) == (runtime == "podman" and stack != "ha")
     assert ("podman.html#ha" in route.links) == (runtime == "podman" and stack != "media")
 
+    for target in ("jellyfin.html", "downloads.html", "seerr.html#trial", "slack.html#start"):
+        assert (target in route.links) == (stack != "ha")
+    assert ("homeassistant.html#owner" in route.links) == (stack != "media")
+    assert ("jellyfin.html#episodes" in route.links) == (library == "existing")
+
+
+@pytest.mark.parametrize("platform", PLATFORMS)
+def test_platform_to_app_setup(platform):
+    for guide, target in (("media", "jellyfin.html"), ("homeassistant", "homeassistant.html#owner")):
+        body = (DOCS / f"{platform}-{guide}.html").read_text(encoding="utf-8").split("<main>")[1]
+        assert f'href="{target}"' in body
+
+
+def test_setup_connection_table():
+    """В настройках соседнего сервиса нужен порт контейнера, даже если на хосте он другой."""
+    services = yaml.safe_load((ROOT / "media/compose.yaml").read_text(encoding="utf-8"))["services"]
+    text = (DOCS / "downloads.html").read_text(encoding="utf-8")
+    table = text.split('id="connections">')[1].split("</table>")[0]
+    for name in ("radarr", "sonarr", "prowlarr", "qbittorrent", "jellyfin", "seerr"):
+        port = services[name]["ports"][0].rsplit(":", 1)[1]
+        assert port.isdecimal()
+        assert f"<code>http://{name}:{port}</code>" in table
+    for name in ("radarr", "sonarr", "qbittorrent"):
+        assert any(mount.endswith(":/data") for mount in services[name]["volumes"])
+    assert any(mount.endswith(":/data/media:ro") for mount in services["jellyfin"]["volumes"])
+
+
+@pytest.mark.parametrize("path", ["slack", "slack/cinema"])
+def test_slack_start_scopes(path):
+    manifest = yaml.safe_load((ROOT / path / "app-manifest.yaml").read_text(encoding="utf-8"))
+    start = (DOCS / "slack.html").read_text(encoding="utf-8").split('id="start">')[1].split("</section>")[0]
+    row = start.split(f"<code>{path}/app-manifest.yaml</code>")[1].split("</tr>")[0]
+    scopes = re.findall(r"<code>([a-z:-]+)</code>", row)
+    assert scopes and sorted(scopes) == sorted(manifest["oauth_config"]["scopes"]["bot"])
+
 
 def test_choices_match_routes():
     text = (DOCS / "index.html").read_text(encoding="utf-8")
