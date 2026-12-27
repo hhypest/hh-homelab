@@ -21,6 +21,7 @@ git archive HEAD:homeassistant/config | docker run --rm -i --network none \
     --tmpfs /config --entrypoint /bin/sh \
     --mount "type=bind,source=$archive,target=/alice.zip,readonly" \
     --mount "type=bind,source=$PWD/docs/tos-homeassistant.html,target=/tos.html,readonly" \
+    --mount "type=bind,source=$PWD/docs/truenas-homeassistant.html,target=/truenas.html,readonly" \
     -e HA_NAME=Test -e HA_INTERNAL_URL=http://192.0.2.1:8123 \
     -e DOCKER_PROXY_URL=http://127.0.0.1:2375 "$image" -ec '
     cd /config
@@ -45,7 +46,7 @@ EOF
     python3 -m homeassistant --script check_config --fail-on-warnings -c /config
 
     # Проверим пример со страницы на той же временной конфигурации без сети.
-    echo "HA TOS Docker sensor"
+    echo "HA TOS Docker sensor + TrueNAS SNMP"
     python3 - <<PY
 from html import unescape
 from pathlib import Path
@@ -58,7 +59,21 @@ if not sample.startswith("command_line:"):
 with Path("configuration.yaml").open("a", encoding="utf-8") as config:
     print(file=config)
     print(sample, file=config)
+guide = Path("/truenas.html").read_text(encoding="utf-8")
+section = guide.split("""<section id="snmp">""")[1].split("</section>")[0]
+sample = unescape(section.split("""<code class="language-yaml">""")[1].split("</code>")[0])
+if not sample.startswith("sensor:"):
+    raise ValueError("Нет примера датчика TrueNAS")
+with Path("configuration.yaml").open("a", encoding="utf-8") as config:
+    print(file=config)
+    print(sample, file=config)
 PY
+    cat >>secrets.yaml <<EOF
+tn_host: "192.0.2.10"
+tn_user: "example"
+tn_auth: "example-auth-only"
+tn_priv: "example-priv-only"
+EOF
     python3 -m homeassistant --script check_config --fail-on-warnings -c /config
     cp /tmp/full.yaml configuration.yaml
     cp /tmp/full-secrets.yaml secrets.yaml

@@ -11,7 +11,7 @@ from conftest import ROOT
 from jinja2 import Environment, StrictUndefined
 
 DOCS = ROOT / "docs"
-NAS_GUIDES = ("synology", "qnap", "tos", "xpenology")
+NAS_GUIDES = ("synology", "qnap", "tos", "xpenology", "truenas")
 PLATFORMS = ("synology", "qnap", "tos", "xpenology", "truenas", "podman")
 OPTIONS = (("ha", ""), *product(("media", "both"), ("new", "existing")))
 
@@ -304,3 +304,52 @@ def test_xpenology_disk_template(general, smart, expected):
     values = {"sensor.example_disk_status": general, "sensor.example_disk_smart_status": smart}
     template = Environment(undefined=StrictUndefined).from_string(unescape(block.group(1)))
     assert template.render(states=values.__getitem__).strip() == expected
+
+
+@pytest.mark.parametrize("stack", ["media", "homeassistant"])
+def test_truenas_apps_paths(stack):
+    text = (DOCS / f"truenas-{stack}.html").read_text(encoding="utf-8")
+    example = unescape(text.split('id="render"')[1].split("</section>")[0])
+    assert "--no-path-resolution" in example and "config -q" in example
+    assert "Install via YAML" in example
+    pattern, replacement = re.search(r"s\|(source: [^|]+)\|(source: [^|]+)\|g", example).groups()
+    services = yaml.safe_load((ROOT / stack / "compose.yaml").read_text(encoding="utf-8"))["services"]
+    mounts = [
+        mount.split(":")[0] for service in services.values() if not service.get("profiles")
+        for mount in service.get("volumes", []) if mount.startswith("./")
+    ]
+    assert mounts
+    for path in mounts:
+        expected = f"source: /mnt/tank/apps/hh-homelab/{stack}/{path[2:]}"
+        assert re.sub(pattern, replacement, "source: " + path) == expected
+    assert re.sub(pattern, replacement, "source: /mnt/tank/data") == "source: /mnt/tank/data"
+
+
+def test_truenas_library_first():
+    setup = (DOCS / "truenas.html").read_text(encoding="utf-8")
+    for item in ("POSIX", "NFSv4", "tank/data", "tank/apps", "tank/apps/hh-homelab/homeassistant", "25.10", "Linux"):
+        assert item in setup
+    guide = (DOCS / "truenas-media.html").read_text(encoding="utf-8")
+    assert "MEDIA_ROOT=/mnt/tank/data" in guide and "ln " in guide
+    assert "config --no-path-resolution jellyfin" in guide
+    assert "Direct Play" in guide and "NVIDIA" in guide
+    assert "findmnt" in guide and "mountpoint -q" in guide
+
+
+def test_truenas_snmp():
+    guide = (DOCS / "truenas-homeassistant.html").read_text(encoding="utf-8")
+    assert "# packages: !include_dir_merge_named profiles" in guide
+    assert "network_mode: host" in guide and "8123" in guide
+    assert "config --no-path-resolution homeassistant" in guide
+    example = guide.split('id="snmp"')[1].split("</section>")[0]
+    block = re.search(r'<code class="language-yaml">(.*?)</code>', example, re.S)
+    assert block
+    sample = unescape(block.group(1))
+    keys = re.findall(r"!secret (\w+)", sample)
+    assert set(keys) == {"tn_host", "tn_user", "tn_auth", "tn_priv"}
+    sensor, = yaml.safe_load(sample.replace("!secret ", ""))["sensor"]
+    assert sensor["platform"] == "snmp" and sensor["version"] == "3"
+    assert sensor["baseoid"] == "1.3.6.1.2.1.1.3.0"
+    assert sensor["accept_errors"] is True and "default_value" not in sensor
+    assert sensor["auth_protocol"] == "hmac-sha" and sensor["priv_protocol"] == "aes-cfb-128"
+    assert "truenas-homeassistant.html" in (ROOT / "scripts/check_ha.sh").read_text(encoding="utf-8")

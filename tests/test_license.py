@@ -142,7 +142,7 @@ def test_every_license_file_is_present():
 # с кодом — как код, и сам NOTICE вместе с CONTRIBUTING не попадал никуда.
 # Список ниже — та же карта, записанная так, чтобы её можно было сверить.
 MAP = {
-    "текст": ("docs/", "README.md", "NOTICE.md", "CONTRIBUTING.md", "CLAUDE.md"),
+    "текст": ("docs/", "README.md", "NOTICE.md", "CONTRIBUTING.md", "AGENTS.md"),
     "код": ("scripts/", "tests/", "media/", "homeassistant/", "slack/", ".github/"),
     "тексты лицензий": ("LICENSE", "LICENSES/"),
     # Про эти NOTICE говорит общими словами — «файлы настроек в корне», —

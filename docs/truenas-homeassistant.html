@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home Assistant на TrueNAS · hh-homelab</title>
+<meta name="description" content="Создайте дом, проверьте сеть и подключите первый датчик. Отдельно следите за состоянием TrueNAS и гостевой системы.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
+<div class="layout">
+<aside><nav aria-label="Справочник">
+<strong>Выбор схемы</strong>
+<a href="index.html">С чего начать</a>
+<a href="prepare.html">Подготовка</a>
+<a href="overview.html">Архитектура</a>
+<a href="portability.html">Платформы NAS</a>
+<a href="podman.html">Мини-ПК и Podman</a>
+<a href="synology.html">Synology DSM</a>
+<a href="qnap.html">QNAP</a>
+<a href="tos.html">TerraMaster TOS</a>
+<a href="xpenology.html">XPEnology</a>
+<a href="truenas.html">TrueNAS</a>
+<a href="truenas-media.html">Медиастек на TrueNAS</a>
+<a aria-current="page" href="truenas-homeassistant.html">Home Assistant на TrueNAS</a>
+<strong>Сервисы</strong>
+<a href="media-stack.html">Медиатека</a>
+<a href="homeassistant.html">Home Assistant</a>
+<a href="slack.html">Slack</a>
+<strong>Эксплуатация</strong>
+<a href="logs.html">Журналы и сбои</a>
+<a href="roadmap.html">Планы</a>
+<a href="changelog.html">История версий</a>
+</nav></aside>
+<main>
+<div class="eyebrow">Установка · TrueNAS Community Edition</div>
+<h1>Home Assistant на TrueNAS</h1>
+<p class="lead">Создайте дом, проверьте сеть и подключите первый датчик. Отдельно следите за состоянием TrueNAS и гостевой системы.</p>
+<p class="note"><strong>Границы проверки.</strong> Примеры сверены с Compose и документацией ветки 25.10. Установка в Apps и испытания в ВМ на TrueNAS ещё предстоят.</p>
+<div class="grid">
+<a class="card" href="truenas.html"><b>Подготовка TrueNAS</b><span>Пулы, права доступа, Apps и Linux-ВМ.</span><small>Открыть главу →</small></a>
+<a class="card" href="truenas-media.html"><b>Медиастек на TrueNAS</b><span>От структуры библиотеки до проверки ускорения.</span><small>Открыть главу →</small></a>
+</div>
+<nav aria-label="На странице">
+<a href="#standalone">Чистая установка с одним контейнером</a>
+<a href="#render">Apps · подготовка и загрузка YAML</a>
+<a href="#vm">Linux-ВМ · запуск исходного Compose</a>
+<a href="#owner">Первый вход и обнаружение устройств</a>
+<a href="#monitor">Что контролировать на каждом узле</a>
+<a href="#snmp">Пробный датчик TrueNAS через SNMPv3</a>
+<a href="#profile">Как адаптировать пакеты HH Home</a>
+<a href="#trouble">Если HA работает не полностью</a>
+<a href="#restore">Сохранение и восстановление дома</a>
+</nav>
+<section id="standalone">
+<h2>Чистая установка с одним контейнером</h2>
+<p>Выберите <a href="truenas.html#choice">Apps или Linux-ВМ</a>. Если устанавливаете оба проекта, сначала проверьте <a href="truenas-media.html#verify">медиастек</a>. Дом можно создать и без медиасервисов. Сетевой том для базы Home Assistant не нужен.</p>
+<ol>
+<li>В новой копии проекта <a href="prepare.html#ha-env">создайте homeassistant/.env и homeassistant/config/secrets.yaml</a> из образцов. Задайте HA_NAME, TZ, координаты, высоту и NAS_HOST. При совместной установке укажите в NAS_HOST адрес узла приложений. Оставьте DOCKERPROXY_PORT для проверки Compose, хотя прокси пока не запускается.</li>
+<li>Сохраните исходный config/configuration.yaml вне config. Только в новой установке закомментируйте подключение пакетов в секции homeassistant. Не отключайте default_config. Это оставит за пределами первого запуска автоматизации, Slack, панели и датчики DS725+.</li>
+</ol>
+<pre><code class="language-yaml">  # packages: !include_dir_merge_named profiles
+</code></pre>
+<p>В каталоге homeassistant проверьте точную строку. Если команда не показала её, исправьте отступы до запуска.</p>
+<pre><code class="language-sh">grep '^  # packages: !include_dir_merge_named profiles$' config/configuration.yaml
+ls -l .env config/secrets.yaml config/profiles/base.yaml
+</code></pre>
+<p>Сервис homeassistant получает каталог config как /config для чтения и записи, /etc/localtime только для чтения. Ограничьте доступ к файлам владельцем и процессом HA. В режиме <code>network_mode: host</code> убедитесь, что TCP 8123 свободен на выбранном узле и доступен только из доверенной сети. Не добавляйте отдельную секцию ports.</p>
+</section>
+<section id="render">
+<h2>Apps · подготовка и загрузка YAML</h2>
+<p>Перенесите весь подготовленный каталог config, включая вложенные файлы, в <code>/mnt/tank/apps/hh-homelab/homeassistant/config</code> на NAS по <a href="truenas.html#apps">инструкции для Apps</a>. Сверьте права и проверьте, что configuration.yaml лежит сразу внутри config. Секреты остаются в закрытом файле. Для действующего дома не перезаписывайте .storage.</p>
+<p>В терминале Linux или WSL на компьютере перейдите в homeassistant. Подставьте имя пула и фактический путь в обе строки с /mnt/tank. Блок готовит только один сервис.</p>
+<pre><code class="language-sh">(
+  set -eu
+  umask 077
+  grep -q '^  # packages: !include_dir_merge_named profiles$' config/configuration.yaml
+  out=$(mktemp -d)
+  docker compose -f compose.yaml --env-file .env config -q
+  docker compose -f compose.yaml --env-file .env config --no-path-resolution homeassistant &gt; "$out/input.yaml"
+  sed -e '/^name: /d' -e 's|source: \./|source: /mnt/tank/apps/hh-homelab/homeassistant/|g' "$out/input.yaml" &gt; "$out/hhhome.yaml"
+  grep -q 'source: /mnt/tank/apps/hh-homelab/homeassistant/config' "$out/hhhome.yaml"
+  if grep -E 'source: [^/]|\$\{|docker.sock|^  dockerproxy:' "$out/hhhome.yaml"; then exit 1; fi
+  docker compose -p hhhome -f "$out/hhhome.yaml" config -q
+  docker compose -p hhhome -f "$out/hhhome.yaml" config --services
+  echo "$out/hhhome.yaml"
+)
+</code></pre>
+<p>В результате должны появиться homeassistant и путь файла. Откройте hhhome.yaml и проверьте оба монтирования, адрес, режим сети и отсутствие сокета Docker. В Apps → Discover → ⋮ → Install via YAML введите hhhome. Вставьте итоговый YAML в Custom Config и нажмите Save. Дождитесь Running в Installed Applications. При отказе режима host проверьте ограничения версии Apps или перейдите к ВМ. Не запускайте второй экземпляр с тем же каталогом.</p>
+</section>
+<section id="vm">
+<h2>Linux-ВМ · запуск исходного Compose</h2>
+<p>В <a href="truenas.html#vm">подготовленном госте</a> оставьте проект и конфигурацию на его локальном диске. Выполните первый раздел прямо в госте. Проверьте адрес ВМ в .env. Этот вариант не использует YAML из веб-формы.</p>
+<pre><code class="language-sh">cd /opt/hh-homelab/homeassistant &amp;&amp;
+  grep -q '^  # packages: !include_dir_merge_named profiles$' config/configuration.yaml &amp;&amp;
+  sudo docker compose config -q &amp;&amp; sudo docker compose up -d homeassistant
+sudo docker compose ps -a
+</code></pre>
+<p>Дождитесь healthy. При обновлении также указывайте имя сервиса, иначе будет запущен dockerproxy. Если Docker гостя зависит от NFS, учитывайте эту зависимость при диагностике старта.</p>
+</section>
+<section id="owner">
+<h2>Первый вход и обнаружение устройств</h2>
+<p>С компьютера проверьте <code>http://адрес-узла:8123/manifest.json</code>. Ожидается ответ HTTP 200. Затем откройте <code>http://адрес-узла:8123</code>, создайте владельца и дом, задайте язык, местоположение и часовой пояс. Сохраните пароль в менеджере паролей. Откройте «Настройки → Система → Журналы».</p>
+<p>В Apps откройте Shell контейнера homeassistant и запустите команду ниже. В ВМ из homeassistant поставьте перед ней <code>sudo docker compose exec -T homeassistant</code>. При ошибках сначала исправьте файл и повторите проверку.</p>
+<pre><code class="language-sh">python -m homeassistant --script check_config -c /config
+</code></pre>
+<p>После штатного перезапуска проверьте сохранение владельца. Включите расширенный режим профиля. Откройте «Настройки → Система → Сеть» и сверьте <a href="https://www.home-assistant.io/integrations/network/">сетевой интерфейс</a>. В «Устройства и службы» добавьте одно известное устройство и сравните его состояние с реальным.</p>
+<p>В Apps режим host использует сеть NAS, в ВМ — сеть гостя. Если обнаружение не работает, проверьте выбранный адаптер, мост, доступность устройства по IP, прохождение mDNS и SSDP. Успешная ручная настройка по адресу подтверждает только прямое соединение.</p>
+</section>
+<section id="monitor">
+<h2>Что контролировать на каждом узле</h2>
+<p>Сначала откройте Dashboard, Storage, Reporting и Alerts самой TrueNAS. Проверьте, как получаете предупреждения NAS при остановленном HA. Уведомления о состоянии дисков должны оставаться доступными независимо от настройки панели дома.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th scope="col">Источник</th><th scope="col">Что проверить</th><th scope="col">Что означает результат</th></tr></thead>
+<tbody>
+<tr><td>Storage и Alerts</td><td>Состояние пула и устройств, ошибки чтения, записи и контрольных сумм, последняя проверка scrub</td><td>Отражает состояние ZFS. Зелёный индикатор контейнера этих проверок не заменяет.</td></tr>
+<tr><td>Datasets</td><td>Занятое и доступное место, квоты, расход на снимки</td><td>Место на виртуальном диске гостя и в пуле измеряйте отдельно.</td></tr>
+<tr><td>Drive Health Management</td><td>Предупреждения по накопителям, доступность SMART, температуры и привязка к физическим отсекам</td><td>Для 25.10 используйте <a href="https://www.truenas.com/docs/scale/25.10/scaletutorials/storage/disks/drivehealthmanagement/">штатный контроль дисков</a>. Отсутствие значения отмечайте явно.</td></tr>
+<tr><td>Reporting</td><td>CPU, память, сетевые интерфейсы, дисковая нагрузка</td><td>Сверяйте с узлом, где снято показание. ВМ видит только выделенные ей ресурсы.</td></tr>
+<tr><td>Apps или Docker в ВМ</td><td>Состояние контейнеров, журналы и <a href="truenas-media.html#verify">ответы самих приложений</a></td><td>Сравните запущенный состав с выбранными профилями и реальной доступностью сервисов.</td></tr>
+</tbody></table></div>
+</section>
+<section id="snmp">
+<h2>Пробный датчик TrueNAS через SNMPv3</h2>
+<p>Необязательный пример проверяет обмен с агентом. В System → Services → SNMP → Edit включите SNMPv3. Создайте отдельное имя для опроса, выберите SHA и AES, задайте разные длинные секреты для аутентификации и шифрования. Сверьте <a href="https://api.truenas.com/v25.10/api_methods_snmp.update.html">доступные параметры</a>. Исключите общедоступную строку community и ограничьте UDP 161 доверенным источником. Если доступ ограничить нельзя, оставьте службу выключенной.</p>
+<p>Сохраните настройки, запустите службу. В закрытом config/secrets.yaml задайте четыре ключа. В tn_host запишите адрес самого NAS, в tn_user — имя SNMPv3, в tn_auth и tn_priv — соответствующие секреты. Значения строк заключайте в кавычки. В config/configuration.yaml на верхнем уровне добавьте <a href="https://www.home-assistant.io/integrations/snmp/">датчик SNMP</a>. При наличии sensor добавьте только элемент списка.</p>
+<pre><code class="language-yaml">sensor:
+  - platform: snmp
+    name: "TrueNAS SNMP sysUpTime"
+    host: !secret tn_host
+    version: "3"
+    username: !secret tn_user
+    auth_protocol: hmac-sha
+    auth_key: !secret tn_auth
+    priv_protocol: aes-cfb-128
+    priv_key: !secret tn_priv
+    baseoid: "1.3.6.1.2.1.1.3.0"
+    accept_errors: true
+</code></pre>
+<p>Повторите <a href="#owner">проверку конфигурации</a> и перезапустите HA после её успеха. В «Инструменты разработчика → Состояния» найдите датчик по имени и сравните два последовательных показания. <a href="https://www.rfc-editor.org/rfc/rfc3418.html">sysUpTime</a> измеряет время работы подсистемы управления в сотых долях секунды. Оно может сброситься при перезапуске агента. По нему нельзя судить об исправности пула или времени работы всей ОС.</p>
+<p>При отсутствии ответа проверьте адрес, права, UDP 161 и пары алгоритмов. Не задавайте значение по умолчанию «норма». Для дальнейших показателей возьмите MIB своей версии TrueNAS, установите соответствие индексов реальным пулам и устройствам, сравните два замера с интерфейсом NAS. После обновления проверьте соответствие заново.</p>
+</section>
+<section id="profile">
+<h2>Как адаптировать пакеты HH Home</h2>
+<p>Готового профиля полной замены Synology DSM здесь нет. Для автономной работы оставьте подключение packages закомментированным. Датчик SNMP из примера можно использовать в стандартной панели HA.</p>
+<ol>
+<li>В рабочей копии сопоставьте реальные источники с packages/monitoring.yaml, infrastructure.yaml, slack.yaml и dashboards/hh-home.yaml. Уберите привязки к двум дискам DS725+ и первому тому NAS. Сверьте перечень предупреждений, суточную сводку и панель. При неизвестных значениях показывайте отсутствие данных.</li>
+<li>Сверьте <a href="prepare.html#profiles">число контейнеров</a> и семь HTTP-целей. В Apps проверьте фактические имена через интерфейс. Не переносите в него доступ к Docker API ради совпадения с исходным профилем. Сохраните штатный мониторинг TrueNAS и проверку приложений через HTTP.</li>
+<li>В ВМ при необходимости подключите dockerproxy из исходного Compose. Только этот сервис получает /var/run/docker.sock гостя. Оставьте POST=0 и публикацию на 127.0.0.1. Сокет хоста TrueNAS и прямой доступ HA к сокету не нужны. При размещении стека на разных узлах локальные адреса 127.0.0.1 относятся к разным компьютерам.</li>
+<li>После адаптации <a href="homeassistant.html#monitor">мониторинга проекта</a> и подготовки зависимостей включайте только проверенные пакеты. Перед перезапуском проверьте конфигурацию. При ложных тревогах верните последнюю рабочую версию и проверьте идентификаторы заново.</li>
+</ol>
+</section>
+<section id="trouble">
+<h2>Если HA работает не полностью</h2>
+<p><strong>Нет ответа на 8123.</strong> Сверьте адрес NAS или ВМ, занятость порта и журнал запуска. <strong>Снова открыт мастер.</strong> Проверьте, куда подключён /config, наличие .storage и права записи. Не создавайте второго владельца поверх восстановленного дома. <strong>Видны только метрики ВМ.</strong> Проверьте источник показаний NAS и доступ к нему из гостя.</p>
+</section>
+<section id="restore">
+<h2>Сохранение и восстановление дома</h2>
+<p>Перед обновлением остановите HA и сохраните весь config, включая скрытые файлы, secrets.yaml, базу, .storage и пользовательские компоненты. Сохраните также YAML приложения или локальные .env и Compose. Защитите копию как пароль владельца. Используйте <a href="truenas.html#restore">согласованный снимок и независимую копию</a>.</p>
+<p>Восстановите каталог при остановленном HA, верните совместимый образ и проверьте владельца, адреса, обнаружение, журналы и показания. Не запускайте параллельно два экземпляра с действующими автоматизациями. Отдельно подтвердите сохранение данных после штатного перезапуска.</p>
+</section>
+</main>
+</div>
+<footer>hh-homelab · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://github.com/hhypest/hh-homelab/blob/main/NOTICE.md">Лицензии</a> · <a href="https://github.com/hhypest/hh-homelab/releases">Выпуски</a> · <a href="https://github.com/hhypest/hh-homelab/issues">Сообщить об ошибке</a></footer>
+</body>
+</html>
