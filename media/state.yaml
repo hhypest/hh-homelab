@@ -1,0 +1,69 @@
+---
+# Только для репетиции восстановления с внешним состоянием. См. docs/prepare.html#state.
+services:
+  qbittorrent:
+    volumes:
+      - type: bind
+        source: ${HH_STATE_ROOT:?Укажите внешний каталог}/media/config/qbittorrent
+        target: /config
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${HH_STATE_ROOT:?Укажите внешний каталог}/media/watch
+        target: /watch
+        bind:
+          create_host_path: false
+  prowlarr:
+    volumes:
+      - type: bind
+        source: ${HH_STATE_ROOT:?Укажите внешний каталог}/media/config/prowlarr
+        target: /config
+        bind:
+          create_host_path: false
+  radarr:
+    volumes:
+      - type: bind
+        source: ${HH_STATE_ROOT:?Укажите внешний каталог}/media/config/radarr
+        target: /config
+        bind:
+          create_host_path: false
+  sonarr:
+    volumes:
+      - type: bind
+        source: ${HH_STATE_ROOT:?Укажите внешний каталог}/media/config/sonarr
+        target: /config
+        bind:
+          create_host_path: false
+  jellyfin:
+    volumes:
+      - type: bind
+        source: ${HH_STATE_ROOT:?Укажите внешний каталог}/media/config/jellyfin
+        target: /config
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${HH_STATE_ROOT:?Укажите внешний каталог}/media/cache/jellyfin
+        target: /cache
+        bind:
+          create_host_path: false
+  seerr:
+    volumes:
+      - type: bind
+        source: ${HH_STATE_ROOT:?Укажите внешний каталог}/media/config/seerr
+        target: /app/config
+        bind:
+          create_host_path: false
+  slack-notifier:
+    volumes:
+      - type: bind
+        source: ${HH_STATE_ROOT:?Укажите внешний каталог}/media/config/slack
+        target: /state
+        bind:
+          create_host_path: false
+  hh-cinema:
+    volumes:
+      - type: bind
+        source: ${HH_STATE_ROOT:?Укажите внешний каталог}/media/config/hh-cinema
+        target: /state
+        bind:
+          create_host_path: false

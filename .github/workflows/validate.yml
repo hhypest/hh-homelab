@@ -185,6 +185,8 @@ jobs:
 
       - name: Убедиться, что порты хоста не заняты дважды
         run: python3 scripts/check_ports.py media/compose.yaml homeassistant/compose.yaml
+      - name: Проверить внешнее состояние на образцах
+        run: python3 scripts/check_state.py --example
 
       - name: Собрать HH Cinema и проверить автономный запуск после перезапуска
         timeout-minutes: 5
