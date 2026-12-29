@@ -27,37 +27,69 @@ if [ "$#" -eq 0 ]; then
   exit 2
 fi
 
-echo '| Образ | Версия |'
-echo '|---|---|'
+# У POSIX sh нет переносимого pipefail. Каждая команда должна завершиться
+# успешно, прежде чем читатель увидит даже заголовок таблицы.
+export LC_ALL=C
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+trap 'exit 1' HUP INT TERM
 
-awk '
-  {
-    line = $0
-    if (match(line, /^[[:space:]]*(image|BASE_IMAGE):[[:space:]]*/)) {
-      ref = substr(line, RSTART + RLENGTH)
-    } else if (match(line, /^[[:space:]]*-[[:space:]]*(DOCKER_MODS|UNIVERSAL_MODS)=/)) {
-      ref = substr(line, RSTART + RLENGTH)
-    } else {
-      next
-    }
-    sub(/[[:space:]]+#.*$/, "", ref)   # комментарий в конце строки
-    sub(/[[:space:]]+$/, "", ref)
-    gsub(/["'"'"']/, "", ref)
-    # В DOCKER_MODS модов может быть несколько, разделитель — вертикальная черта.
-    parts = split(ref, part, "|")
-    for (i = 1; i <= parts; i++) {
-      if (part[i] != "") print part[i]
-    }
-  }
-' "$@" | sort -u | while IFS= read -r ref; do
-  tagged=${ref%%@*}
-  case "${tagged##*/}" in
-    *:*) ;;
-    *)
-      echo "::error::у образа $ref нет тега" >&2
+for file do
+  if [ ! -f "$file" ] || [ ! -r "$file" ]; then
+    echo "::error::не удаётся прочитать $file" >&2
+    exit 1
+  fi
+  awk '
+    function fail(reason) {
+      print "::error::строка " NR ": " reason > "/dev/stderr"
       exit 1
-      ;;
-  esac
-  image=${tagged%:*}
-  printf '| `%s` | `%s` |\n' "$image" "${ref#"$image:"}"
+    }
+    {
+      line = $0
+      mods = 0
+      if (match(line, /^[[:space:]]*(image|BASE_IMAGE):[[:space:]]*/)) {
+        ref = substr(line, RLENGTH + 1)
+      } else if (match(line, /^[[:space:]]*-[[:space:]]*(DOCKER_MODS|UNIVERSAL_MODS)=/)) {
+        mods = 1
+        ref = substr(line, RLENGTH + 1)
+      } else {
+        next
+      }
+      sub(/[[:space:]]+#.*$/, "", ref)
+      sub(/[[:space:]]+$/, "", ref)
+      if (ref ~ /^".*"$/ || ref ~ /^\047.*\047$/) ref = substr(ref, 2, length(ref)-2)
+      if (!length(ref)) fail("пустая ссылка на образ")
+      parts = split(ref, part, /[|]/)
+      if (!mods && parts > 1) fail("несколько образов в одной ссылке")
+      for (i = 1; i <= parts; i++) {
+        value = part[i]
+        if (split(value, pin, "@") > 1 &&
+            (pin[2] !~ /^sha256:[a-f0-9]+$/ || length(pin[2]) != 71 || 3 in pin))
+          fail("некорректный digest")
+        if (!match(pin[1], /:[^:/]*$/)) fail("у образа нет тега")
+        image = substr(pin[1], 1, RSTART-1)
+        tag = substr(pin[1], RSTART+1)
+        if (image !~ /^([a-z0-9._-]+(:[0-9]+)?\/)*[a-z0-9._-]+$/ ||
+            tag !~ /^[A-Za-z0-9_][A-Za-z0-9_.-]*$/ || length(tag) > 128)
+          fail("некорректный образ или тег")
+        print image, substr(value, length(image)+2)
+      }
+    }
+  ' < "$file" > "$work/part" || {
+    echo "::error::ошибка разбора $file" >&2
+    exit 1
+  }
+  if [ ! -s "$work/part" ]; then
+    echo "::error::в $file не найдено образов" >&2
+    exit 1
+  fi
+  cat "$work/part" >> "$work/refs"
 done
+
+sort -u "$work/refs" > "$work/sorted"
+awk '
+  BEGIN { print "| Образ | Версия |"; print "|---|---|" }
+  { printf "| `%s` | `%s` |\n", $1, $2 }
+  END { if (!NR) exit 1 }
+' "$work/sorted" > "$work/table"
+cat "$work/table"

@@ -43,6 +43,11 @@ try:
 except ImportError:
     sys.exit("Нужен PyYAML: pip install pyyaml")
 
+if __package__:
+    from .ha_yaml import HALoader as Loader
+else:
+    from ha_yaml import HALoader as Loader
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "homeassistant" / "config"
 PACKAGES = sorted((CONFIG / "packages").glob("*.yaml"))
@@ -58,6 +63,11 @@ OWNED = (
     "binary_sensor.docker_",
     "binary_sensor.nas_",
     "binary_sensor.tv_",
+    "binary_sensor.gx1_",
+    "binary_sensor.slack_",
+    "sensor.tv_",
+    "sensor.gx1_",
+    "sensor.jellyfin_",
     "image.gx1_",
     "sensor.docker_",
     "sensor.server_",
@@ -79,15 +89,6 @@ ENTITY_RE = re.compile(
     r"\b(sensor|binary_sensor|script|input_boolean|media_player|remote|switch|button|"
     r"input_number|input_text|automation|scene|notify|image)\.[a-z0-9_]+\b"
 )
-
-
-class Loader(yaml.SafeLoader):
-    pass
-
-
-for _tag in ("!secret", "!include", "!include_dir_named", "!include_dir_list",
-             "!include_dir_merge_list", "!include_dir_merge_named", "!env_var"):
-    Loader.add_constructor(_tag, lambda loader, node: None)
 
 
 def slug(name: str) -> str:
@@ -219,6 +220,9 @@ def main() -> int:
             print(f"  ✗ {path.name}: не разбирается — {err}")
             return 1
 
+    if not any(path in docs for path in PACKAGES):
+        print("  ✗ Не найдены пакеты Home Assistant для проверки сущностей.")
+        return 1
     defined, problems = collect_defined(docs)
 
     referenced: dict[str, set[str]] = {}

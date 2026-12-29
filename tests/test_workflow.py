@@ -25,8 +25,11 @@ requirements-dev.txt, поэтому действие не находило ни
 
 from __future__ import annotations
 
+import os
 import pathlib
 import re
+import shutil
+import subprocess
 
 import pytest
 import yaml
@@ -346,3 +349,72 @@ def test_constraints_cover_every_direct_dependency():
     assert not missing, (
         f"в constraints.txt нет прямых зависимостей: {', '.join(sorted(missing))}"
     )
+
+
+def test_release_runs_all_container_checks_before_publication():
+    validation = yaml.safe_load((RELEASE.parent / "validate.yml").read_text(encoding="utf-8"))
+    required = {step["run"] for _, step in steps(validation)
+                if step.get("run", "").startswith("bash scripts/check_")}
+    assert {"bash scripts/check_" + name + ".sh" for name in ("ha", "adb", "cinema", "quadlet")} <= required
+    jobs = release()["jobs"]
+    checks = jobs["checks"]
+    assert checks["permissions"] == {"contents": "read"}
+    assert jobs["release"]["needs"] == "checks"
+    assert jobs["release"]["if"] == "${{ !inputs.dry_run }}"
+    assert not checks.get("continue-on-error")
+    commands = {step["run"]: step for step in checks["steps"] if "run" in step}
+    assert required <= commands.keys()
+    for command in required:
+        step = commands[command]
+        assert "if" not in step and not step.get("continue-on-error")
+        assert step["timeout-minutes"] > 0
+    assert commands["bash scripts/check_adb.sh"]["env"]["RUNNER_ENVIRONMENT"] == "${{ runner.environment }}"
+
+
+def test_release_checks_exact_image_inputs_even_in_dry_run():
+    import shlex
+
+    jobs = release()["jobs"]
+    for job in ("checks", "release"):
+        calls = [
+            shlex.split(line)
+            for step in jobs[job]["steps"] if "if" not in step and not step.get("continue-on-error")
+            for line in join_continuations(step.get("run", ""))
+            if line.strip().startswith("sh scripts/release_images.sh ")
+        ]
+        assert len(calls) == 1
+        assert calls[0][2:5] == ["media/compose.yaml", "homeassistant/compose.yaml", "homeassistant/adb/compose.yaml"]
+        assert calls[0][5:] == [">", "images.md"]
+
+
+def run_check(tmp_path, script, **env):
+    # В Windows системный bash.exe может быть ярлыком WSL. Берём Bash рядом с Git sh.
+    shell = pathlib.Path(shutil.which("sh")).with_name("bash.exe") if os.name == "nt" else "bash"
+    return subprocess.run(
+        [shell, "-ec", script], cwd=tmp_path, env={**os.environ, **env}, capture_output=True,
+    )
+
+
+@pytest.mark.parametrize("version", ["1.7.0", "1.7", "1.7.0\nextra", "1x7x0"])
+def test_release_validates_whole_version(tmp_path, version):
+    script = next(step["run"] for step in release()["jobs"]["checks"]["steps"] if step.get("id") == "version")
+    result = run_check(tmp_path, script, VERSION_INPUT=version, GITHUB_OUTPUT="out", GITHUB_ENV="env")
+    if version == "1.7.0":
+        assert result.returncode == 0
+        assert (tmp_path / "out").read_text().splitlines() == ["version=1.7.0", "tag=v1.7.0"]
+    else:
+        assert result.returncode != 0
+        assert not (tmp_path / "out").exists() and not (tmp_path / "env").exists()
+
+
+@pytest.mark.parametrize(("section", "current"), [
+    ("1.7.0", "1.7.0"), ("1x7x0", "1.7.0"), ("1.7.0", "1x7x0"), ("1.7.0", "1.6.0"),
+])
+def test_release_requires_exact_changelog_section_and_header(tmp_path, section, current):
+    script = next(step["run"] for step in release()["jobs"]["checks"]["steps"]
+                  if "page=docs/changelog.html" in step.get("run", ""))
+    page = tmp_path / "docs" / "changelog.html"
+    page.parent.mkdir()
+    page.write_text(f'<div class="kicker">{section}</div>\nтекущий выпуск <b>{current}</b>\n', encoding="utf-8")
+    result = run_check(tmp_path, script, VERSION="1.7.0")
+    assert (result.returncode == 0) == (section == current == "1.7.0")

@@ -162,3 +162,25 @@ def test_repository_templates_have_no_invalid_escapes() -> None:
                 for message in vc.invalid_escapes(env, text):
                     problems.append(f"{path.name}: {message}")
     assert not problems, problems
+
+
+@pytest.mark.parametrize("loader", [
+    vc.HALoader, load(ROOT / "scripts" / "validate_entities.py").Loader,
+], ids=["config", "entities"])
+@pytest.mark.parametrize("key", ["image", "entity_id", "script"])
+def test_explicit_duplicate_has_both_locations(loader, key):
+    raw = f"card:\n  {key}: !secret first\n  other: 1\n  '{key}': !include second\n"
+    with pytest.raises(yaml.YAMLError) as exc:
+        yaml.load(raw, Loader=loader)
+    error = str(exc.value)
+    assert key in error and "2:3" in error and "4:3" in error
+
+
+def test_explicit_override_of_yaml_merge_and_ha_tags():
+    result = yaml.load(
+        "base: &base {name: base, file: !include settings.yaml}\n"
+        "card: &card {<<: *base, name: card, secret: !secret example}\n"
+        "copy: {<<: *card}\n",
+        Loader=vc.HALoader,
+    )
+    assert result["copy"] == result["card"] == {"name": "card", "file": None, "secret": None}
