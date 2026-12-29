@@ -103,6 +103,8 @@ def container(name, service, values, source):
         unit += mount_guard(source, values["PUID"], values["PGID"])
     if home:
         unit.append("MemoryMax=2G")
+    if name == "slack-notifier":
+        unit += [f"MemoryMax={service['mem_limit'].upper()}", f"TasksMax={service['pids_limit']}"]
     unit += ["Restart=on-failure", "RestartSec=30", "", "[Install]",
              "WantedBy=default.target" if home else "WantedBy=multi-user.target"]
     return "\n".join(unit) + "\n"

@@ -47,6 +47,8 @@ def test_media_mapping(name):
 def test_selections():
     assert set(render("library")) == {"hh.network", "hh-jellyfin.container"}
     assert set(render()) == {"hh.network"} | {f"hh-{k}.container" for k, s in SERVICES.items() if not s.get("profiles")}
+    slack = render(slack=True)["hh-slack-notifier.container"]
+    assert "MemoryMax=128M\n" in slack and "TasksMax=32\n" in slack
     assert "PublishPort=127.0.0.1:8796:8796" in render(slack=True)["hh-slack-notifier.container"]
     assert "PublishPort=127.0.0.1:8191:8191" in render()["hh-flaresolverr.container"]
     assert "Pull=never" in render(cinema=True)["hh-cinema.container"]
