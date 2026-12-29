@@ -260,6 +260,8 @@ services:
     profiles: [slack]
     image: docker.io/library/python:3.13.18-alpine3.24
     container_name: slack-notifier
+    mem_limit: 128m
+    pids_limit: 32
     restart: unless-stopped
     user: "${PUID:?см. .env.example}:${PGID:?см. .env.example}"
     read_only: true

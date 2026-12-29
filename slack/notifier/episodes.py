@@ -195,6 +195,7 @@ def run(queue):
     previous = {}
     while True:
         previous = poll(queue, previous)
+        queue.scan_tick = time.monotonic()
         time.sleep(PERIOD)
 
 
