@@ -111,6 +111,7 @@
 </section>
 <section id="apps">
 <h2>Подготовка Custom App</h2>
+<p>Сохраните <a href="portability.html#hardware">тег и SHA-256</a> при адаптации YAML. Для Custom App вручную сверьте назначенные порты с <a href="prepare.html#port-changes">адресами в HA</a>. Утилита проверки Compose не читает настройки из форм TrueNAS.</p>
 <ol>
 <li>Откройте Apps → Configuration → Choose Pool. Выберите подготовленный пул для службы Apps, если он ещё не назначен. На действующем сервере оставьте текущий пул. Дождитесь готовности каталога. См. <a href="https://apps.truenas.com/getting-started/initial-setup/">первичную настройку Apps</a>.</li>
 <li>На доверенном компьютере откройте Linux или WSL с работающей командой docker compose. <a href="prepare.html#source">Получите выпуск целиком</a>. Храните проект в закрытой домашней папке. Проверьте, что <code>docker compose config --help</code> содержит <code>--no-path-resolution</code>. Если параметра нет, обновите Compose на этом компьютере.</li>

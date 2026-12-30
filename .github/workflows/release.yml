@@ -144,6 +144,7 @@ jobs:
           python3 scripts/check_files.py
           python3 scripts/check_ports.py media/compose.yaml homeassistant/compose.yaml
           python3 scripts/check_state.py --example
+          python3 scripts/check_endpoints.py --example
           ruff check .
           pytest -q
 

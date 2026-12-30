@@ -55,6 +55,7 @@ docker compose -f media/compose.yaml \
 docker compose -f homeassistant/compose.yaml \
   --env-file homeassistant/.env.example config --quiet
 python scripts/check_ports.py media/compose.yaml homeassistant/compose.yaml
+python scripts/check_endpoints.py --example
 ```
 
 Код завершения `check_ports.py` равен 0 при успешной проверке, 1 при

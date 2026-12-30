@@ -140,6 +140,7 @@ podman exec hh-homeassistant python -m homeassistant --script check_config -c /c
 sudo podman inspect hh-jellyfin --format '{{.State.Status}}'
 sudo podman stats --no-stream
 </code></pre>
+<p>Если приложения запущены на разных машинах, для генерации <code>home</code> задайте <code>--host</code> с адресом HA и <code>--media-host 192.0.2.20</code> с адресом медиастека. Проверьте <code>HA_INTERNAL_URL</code> и <code>media-nas</code> в модуле. Для примера ниже укажите адрес и опубликованный порт Jellyfin. Ограничения петлевых адресов описаны в <a href="prepare.html#split-hosts">разделе о двух узлах</a>.</p>
 <p>Не переносите dockerproxy и Monitor Docker как есть. Не публикуйте <a href="https://docs.podman.io/en/latest/markdown/podman-system-service.1.html">управляющий API Podman</a> и не передавайте сокет HA. Для первой автоматической проверки добавьте <a href="https://www.home-assistant.io/integrations/binary_sensor.rest/">датчик REST</a> только после проверки ответа Jellyfin на адресе мини-ПК. Ожидаются HTTP 200 и текст Healthy. В configuration.yaml добавьте секцию верхнего уровня. При наличии binary_sensor добавьте только элемент списка.</p>
 <pre><code class="language-yaml">binary_sensor:
   - platform: rest

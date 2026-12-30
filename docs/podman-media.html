@@ -112,6 +112,7 @@ sudo podman inspect hh-jellyfin --format '{{range .Mounts}}{{println .Destinatio
   sudo install -d -m 0700 -o 1000 -g 1000 "$root/config/seerr"
 )
 </code></pre>
+<p>Для другого порта Jellyfin добавьте <code>--port JELLYFIN_PORT=18096</code> и к команде <code>library</code>, и к <code>media</code>. Для Slack вместе с <code>--slack</code> можно добавить <code>--port SLACK_PORT=18796</code>. Сверьте <code>PublishPort</code> в новом каталоге и <a href="prepare.html#port-changes">зависимые адреса</a>. Внутренние порты Jellyfin и уведомителя остаются прежними.</p>
 <pre><code class="language-sh">python3 scripts/render_quadlet.py media --host 192.0.2.20 --timezone Europe/Moscow \
   --uid "$(id -u hhmedia)" --gid "$(id -g hhmedia)" --source 192.0.2.10:/data \
   --out "$HOME/hh-media"

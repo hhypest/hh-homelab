@@ -182,12 +182,13 @@ button_card_templates:
   service:
     template: base
     variables:
+      host: null
       port: null
     tap_action:
       action: url
       url_path: |
         [[[
-          return 'http://' + window.location.hostname + ':' + variables.port + '/';
+          return 'http://' + (variables.host || window.location.hostname) + ':' + variables.port + '/';
         ]]]
     hold_action: {action: more-info}
     label: |

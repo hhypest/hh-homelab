@@ -108,6 +108,7 @@ id mediauser
 </section>
 <section id="files">
 <h2>Файлы проекта и способ запуска</h2>
+<p>При переносе проекта сохраните <a href="portability.html#hardware">полные ссылки с SHA-256</a>. Если порты отличаются от образца, до запуска сверьте <a href="prepare.html#endpoint-check">адреса в HA и на панели</a>. Для проверки из командной строки нужны Docker Compose и Python с PyYAML.</p>
 <p>В пустой рабочей папке <a href="synology.html#files">разместите выбранный выпуск целиком</a>. Оставьте рядом media, homeassistant и slack. Проверьте каталог из SSH.</p>
 <pre><code class="language-sh">cd /volume2/docker/hh-homelab &amp;&amp; (
   pwd

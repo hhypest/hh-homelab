@@ -65,6 +65,8 @@ jobs:
       - run: pip install -r requirements-dev.txt -c constraints.txt
       - name: Разбор YAML и компиляция шаблонов
         run: python3 scripts/validate_config.py
+      - name: Сверить опубликованные порты с адресами полного профиля HA
+        run: python3 scripts/check_endpoints.py --example
 
   entities:
     name: Конфигурация · ссылки на сущности

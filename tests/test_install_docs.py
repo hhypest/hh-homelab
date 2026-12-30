@@ -202,7 +202,7 @@ def test_nas_architectures():
             assert rows[name] == image.split("@")[0], name
     env = (ROOT / "media/compose.yaml").read_text(encoding="utf-8")
     mod = re.search(r"DOCKER_MODS=(\S+)", env).group(1)
-    assert rows["VueTorrent"] == mod and "arm64" in table and "amd64" in table
+    assert rows["VueTorrent"] == mod.split("@")[0] and "arm64" in table and "amd64" in table
 
 
 def test_qnap_ha_without_dsm():

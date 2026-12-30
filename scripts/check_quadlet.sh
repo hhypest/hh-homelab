@@ -11,11 +11,11 @@ for mode in library media home; do
     options=()
     flags=()
     case "$mode" in
-        home) flags=(--user) ;;
+        home) flags=(--user); options+=(--media-host 192.0.2.21) ;;
         *) options=(--uid 1200 --gid 1300 --source 192.0.2.10:/data) ;;
     esac
     if [[ "$mode" == media ]]; then
-        options+=(--slack --cinema)
+        options+=(--slack --cinema --port JELLYFIN_PORT=18096 --port SLACK_PORT=18796)
     fi
     python3 scripts/render_quadlet.py "$mode" --host 192.0.2.20 --out "$work/$mode" "${options[@]}"
     output="$work/$mode-units"

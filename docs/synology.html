@@ -130,6 +130,7 @@ ls -l media/.env.example homeassistant/.env.example homeassistant/config/secrets
 </section>
 <section id="manager">
 <h2>Compose и Container Manager</h2>
+<p>При переносе проекта сохраните <a href="portability.html#hardware">полные ссылки с SHA-256</a>. Если порты отличаются от образца, до запуска сверьте <a href="prepare.html#endpoint-check">адреса в HA и на панели</a>. Для проверки из командной строки нужны Docker Compose и Python с PyYAML.</p>
 <p>Основной способ запуска в этом руководстве — Compose через SSH. В Container Manager на вкладке «Контейнер» доступны состояние и журнал. Проект, созданный из терминала, может не отображаться как управляемый проект DSM. Повторный импорт создаёт риск конфликтов имён.</p>
 <p>Если хотите управлять новой установкой через графический интерфейс, сначала подготовьте файлы и выполните проверки без запуска из нужной главы. Затем откройте «Container Manager → Проект → Создать».</p>
 <ol>

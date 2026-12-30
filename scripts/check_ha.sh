@@ -3,7 +3,7 @@
 set -euo pipefail
 
 image=$(docker compose -f homeassistant/compose.yaml --env-file homeassistant/.env.example config --images homeassistant)
-[[ "$image" =~ ^ghcr.io/home-assistant/home-assistant:[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
+[[ "$image" =~ ^ghcr.io/home-assistant/home-assistant:[0-9]+\.[0-9]+\.[0-9]+@sha256:[0-9a-f]{64}$ ]] || {
     echo 'Не удалось определить стабильный образ Home Assistant из Compose' >&2
     exit 1
 }

@@ -69,7 +69,7 @@ def container(name, service, values, source):
     image = APP if name == "hh-cinema" else service["image"]
     unit += ["", "[Container]", f"Image={image}", f"ContainerName={unit_name(name)}", "LogDriver=journald"]
     if home:
-        unit += ["Network=host", "PodmanArgs=--add-host=media-nas:" + values["NAS_HOST"]]
+        unit += ["Network=host", "PodmanArgs=--add-host=media-nas:" + values["MEDIA_HOST"]]
     else:
         unit += ["Network=hh.network", f"PodmanArgs=--network-alias={name}"]
     if image == APP:
@@ -110,10 +110,18 @@ def container(name, service, values, source):
     return "\n".join(unit) + "\n"
 
 
-def render(mode, host, uid, gid, source, timezone, *, slack=False, cinema=False):
+def validate_host(host):
     address = IPv4Address(host)
     if address.is_loopback or address.is_unspecified or address.is_multicast or address.is_reserved:
         raise ValueError("Требуется адрес интерфейса мини-ПК")
+
+
+def render(mode, host, uid, gid, source, timezone, *, slack=False, cinema=False, ports=(), media_host=None):
+    validate_host(host)
+    if media_host is not None:
+        if mode != "home":
+            raise ValueError("--media-host предназначен для home")
+        validate_host(media_host)
     if not re.fullmatch(r"[A-Za-z0-9_+/-]+", timezone):
         raise ValueError("Проверьте часовой пояс")
     if mode not in {"home", "library", "media"} or (mode != "media" and (slack or cinema)):
@@ -127,8 +135,17 @@ def render(mode, host, uid, gid, source, timezone, *, slack=False, cinema=False)
     # Не читаем пользовательский .env, секреты и окружение процесса.
     example = (ROOT / "media/.env.example").read_text(encoding="utf-8")
     values = dict(re.findall(r"^(\w+_PORT)=(\d+)$", example, re.M))
-    values.update(NAS_HOST=host, BIND_ADDR=host, TZ=timezone, MEDIA_ROOT=MOUNT, UMASK="002",
-                  FLARESOLVERR_BIND_ADDR="127.0.0.1", PUID=str(uid), PGID=str(gid), HA_NAME="Home")
+    changed = set()
+    for entry in ports:
+        key, _, port = entry.partition("=")
+        if (home or key not in values or key in changed or (mode == "library" and not key.startswith("JELLYFIN_"))
+                or (key == "SLACK_PORT" and not slack) or not re.fullmatch("[1-9][0-9]{0,4}", port)
+                or int(port) > 65535):
+            raise ValueError("Проверьте --port, требуется имя выбранного порта и число 1–65535")
+        values[key] = port
+        changed.add(key)
+    values.update(NAS_HOST=host, MEDIA_HOST=media_host or host, BIND_ADDR=host, TZ=timezone, MEDIA_ROOT=MOUNT,
+                  UMASK="002", FLARESOLVERR_BIND_ADDR="127.0.0.1", PUID=str(uid), PGID=str(gid), HA_NAME="Home")
     path = ROOT / ("homeassistant" if home else "media") / "compose.yaml"
     services = yaml.safe_load(path.read_text(encoding="utf-8"))["services"]
     selected = {"home": ["homeassistant"], "library": ["jellyfin"],
@@ -140,6 +157,12 @@ def render(mode, host, uid, gid, source, timezone, *, slack=False, cinema=False)
     files = {} if home else {"hh.network": "[Network]\nNetworkName=hh-media\nDriver=bridge\n"}
     for name in selected:
         files[unit_name(name) + ".container"] = container(name, services[name], values, source)
+    published = set()
+    for unit in files.values():
+        for host_port, protocol in re.findall(r"^PublishPort=[^:]+:([0-9]+):[0-9]+(/udp)?$", unit, re.M):
+            if (host_port, protocol) in published:
+                raise ValueError("Повтор порта опубликованных служб")
+            published.add((host_port, protocol))
     return files
 
 
@@ -155,6 +178,8 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--host", required=True, help="IPv4 мини-ПК")
     parser.add_argument("--timezone", default="UTC")
+    parser.add_argument("--media-host", help="IPv4 медиастека для отдельного узла home")
+    parser.add_argument("--port", dest="ports", action="append", default=[], help="например JELLYFIN_PORT=18096")
     parser.add_argument("--source", help="Источник из findmnt")
     parser.add_argument("--uid", type=int)
     parser.add_argument("--gid", type=int)

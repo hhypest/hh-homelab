@@ -106,3 +106,28 @@ def test_http_probe():
     assert sensor["resource"] == f"http://{HOST}:8096/health"
     assert sensor["timeout"] < sensor["scan_interval"]
     assert "podman-homeassistant.html" in (ROOT / "scripts/check_ha.sh").read_text(encoding="utf-8")
+
+
+def test_custom_published_ports_do_not_change_internal_ports():
+    units = render(slack=True, ports=["JELLYFIN_PORT=18096", "SLACK_PORT=18796", "SEERR_PORT=15055"])
+    assert f"PublishPort={HOST}:18096:8096" in units["hh-jellyfin.container"]
+    assert f"JELLYFIN_PublishedServerUrl=http://{HOST}:18096" in units["hh-jellyfin.container"]
+    assert f"PublishPort={HOST}:15055:5055" in units["hh-seerr.container"]
+    assert "PublishPort=127.0.0.1:18796:8796" in units["hh-slack-notifier.container"]
+    assert "127.0.0.1:8796/health" in units["hh-slack-notifier.container"]
+
+
+@pytest.mark.parametrize("ports", [
+    ["JELLYFIN_PORT=0"], ["SEERR_PORT=65536"], ["UNKNOWN=18096"], ["SLACK_PORT=18796"],
+    ["JELLYFIN_PORT=5055"], ["JELLYFIN_PORT=88", "JELLYFIN_PORT=90"], ["JELLYFIN_PORT=80\nExec=bad"],
+])
+def test_bad_publication(ports):
+    with pytest.raises(ValueError):
+        render(ports=ports)
+
+
+def test_separate_media_host():
+    unit = render("home", media_host="192.0.2.21")["hh-homeassistant.container"]
+    assert "media-nas:192.0.2.21" in unit and f"HA_INTERNAL_URL=http://{HOST}:8123" in unit
+    with pytest.raises(ValueError):
+        render("home", media_host="0.0.0.0")
