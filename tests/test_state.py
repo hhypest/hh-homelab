@@ -142,17 +142,44 @@ def test_dsm_link_from_guide(tmp_path):
     snippet = next(block.split("</code>")[0] for block in guide.split('<pre><code class="language-sh">')[1:]
                    if "ln -s " in block.split("</code>")[0])
     line = "ln -s ../local_integrations/hh_dsm_monitor custom_components/hh_dsm_monitor"
-    assert line in snippet and line in (ROOT / "scripts/check_ha.sh").read_text(encoding="utf-8")
-    assert "test ! -e custom_components/hh_dsm_monitor" in snippet
-    assert "test ! -L custom_components/hh_dsm_monitor" in snippet
-    if os.name == "posix":
-        folder = tmp_path / "homeassistant/config/local_integrations/hh_dsm_monitor"
-        folder.mkdir(parents=True)
-        (folder / "manifest.json").write_bytes(b"{}")
-        # Исполняется только фиксированная команда, а не произвольный текст руководства.
-        (folder.parents[1] / "custom_components").mkdir()
-        subprocess.run(line.split(), cwd=folder.parents[1], check=True)
-        assert (tmp_path / DSM / "manifest.json").read_bytes() == b"{}"
+    assert line in (ROOT / "scripts/check_ha.sh").read_text(encoding="utf-8")
+    # Выполняем только фиксированный блок после точного сравнения с руководством.
+    commands = f"""(
+  set -eu
+  cd config
+  test -f local_integrations/hh_dsm_monitor/manifest.json
+  mkdir -p custom_components
+  test ! -e custom_components/hh_dsm_monitor
+  test ! -L custom_components/hh_dsm_monitor
+  {line}
+)"""
+    assert snippet.strip() == commands
+    target = tmp_path / "homeassistant/config/local_integrations/hh_dsm_monitor"
+    target.mkdir(parents=True)
+    (target / "manifest.json").write_bytes(b"{}")
+    link = tmp_path / DSM
+
+    def install():
+        env = os.environ.copy()
+        if os.name == "nt":
+            # Git Bash по умолчанию может скопировать каталог вместо создания ссылки.
+            env["MSYS"] = "winsymlinks:nativestrict"
+        return subprocess.run(["sh", "-c", commands], cwd=tmp_path / "homeassistant",
+                              env=env, capture_output=True, timeout=10).returncode
+
+    link.mkdir(parents=True)
+    assert install() != 0
+    assert link.is_dir() and not link.is_symlink() and not list(link.iterdir())
+    link.rmdir()
+    link.symlink_to("missing", target_is_directory=True)
+    assert install() != 0
+    assert link.readlink() == Path("missing")
+    link.unlink()
+    assert install() == 0
+    assert link.readlink() == Path("../local_integrations/hh_dsm_monitor")
+    assert (link / "manifest.json").read_bytes() == b"{}"
+    assert install() != 0
+    assert link.resolve() == target and not (target / target.name).exists()
 
 
 def make_models():
