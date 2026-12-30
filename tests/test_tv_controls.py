@@ -81,7 +81,7 @@ def test_night_needs_known_source(app, cast, jellyfin, allowed):
     ("00:05:00", "paused", "off", "script.tv_off"),
 ])
 def test_night_interruptions_cancel_pending_command(duration, player_state, watching, action):
-    seq = automation(FILE, "tv_night_sleep_check")["actions"]
+    seq = automation("media_night.yaml", "tv_night_sleep_check")["actions"]
     start = next(i for i, step in enumerate(seq) if step.get("timeout") == duration)
     end = next(i for i, step in enumerate(seq) if step.get("action") == action)
     events = seq[start]["wait_for_trigger"]
@@ -104,7 +104,7 @@ def test_night_interruptions_cancel_pending_command(duration, player_state, watc
 
 @pytest.mark.parametrize("item", ["unknown", "unavailable", "  "])
 def test_night_never_warns_for_invalid_item(item):
-    seq = automation(FILE, "tv_night_sleep_check")["actions"]
+    seq = automation("media_night.yaml", "tv_night_sleep_check")["actions"]
     warn = next(i for i, step in enumerate(seq) if step.get("action") == "webostv.command")
     expr = seq[warn - 1]["value_template"]
     attrs = {(GX, "app_id"): APP, (JF, "media_content_id"): item}
@@ -113,20 +113,19 @@ def test_night_never_warns_for_invalid_item(item):
     assert render(expr, {JF: "playing"}, attrs, source=JF, app=APP, item="film") == "True"
 
 
-@pytest.mark.parametrize("name", ["tv_night_idle_off", "tv_night_sleep_check", "tv_reset_no_auto_off"])
+@pytest.mark.parametrize("name", ["tv_night_idle_off", "tv_night_sleep_check"])
 def test_night_is_opt_in_even_on_manual_run(name):
-    row = automation(FILE, name)
+    row = automation("media_night.yaml", name)
     assert row["initial_state"] is False
     assert package(FILE)["input_boolean"]["tv_night_enabled"]["initial"] is False
     for group in ("conditions", "actions"):
         assert row[group][0] == {"condition": "state", "entity_id": NIGHT, "state": "on"}
-    if name != "tv_reset_no_auto_off":
-        for i, action in enumerate(row["actions"]):
-            if action.get("action") in ("media_player.media_pause", "script.tv_off"):
-                guards = {s.get("entity_id"): s.get("state") for s in row["actions"][:i]
-                          if s.get("condition") == "state"}
-                assert guards[NIGHT] == "on"
-                assert guards["binary_sensor.tv_night_safe"] == "on"
+    for i, action in enumerate(row["actions"]):
+        if action.get("action") in ("media_player.media_pause", "script.tv_off"):
+            guards = {s.get("entity_id"): s.get("state") for s in row["actions"][:i]
+                      if s.get("condition") == "state"}
+            assert guards[NIGHT] == "on"
+            assert guards["binary_sensor.tv_night_safe"] == "on"
 
 
 @pytest.mark.parametrize("result,allowed", [
@@ -379,7 +378,7 @@ def test_interactions_cover_alice_panel_and_remote_without_automatic_pause():
 
 @pytest.mark.parametrize("rule", ["tv_night_idle_off", "tv_night_sleep_check"])
 def test_observation_cannot_run_legacy_night_actions(rule):
-    steps = automation(FILE, rule)["actions"]
+    steps = automation("media_night.yaml", rule)["actions"]
     assert "stop" in steps[1]
 
 

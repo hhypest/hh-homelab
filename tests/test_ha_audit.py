@@ -11,6 +11,7 @@ import jinja2
 import pytest
 import yaml
 from conftest import ROOT
+from ha_yaml import load_package
 
 PACKAGES = ROOT / "homeassistant/config/packages"
 
@@ -23,7 +24,7 @@ Loader.add_multi_constructor("!", lambda loader, suffix, node: loader.construct_
 
 
 def package(name):
-    return yaml.load((PACKAGES / name).read_text(encoding="utf-8"), Loader=Loader)
+    return load_package(PACKAGES / name, Loader)
 
 
 def sensor(name, ident):
@@ -186,7 +187,7 @@ def test_smart_affects_daily_summary(drive, value):
 
 
 def test_night_conditions_are_checked_again_before_pause():
-    steps = automation("media_tv.yaml", "tv_night_sleep_check")["actions"]
+    steps = automation("media_night.yaml", "tv_night_sleep_check")["actions"]
     delay = next(i for i, step in enumerate(steps) if step.get("timeout") == "00:03:00")
     pause = next(i for i, step in enumerate(steps) if step.get("action") == "media_player.media_pause")
     guards = {(s.get("entity_id"), s.get("state")) for s in steps[delay + 1:pause]
@@ -196,7 +197,7 @@ def test_night_conditions_are_checked_again_before_pause():
 
 
 def test_idle_shutdown_rechecks_playback():
-    guards = automation("media_tv.yaml", "tv_night_idle_off")["conditions"]
+    guards = automation("media_night.yaml", "tv_night_idle_off")["conditions"]
     assert any(s.get("entity_id") == "binary_sensor.tv_watching" and s.get("state") == "off" for s in guards)
 
 

@@ -1,0 +1,145 @@
+# Без предупреждения — два опроса в минуту. Сброс не открывает соединение.
+- triggers:
+    - trigger: time_pattern
+      seconds: "/5"
+      id: poll
+    - trigger: event
+      event_type: gx1_refresh
+      id: refresh
+    - trigger: homeassistant
+      event: start
+      id: reset
+    - trigger: state
+      entity_id: binary_sensor.tv_ready
+      from: "on"
+      id: reset
+    - trigger: state
+      entity_id: media_player.rocktek_gx1
+      attribute: app_id
+      id: reset
+    - trigger: state
+      entity_id: media_player.jellyfin_rocktek_gx1
+      attribute: media_content_id
+      id: reset
+  conditions:
+    - condition: template
+      value_template: >-
+        {{ trigger.id != 'poll' or trigger.now.second % 30 == 0
+           or is_state('input_boolean.tv_night_warning', 'on') }}
+  actions:
+    - variables:
+        reply: {}
+        sessions: {}
+    - if: >-
+        {% set clock = now() %}
+        {{ trigger.id in ['poll', 'refresh'] and 30 <= clock.hour * 60 + clock.minute < 360
+           and is_state('binary_sensor.tv_ready', 'on')
+           and state_attr('media_player.rocktek_gx1', 'app_id') in
+               ['com.google.android.apps.tv.launcherx', 'org.jellyfin.androidtv', 'com.google.android.apps.tv.dreamx']
+           and is_state('script.tv_jellyfin', 'off') and is_state('script.tv_youtube', 'off')
+           and is_state('script.tv_jellyfin_resume', 'off')
+           and is_state('script.tv_on', 'off') and is_state('script.tv_off', 'off') }}
+      then:
+        - action: shell_command.gx1_observe
+          response_variable: reply
+          continue_on_error: true
+    - variables:
+        sample: >-
+          {% set body = reply.get('stdout') if reply is mapping and reply.get('returncode') == 0 else none %}
+          {% set data = body | from_json({}) if body is string else body %}
+          {{ data if data is mapping else {} }}
+        ok: >-
+          {{ sample.get('result') == 'ok' and sample.get('at') is integer
+             and 0 <= as_timestamp(now()) - sample.at <= 15
+             and sample.get('hint') is integer and sample.hint > 0
+             and sample.get('age_ms') is integer and 0 <= sample.age_ms < sample.at * 1000
+             and sample.get('window') in ['home', 'jellyfin', 'dream', 'protected']
+             and sample.get('audio') in ['started', 'paused', 'silent'] }}
+    - if: >-
+        {{ ok and sample.window == 'home' and sample.audio == 'silent'
+           and is_state('media_player.jellyfin_rocktek_gx1', 'unavailable')
+           and is_state('binary_sensor.svc_jellyfin', 'on')
+           and is_state('binary_sensor.tv_ready', 'on')
+           and state_attr('media_player.rocktek_gx1', 'app_id') == 'com.google.android.apps.tv.launcherx'
+           and states('media_player.rocktek_gx1_cast') in ['off', 'idle'] }}
+      then:
+        - action: rest_command.jellyfin_sessions
+          response_variable: sessions
+          continue_on_error: true
+  sensor:
+    - name: GX1 activity
+      unique_id: gx1_activity
+      device_class: timestamp
+      state: "{{ as_datetime(sample.at - sample.age_ms / 1000) if ok else none }}"
+      attributes:
+        sampled: "{{ sample.at if ok else none }}"
+        # Сохраняем только результат сверки этого замера. Пустой ответ не доказывает отсутствие сеанса.
+        session_clear: >-
+          {% set ids = (device_attr('media_player.jellyfin_rocktek_gx1', 'identifiers') or [])
+             | selectattr('0', 'eq', 'jellyfin') | map(attribute='1') | list %}
+          {% set rows = sessions.get('content') if sessions is mapping else none %}
+          {% set check = namespace(clear=false) %}
+          {% if ok and sample.window == 'home' and sample.audio == 'silent'
+                and ids | length == 1 and ids[0] is string and ids[0] | trim
+                and rows is sequence and rows is not string and rows is not mapping
+                and rows | length > 0 and sessions.get('status') == 200 %}
+            {% set check.clear = true %}
+            {% for row in rows %}
+              {% if row is not mapping or row.get('DeviceId') is not string or not row.DeviceId | trim
+                    or row.DeviceId | trim | lower == ids[0] | trim | lower %}
+                {% set check.clear = false %}
+              {% endif %}
+            {% endfor %}
+          {% endif %}
+          {{ check.clear }}
+        hint: "{{ sample.hint if ok else none }}"
+        window: "{{ sample.window if ok else none }}"
+        audio: "{{ sample.audio if ok else none }}"
+        result: "{{ 'ok' if ok else ('inactive' if not reply else 'unconfirmed') }}"
+
+# Алиса и панель вызывают одни и те же сценарии. Кнопка паузы идёт прямо в плеер.
+- triggers:
+    - trigger: state
+      entity_id: sensor.gx1_activity
+      attribute: hint
+      id: remote
+    - trigger: event
+      event_type: script_started
+      id: script
+    - trigger: event
+      event_type: call_service
+      event_data: {domain: media_player, service: media_play_pause}
+      id: toggle
+    - trigger: homeassistant
+      event: start
+      id: reset
+  conditions:
+    - condition: template
+      value_template: >-
+        {% if trigger.id == 'script' %}
+          {% set name = trigger.event.data.get('entity_id') %}
+          {{ name in ['script.tv_jellyfin', 'script.tv_youtube', 'script.tv_jellyfin_resume',
+                      'script.tv_jellyfin_stop', 'script.tv_jellyfin_seek',
+                      'script.tv_forward_30', 'script.tv_back_30', 'script.tv_forward_120', 'script.tv_back_120']
+             or (name in ['script.tv_on', 'script.tv_off'] and trigger.event.context.user_id is not none) }}
+        {% elif trigger.id == 'toggle' %}
+          {% set targets = trigger.event.data.get('service_data', {}).get('entity_id') %}
+          {{ trigger.event.context.user_id is not none and
+             (targets == 'media_player.jellyfin_rocktek_gx1' or
+              (targets is sequence and targets is not string and targets is not mapping
+               and 'media_player.jellyfin_rocktek_gx1' in targets)) }}
+        {% elif trigger.id == 'remote' %}
+          {{ trigger.to_state is not none and trigger.to_state.attributes.get('hint') is integer }}
+        {% else %}
+          {{ trigger.id == 'reset' }}
+        {% endif %}
+  sensor:
+    - name: TV last interaction
+      unique_id: tv_last_interaction
+      device_class: timestamp
+      state: "{{ now().isoformat() }}"
+      attributes:
+        source: >-
+          {{ 'baseline' if trigger.id == 'reset' or (trigger.id == 'remote' and
+             (trigger.from_state is none or trigger.from_state.attributes.get('hint') is not integer))
+             else trigger.id }}

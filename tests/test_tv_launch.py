@@ -214,3 +214,21 @@ def test_resume_targets_only_the_box_session():
     env.globals["states"] = lambda _: "idle"
     assert env.from_string(wait).render().strip() == "True"
     assert env.from_string(target).render().strip() == "media_player.jellyfin_rocktek_gx1"
+
+
+def test_public_scripts_and_jellyfin_reply():
+    scripts = package("media_tv.yaml")["script"]
+    assert set(scripts) == {
+        "tv_wake", "tv_on", "tv_off", "tv_jellyfin", "tv_youtube",
+        "tv_jellyfin_resume", "tv_jellyfin_stop", "tv_jellyfin_seek",
+    }
+    steps = scripts["tv_jellyfin"]["sequence"]
+    assert next(item["variables"]["confirmed"] for item in steps if "variables" in item) == {"ready": True}
+    replies = [step["then"][-1] for step in steps if "then" in step]
+    assert len(replies) == 2
+    assert replies[0]["response_variable"] == "confirmed"
+    assert replies[1]["if"] == "{{ wait.completed }}"
+    assert replies[1]["then"][0]["response_variable"] == "confirmed"
+    for name in ("tv_jellyfin", "tv_youtube", "tv_jellyfin_resume", "tv_jellyfin_stop", "tv_jellyfin_seek"):
+        text = str(scripts[name])
+        assert all(term not in text for term in ("lg_tv", "webostv.", "HDMI 2", "wake_on_lan."))

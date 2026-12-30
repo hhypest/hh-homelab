@@ -3,6 +3,8 @@
 docker_metrics: !include ../packages/docker_metrics.yaml
 # После настройки устройств и дополнительных секретов:
 # media_tv: !include ../packages/media_tv.yaml
+# Только для испытаний с media_tv. Оба ночных действия заблокированы.
+# media_night: !include ../packages/media_night.yaml
 # Голосовой запуск кинотеатра после проверки media_tv и установки Yandex Smart Home:
 # alice_tv: !include ../packages/alice_tv.yaml
 # Дополнительно к alice_tv после проверки запуска. Открывает ещё пять действий для Яндекса.

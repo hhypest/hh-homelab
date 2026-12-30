@@ -44,8 +44,8 @@ from __future__ import annotations
 
 import jinja2
 import pytest
-import yaml
 from conftest import ROOT
+from test_ha_audit import package
 
 PACKAGE = ROOT / "homeassistant" / "config" / "packages" / "media_tv.yaml"
 
@@ -57,16 +57,9 @@ OTHER_JELLYFIN = "media_player.jellyfin_phone"
 WATCHING = "binary_sensor.tv_watching"
 
 
-class Loader(yaml.SafeLoader):
-    pass
-
-
-Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
-
-
 def sensor_template(unique_id: str) -> str:
     """Шаблон состояния сенсора по его unique_id, а не по подстроке в файле."""
-    data = yaml.load(PACKAGE.read_text(encoding="utf-8"), Loader=Loader)
+    data = package("media_tv.yaml")
     for block in data["template"]:
         for entry in (block or {}).get("binary_sensor") or []:
             if entry.get("unique_id") == unique_id:
@@ -112,7 +105,7 @@ def idle(tv: str, cast: str, jellyfin: str | None = None,
          other_jellyfin: str | None = None, *, app: str | None = None) -> bool:
     """binary_sensor.tv_idle — он же, но с оглядкой на состояние телевизора."""
     playing = watching(tv, cast, jellyfin, other_jellyfin)
-    data = yaml.load(PACKAGE.read_text(encoding="utf-8"), Loader=Loader)
+    data = package("media_tv.yaml")
     entry = next(e for block in data["template"] for e in block.get("binary_sensor", [])
                  if e.get("unique_id") == "tv_watching")
     if app is None:
@@ -211,7 +204,7 @@ def test_night_check_knows_jellyfin_without_cast() -> None:
     ни по простою (сенсор не взводился), ни ночной проверкой (условие
     не выполнялось) — уснувший зритель оставлял телевизор до утра.
     """
-    data = yaml.load(PACKAGE.read_text(encoding="utf-8"), Loader=Loader)
+    data = package("media_night.yaml")
     night = next(a for a in data["automation"] if a.get("id") == "tv_night_sleep_check")
 
     conditions = [u for u in night["conditions"] if u.get("entity_id") == WATCHING]
@@ -228,7 +221,7 @@ def test_night_check_knows_jellyfin_without_cast() -> None:
 
 def test_pause_is_sent_only_to_jellyfin() -> None:
     """Общая кнопка пульта могла бы поставить на паузу другое приложение."""
-    data = yaml.load(PACKAGE.read_text(encoding="utf-8"), Loader=Loader)
+    data = package("media_night.yaml")
     night = next(a for a in data["automation"] if a.get("id") == "tv_night_sleep_check")
     pause = [tpl for tpl in night["actions"] if tpl.get("action") == "media_player.media_pause"]
     assert pause and pause[0]["target"]["entity_id"] == JELLYFIN
@@ -236,7 +229,7 @@ def test_pause_is_sent_only_to_jellyfin() -> None:
 
 def test_night_check_confirms_pause_before_waiting_for_play() -> None:
     """Неудачная пауза не должна закончиться выключением идущего фильма."""
-    data = yaml.load(PACKAGE.read_text(encoding="utf-8"), Loader=Loader)
+    data = package("media_night.yaml")
     steps = next(a for a in data["automation"]
                  if a.get("id") == "tv_night_sleep_check")["actions"]
     pause = next(i for i, step in enumerate(steps)
@@ -262,7 +255,7 @@ def test_night_check_confirms_pause_before_waiting_for_play() -> None:
 
 def test_night_check_rechecks_override_and_playback_before_shutdown() -> None:
     """За восемь минут зритель может включить защиту или возобновить просмотр."""
-    data = yaml.load(PACKAGE.read_text(encoding="utf-8"), Loader=Loader)
+    data = package("media_night.yaml")
     steps = next(a for a in data["automation"]
                  if a.get("id") == "tv_night_sleep_check")["actions"]
     assert steps[-1]["action"] == "script.tv_off"
@@ -293,7 +286,7 @@ SERVICES_BY_HEADING = ("notify.lg", "notify.webos", "notify.tv")
 
 
 def actions(ident: str) -> list[str]:
-    data = yaml.load(PACKAGE.read_text(encoding="utf-8"), Loader=Loader)
+    data = package("media_night.yaml")
     entry = next(a for a in data["automation"] if a.get("id") == ident)
     return [tpl["action"] for tpl in entry["actions"] if isinstance(tpl, dict) and "action" in tpl]
 
@@ -309,7 +302,7 @@ def test_night_check_calls_no_service_by_device_name() -> None:
 
 def test_warning_goes_out_as_a_webos_toast() -> None:
     """Имя webostv.command фиксировано, а адресуется она сущностью."""
-    data = yaml.load(PACKAGE.read_text(encoding="utf-8"), Loader=Loader)
+    data = package("media_night.yaml")
     entry = next(a for a in data["automation"] if a.get("id") == "tv_night_sleep_check")
     toast = [tpl for tpl in entry["actions"] if tpl.get("action") == "webostv.command"]
     assert toast, "предупреждение на экране пропало"

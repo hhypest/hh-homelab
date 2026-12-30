@@ -1,0 +1,159 @@
+- binary_sensor:
+    - name: GX1 available
+      unique_id: gx1_available
+      device_class: connectivity
+      state: >-
+        {{ states('remote.rocktek_gx1') in ['on', 'off']
+           and states('media_player.rocktek_gx1') in ['on', 'off', 'standby'] }}
+
+    # Cast может оставаться недоступным после готовности домашнего экрана.
+    - name: TV ready
+      unique_id: tv_ready
+      state: >-
+        {{ states('media_player.lg_tv') in ['on', 'playing', 'paused', 'idle']
+           and state_attr('media_player.lg_tv', 'source') == 'HDMI 2'
+           and is_state('media_player.rocktek_gx1', 'on')
+           and is_state('remote.rocktek_gx1', 'on')
+           and state_attr('media_player.rocktek_gx1', 'app_id')
+               not in [none, '', 'unknown', 'unavailable', 'com.android.systemui'] }}
+
+    # Cast может сообщать idle даже во время ролика YouTube.
+    # В таком случае просмотр неизвестен. Считать его завершённым нельзя.
+    - name: TV watching
+      unique_id: tv_watching
+      availability: >-
+        {% set app = state_attr('media_player.rocktek_gx1', 'app_id') %}
+        {% set cast = states('media_player.rocktek_gx1_cast') %}
+        {% set jf = states('media_player.jellyfin_rocktek_gx1') %}
+        {{ states('media_player.lg_tv') not in ['unknown', 'unavailable']
+           and (states('media_player.lg_tv') in ['off', 'standby', 'playing']
+                or cast in ['playing', 'buffering'] or jf in ['playing', 'buffering']
+                or (app == 'org.jellyfin.androidtv' and jf in ['idle', 'paused'])
+                or (app == 'com.google.android.apps.tv.launcherx' and cast in ['idle', 'off'])) }}
+      state: >-
+        {% set tv = states('media_player.lg_tv') %}
+        {{ tv not in ['off', 'standby', 'unknown', 'unavailable']
+           and (tv == 'playing'
+                or states('media_player.rocktek_gx1_cast') in ['playing', 'buffering']
+                or states('media_player.jellyfin_rocktek_gx1') in ['playing', 'buffering']) }}
+
+    - name: TV activity valid
+      unique_id: tv_activity_valid
+      state: >-
+        {% set src = 'sensor.gx1_activity' %}
+        {% set stamp = state_attr(src, 'sampled') %}
+        {% set window = state_attr(src, 'window') %}
+        {% set audio = state_attr(src, 'audio') %}
+        {% set app = state_attr('media_player.rocktek_gx1', 'app_id') %}
+        {% set jf = states('media_player.jellyfin_rocktek_gx1') %}
+        {% set item = state_attr('media_player.jellyfin_rocktek_gx1', 'media_content_id') %}
+        {% set identified = item is string and item | trim not in ['', 'unknown', 'unavailable'] %}
+        {{ is_state('binary_sensor.tv_ready', 'on') and state_attr(src, 'result') == 'ok'
+           and stamp is integer and 0 <= as_timestamp(now()) - stamp <= 45
+           and state_attr(src, 'hint') is integer
+           and states('media_player.rocktek_gx1_cast') in ['idle', 'off']
+           and ((window == 'home' and app == 'com.google.android.apps.tv.launcherx'
+                 and jf in ['idle', 'off', 'unavailable'] and audio == 'silent')
+                or (window == 'jellyfin' and app == 'org.jellyfin.androidtv'
+                    and ((jf == 'idle' and item in [none, ''] and audio == 'silent')
+                         or (identified and jf == 'playing' and audio == 'started')
+                         or (identified and jf == 'paused' and audio in ['silent', 'paused'])))) }}
+
+    - name: TV night safe
+      unique_id: tv_night_safe
+      state: >-
+        {% set app = state_attr('media_player.rocktek_gx1', 'app_id') %}
+        {% set cast = states('media_player.rocktek_gx1_cast') %}
+        {% set jf = states('media_player.jellyfin_rocktek_gx1') %}
+        {{ is_state('binary_sensor.tv_ready', 'on')
+           and is_state('binary_sensor.tv_activity_valid', 'on')
+           and cast in ['idle', 'off']
+           and ((app == 'org.jellyfin.androidtv' and jf in ['idle', 'playing', 'paused'])
+                or (app == 'com.google.android.apps.tv.launcherx'
+                    and is_state('binary_sensor.svc_jellyfin', 'on')
+                    and (jf in ['idle', 'off'] or (jf == 'unavailable'
+                         and state_attr('sensor.gx1_activity', 'session_clear') is true)))) }}
+
+    - name: TV idle
+      unique_id: tv_idle_20min
+      state: >-
+        {{ is_state('binary_sensor.tv_night_safe', 'on') and is_state('binary_sensor.tv_watching', 'off')
+           and states('sensor.gx1_audio') in ['silent', 'paused']
+           and states('sensor.tv_activity') in ['home', 'paused', 'library'] }}
+      delay_on: "00:20:00"
+
+  sensor:
+    - name: GX1 window
+      unique_id: gx1_window
+      state: "{{ state_attr('sensor.gx1_activity', 'window') }}"
+    - name: GX1 audio
+      unique_id: gx1_audio
+      state: "{{ state_attr('sensor.gx1_activity', 'audio') }}"
+    - name: TV activity
+      unique_id: tv_activity
+      state: >-
+        {% set app = state_attr('media_player.rocktek_gx1', 'app_id') %}
+        {% set jf = states('media_player.jellyfin_rocktek_gx1') %}
+        {% set window = states('sensor.gx1_window') %}
+        {% set last = as_timestamp(states('sensor.tv_last_interaction'), 0) %}
+        {% if states('media_player.lg_tv') in ['off', 'standby'] %}off
+        {% elif not is_state('binary_sensor.tv_ready', 'on') %}unknown
+        {% elif window == 'protected' or app not in
+                 ['org.jellyfin.androidtv', 'com.google.android.apps.tv.launcherx',
+                  'com.google.android.apps.tv.dreamx'] %}protected
+        {% elif window == 'dream' and app == 'com.google.android.apps.tv.dreamx' %}dream
+        {% elif not is_state('binary_sensor.tv_activity_valid', 'on') or last <= 0 %}unknown
+        {% elif jf == 'playing' %}playing
+        {% elif as_timestamp(now()) - last < 30 %}navigation
+        {% elif jf == 'paused' %}paused
+        {% elif window == 'home' %}home
+        {% elif window == 'jellyfin' %}library
+        {% else %}unknown{% endif %}
+
+    - name: TV app
+      unique_id: tv_app
+      state: >-
+        {% set app = state_attr('media_player.rocktek_gx1', 'app_id') %}
+        {% if not is_state('binary_sensor.gx1_available', 'on') %}
+          Нет связи
+        {% elif not is_state('media_player.rocktek_gx1', 'on') %}
+          Ожидание
+        {% else %}
+          {{ {'com.google.android.apps.tv.launcherx': 'Google TV',
+              'com.google.android.apps.tv.dreamx': 'Заставка',
+              'org.jellyfin.androidtv': 'Jellyfin',
+              'com.google.android.youtube.tv': 'YouTube',
+              'com.android.tv.settings': 'Настройки'}.get(app, 'Загрузка' if not app else 'Другое приложение') }}
+        {% endif %}
+
+    - name: GX1 result
+      unique_id: gx1_result
+      state: >-
+        {% set result = state_attr('sensor.gx1_adb', 'result') %}
+        {{ {'none': 'Запросов ещё не было', 'opened': 'Запуск подтверждён', 'already': 'Уже открыто',
+            'busy': 'ADB занят', 'identity': 'Проверьте устройство и Ethernet', 'offline': 'GX1 недоступна по ADB',
+            'unauthorized': 'Ключ NAS не принят', 'booting': 'Android загружается', 'sleep': 'GX1 не проснулась',
+            'unknown': 'Проверьте экран GX1', 'changed': 'Окно изменилось', 'playback': 'Просмотр защищён',
+            'timeout': 'Истекло время ожидания', 'library': 'Проверьте вход в Jellyfin',
+            'unconfirmed': 'Приложение не подтверждено', 'disconnect': 'Проверьте отключение ADB',
+            'absent': 'Сервис ADB не подключён'}.get(result, 'Проверьте сервис ADB') }}
+
+    - name: TV power
+      unique_id: tv_power
+      state: >-
+        {% set tv = states('media_player.lg_tv') %}
+        {% if is_state('script.tv_on', 'on') %}
+          starting
+        {% elif tv in ['off', 'standby'] or
+                (tv == 'unavailable' and is_state('input_boolean.tv_shutdown_confirmed', 'on')
+                 and states('media_player.rocktek_gx1') in ['off', 'standby', 'unavailable']) %}
+          off
+        {% elif tv in ['unknown', 'unavailable'] %}
+          no_connection
+        {% elif state_attr('media_player.lg_tv', 'source') != 'HDMI 2' %}
+          other_source
+        {% elif is_state('binary_sensor.tv_ready', 'on') %}
+          ready
+        {% else %}
+          waiting_for_box
+        {% endif %}

@@ -1,0 +1,98 @@
+tv_wake:
+  alias: "ТВ — разбудить LG"
+  mode: single
+  sequence:
+    - condition: template
+      value_template: "{{ states('media_player.lg_tv') in ['off', 'standby', 'unknown', 'unavailable'] }}"
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.tv_shutdown_confirmed
+    - action: wake_on_lan.send_magic_packet
+      data:
+        mac: !secret tv_lg_mac
+        broadcast_address: "192.168.3.255"
+        broadcast_port: 9
+
+tv_on:
+  alias: "ТВ — включить"
+  mode: single
+  sequence:
+    - condition: state
+      entity_id: script.tv_off
+      state: "off"
+    # Недоступная webOS может не принять media_player.turn_on. Будим напрямую.
+    - if:
+        - condition: template
+          value_template: "{{ states('media_player.lg_tv') in ['off', 'standby', 'unavailable', 'unknown'] }}"
+      then:
+        - action: script.tv_wake
+    - wait_template: "{{ states('media_player.lg_tv') in ['on', 'playing', 'paused', 'idle'] }}"
+      timeout: "00:00:45"
+      continue_on_timeout: true
+    - if: "{{ not wait.completed }}"
+      then:
+        - action: persistent_notification.create
+          data:
+            title: "ТВ не отвечает"
+            message: "LG не появился в сети за 45 секунд. Проверьте питание, кабель и Wake-on-LAN."
+        - stop: "Нет связи с LG"
+    - wait_template: >-
+        {{ is_state('media_player.rocktek_gx1', 'on') and is_state('remote.rocktek_gx1', 'on') }}
+      timeout: "00:01:30"
+      continue_on_timeout: true
+    - if: "{{ not wait.completed }}"
+      then:
+        - action: persistent_notification.create
+          data:
+            title: "GX1 не отвечает"
+            message: "Телевизор включён. Проверьте питание приставки и её подключение к Ethernet."
+        - stop: "Нет связи с GX1"
+    - wait_template: "{{ is_state('binary_sensor.tv_ready', 'on') }}"
+      timeout: "00:00:30"
+      continue_on_timeout: true
+    - if: "{{ not wait.completed }}"
+      then:
+        - action: persistent_notification.create
+          data:
+            title: "Кинотеатр не готов"
+            message: "Проверьте HDMI 2 и домашний экран GX1. Источник сигнала не переключался."
+
+tv_off:
+  alias: "ТВ — выключить"
+  mode: single
+  sequence:
+    - condition: template
+      value_template: >-
+        {{ states('media_player.lg_tv') in ['on', 'playing', 'paused', 'idle']
+           and state_attr('media_player.lg_tv', 'source') == 'HDMI 2'
+           and not is_state('script.tv_on', 'on')
+           and not is_state('script.tv_jellyfin', 'on') and not is_state('script.tv_youtube', 'on')
+           and not is_state('script.tv_jellyfin_resume', 'on') and not is_state('script.tv_jellyfin_seek', 'on')
+           and is_state('script.tv_jellyfin_stop', 'off') }}
+    - action: media_player.turn_off
+      target:
+        entity_id: media_player.lg_tv
+    - wait_template: "{{ states('media_player.lg_tv') in ['off', 'standby'] }}"
+      timeout: "00:00:25"
+      continue_on_timeout: true
+    - if: "{{ not wait.completed }}"
+      then:
+        - action: persistent_notification.create
+          data:
+            title: "ТВ — нет подтверждения от LG"
+            message: "Телевизор не сообщил о переходе в ожидание. Проверьте питание и связь."
+        - stop: "Нет подтверждения от LG"
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.tv_shutdown_confirmed
+    - wait_template: >-
+        {{ states('media_player.rocktek_gx1') in ['off', 'standby', 'unavailable']
+           and states('media_player.lg_tv') in ['off', 'standby', 'unavailable'] }}
+      timeout: "00:00:35"
+      continue_on_timeout: true
+    - if: "{{ not wait.completed }}"
+      then:
+        - action: persistent_notification.create
+          data:
+            title: "ТВ — выключение не подтверждено"
+            message: "Проверьте LG и GX1. Повторных команд питания не отправлялось."

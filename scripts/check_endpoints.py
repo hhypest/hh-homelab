@@ -15,9 +15,9 @@ from urllib.parse import urlsplit
 import yaml
 
 if __package__:
-    from .ha_yaml import HALoader
+    from .ha_yaml import HALoader, load_package
 else:
-    from ha_yaml import HALoader
+    from ha_yaml import HALoader, load_package
 
 ROOT = Path(__file__).resolve().parents[1]
 LOOPBACK = "127.0.0.1"
@@ -119,7 +119,7 @@ def check(media, home, config, secrets, *, split=False, forwarded=False):
 
     port = ports["jellyfin"]
     require(published.port == port, "JELLYFIN_PORT", "JELLYFIN_PublishedServerUrl")
-    tv = load(packages / "media_tv.yaml")
+    tv = load_package(packages / "media_tv.yaml")
     posters = [image["url"] for block in tv["template"] for image in block.get("image", [])
                if image["unique_id"] == "gx1_poster"]
     base = f"http://media-nas:{port}"
@@ -133,7 +133,8 @@ def check(media, home, config, secrets, *, split=False, forwarded=False):
         valid = len(values) == 1 and values[0].startswith(base + suffix)
         if field in {"jellyfin_sessions", "Resume"}:
             valid = values == [base + suffix]
-        require(valid, "JELLYFIN_PORT", "media_tv.yaml · " + field)
+        location = "cinema/templates/poster.yaml" if field == "gx1_poster" else "media_tv.yaml"
+        require(valid, "JELLYFIN_PORT", f"{location} · {field}")
     require(resume_matches(config, port), "JELLYFIN_PORT", "bin/jellyfin_resume.py")
     # Не выводим содержимое секретов, даже если YAML или сам URL повреждены.
     try:

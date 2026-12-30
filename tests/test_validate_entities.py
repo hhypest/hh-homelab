@@ -96,11 +96,11 @@ def test_every_called_script_is_defined() -> None:
                 "!include_dir_merge_list", "!include_dir_merge_named", "!env_var"):
         Loader.add_constructor(tag, lambda loader, node: None)
 
-    docs = {path_str: yaml.load(path_str.read_text(encoding="utf-8"), Loader=Loader) for path_str in PACKAGES}
+    docs = {path_str: ve.load_package(path_str, Loader) for path_str in PACKAGES}
     defined, _ = ve.collect_defined(docs)
 
     called: dict[str, str] = {}
-    for path_str in PACKAGES:
+    for path_str in [*PACKAGES, *ve.CONFIG.glob("cinema/*/*.yaml")]:
         for name in re.findall(r"(?:action|service):\s*(script\.[a-z0-9_]+)",
                               path_str.read_text(encoding="utf-8")):
             if name.split(".", 1)[1] not in ve.SCRIPT_SERVICES:

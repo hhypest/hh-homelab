@@ -1,0 +1,176 @@
+# Только вместе с media_tv. Правила управления заблокированы до приёмки.
+automation:
+  # Этап наблюдения. Даже ручной запуск с пропуском conditions останавливается
+  # до первой команды. Снять блокировку только после отдельной приёмки.
+  - id: tv_night_idle_off
+    alias: "ТВ — ночью выключить простаивающий"
+    initial_state: false
+    mode: single
+    triggers:
+      - trigger: time_pattern
+        minutes: "/15"
+    conditions:
+      - &permission
+        condition: state
+        entity_id: input_boolean.tv_night_enabled
+        state: "on"
+      - &night_time
+        condition: time
+        after: "00:30:00"
+        before: "06:00:00"
+      - &safe
+        condition: state
+        entity_id: binary_sensor.tv_night_safe
+        state: "on"
+      - &no_override
+        condition: state
+        entity_id: input_boolean.tv_no_auto_off
+        state: "off"
+      - &idle
+        condition: state
+        entity_id: binary_sensor.tv_idle
+        state: "on"
+      - &not_watching
+        condition: state
+        entity_id: binary_sensor.tv_watching
+        state: "off"
+    actions:
+      - *permission
+      - &observe_only
+        stop: "Режим наблюдения. Выключение заблокировано"
+      - *night_time
+      - *safe
+      - *no_override
+      - *idle
+      - *not_watching
+      - action: script.tv_off
+
+  - id: tv_night_sleep_check
+    alias: "ТВ — проверка «вы ещё смотрите?»"
+    initial_state: false
+    mode: single
+    triggers:
+      - trigger: time
+        at: ["01:30:00", "03:00:00"]
+    conditions:
+      - *permission
+      - *safe
+      - *no_override
+      - &watching
+        condition: state
+        entity_id: binary_sensor.tv_watching
+        state: "on"
+    actions:
+      - *permission
+      - *observe_only
+      - *night_time
+      - *safe
+      - *no_override
+      - *watching
+      - variables:
+          app: org.jellyfin.androidtv
+          source: media_player.jellyfin_rocktek_gx1
+          item: "{{ state_attr(source, 'media_content_id') }}"
+      - &same_playback
+        condition: template
+        value_template: >-
+          {{ state_attr('media_player.rocktek_gx1', 'app_id') == app
+             and item is string and item | trim not in ['', 'unknown', 'unavailable']
+             and state_attr(source, 'media_content_id') == item
+             and is_state(source, 'playing') }}
+      - action: webostv.command
+        data:
+          entity_id: media_player.lg_tv
+          command: system.notifications/createToast
+          payload:
+            message: "Ещё смотрите? Через три минуты поставлю на паузу."
+        response_variable: toast
+      - condition: template
+        value_template: >-
+          {% set response = toast.get('media_player.lg_tv', toast) if toast is mapping else none %}
+          {{ response is mapping and response.get('returnValue') is true }}
+      - *permission
+      - *safe
+      - *no_override
+      - *watching
+      - *same_playback
+      # Даже если зритель вернётся к тому же фильму, прежний отсчёт отменён.
+      - wait_for_trigger:
+          - trigger: state
+            entity_id: binary_sensor.tv_watching
+            from: "on"
+          - trigger: state
+            entity_id: media_player.jellyfin_rocktek_gx1
+            from: "playing"
+          - &night_disabled
+            trigger: state
+            entity_id: [binary_sensor.tv_night_safe, input_boolean.tv_night_enabled]
+            from: "on"
+          - &night_override
+            trigger: state
+            entity_id: input_boolean.tv_no_auto_off
+            from: "off"
+          - &app_changed
+            trigger: state
+            entity_id: media_player.rocktek_gx1
+            attribute: app_id
+          - &item_changed
+            trigger: state
+            entity_id: media_player.jellyfin_rocktek_gx1
+            attribute: media_content_id
+        timeout: "00:03:00"
+        continue_on_timeout: true
+      - condition: template
+        value_template: "{{ wait.trigger is none }}"
+      - *permission
+      - *night_time
+      - *safe
+      - *no_override
+      - *watching
+      - *same_playback
+      - action: media_player.media_pause
+        target:
+          entity_id: media_player.jellyfin_rocktek_gx1
+      - wait_template: >-
+          {{ is_state('binary_sensor.tv_watching', 'off') and is_state(source, 'paused')
+             and state_attr(source, 'media_content_id') == item }}
+        timeout: "00:00:20"
+        continue_on_timeout: true
+      - if:
+          - condition: template
+            value_template: "{{ not wait.completed }}"
+        then:
+          - stop: "Нет подтверждённой паузы"
+      - *permission
+      - *night_time
+      - *safe
+      - *no_override
+      - condition: template
+        value_template: "{{ state_attr('media_player.rocktek_gx1', 'app_id') == app }}"
+      - wait_for_trigger:
+          - trigger: state
+            entity_id: binary_sensor.tv_watching
+            to: "on"
+          - trigger: state
+            entity_id: binary_sensor.tv_watching
+            from: "off"
+          - trigger: state
+            entity_id: media_player.jellyfin_rocktek_gx1
+            from: "paused"
+          - *night_disabled
+          - *night_override
+          - *app_changed
+          - *item_changed
+        timeout: "00:05:00"
+        continue_on_timeout: true
+      - condition: template
+        value_template: >-
+          {{ wait.trigger is none and is_state(source, 'paused')
+             and state_attr(source, 'media_content_id') == item
+             and state_attr('media_player.rocktek_gx1', 'app_id') == app }}
+      - *permission
+      - *night_time
+      - *safe
+      - *not_watching
+      - *no_override
+      - action: script.tv_off

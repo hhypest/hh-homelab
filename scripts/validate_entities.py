@@ -45,8 +45,10 @@ except ImportError:
 
 if __package__:
     from .ha_yaml import HALoader as Loader
+    from .ha_yaml import load_package
 else:
     from ha_yaml import HALoader as Loader
+    from ha_yaml import load_package
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "homeassistant" / "config"
@@ -58,6 +60,7 @@ DASHBOARD = ROOT / "homeassistant" / "dashboard-infrastructure.yaml"
 OWNED = (
     "script.",
     "input_boolean.",
+    "input_text.tv_",
     "binary_sensor.svc_",
     "binary_sensor.stack_",
     "binary_sensor.docker_",
@@ -157,8 +160,9 @@ def collect_defined(docs: dict[pathlib.Path, dict]) -> tuple[set[str], list[str]
                 problems.append(f"скрипт «{key}» определён дважды: {script_keys[key]} и {path.name}")
             script_keys[key] = path.name
 
-        for key in data.get("input_boolean", {}) or {}:
-            defined.add(f"input_boolean.{key}")
+        for domain in ("input_boolean", "input_text"):
+            for key in data.get(domain, {}) or {}:
+                defined.add(f"{domain}.{key}")
 
         for item in data.get("automation", []) or []:
             ident = (item or {}).get("id")
@@ -215,7 +219,7 @@ def main() -> int:
         if not path.exists():
             continue
         try:
-            docs[path] = yaml.load(path.read_text(encoding="utf-8"), Loader=Loader)
+            docs[path] = load_package(path, Loader)
         except yaml.YAMLError as err:
             print(f"  ✗ {path.name}: не разбирается — {err}")
             return 1

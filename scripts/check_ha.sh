@@ -118,6 +118,9 @@ EOF
     echo "media_tv: !include ../packages/media_tv.yaml" >profiles/local.yaml
     echo "infrastructure_ui: !include ../dashboards/profile.yaml" >>profiles/local.yaml
     python3 -m homeassistant --script check_config --fail-on-warnings -c /config
+    echo "HA media_tv + media_night"
+    echo "media_night: !include ../packages/media_night.yaml" >>profiles/local.yaml
+    python3 -m homeassistant --script check_config --fail-on-warnings -c /config
     python3 -m zipfile -e /alice.zip custom_components/yandex_smart_home
     echo "alice_tv: !include ../packages/alice_tv.yaml" >>profiles/local.yaml
     python3 -m homeassistant --script check_config --fail-on-warnings -c /config

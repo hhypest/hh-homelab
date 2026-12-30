@@ -65,6 +65,7 @@ YAML_GLOBS = [
     "homeassistant/config/*.yaml",
     "homeassistant/config/dashboards/*.yaml",
     "homeassistant/config/packages/*.yaml",
+    "homeassistant/config/cinema/*/*.yaml",
     "homeassistant/config/profiles/base.yaml",
     "homeassistant/config/profiles/local.yaml.example",
 ]

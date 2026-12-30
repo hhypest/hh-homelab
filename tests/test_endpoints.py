@@ -22,6 +22,7 @@ def sample(tmp_path):
                  "dashboards/hh-home.yaml", "bin/jellyfin_resume.py"]:
         (tmp_path / path).parent.mkdir(exist_ok=True)
         shutil.copyfile(source / path, tmp_path / path)
+    shutil.copytree(source / "cinema", tmp_path / "cinema")
     secrets = tmp_path / "secrets.yaml"
     shutil.copyfile(source / "secrets.yaml.example", secrets)
     media = {}
@@ -61,7 +62,7 @@ def test_custom_ports_checks_every_consumer(sample):
                    "jellyfin_resume.py", "slack.yaml", "slack_webhook_url", "hh-home.yaml"):
         assert any(target in error for error in errors)
     for path in ["packages/monitoring.yaml", "packages/media_tv.yaml", "bin/jellyfin_resume.py",
-                 "dashboards/hh-home.yaml"]:
+                 "cinema/templates/poster.yaml", "dashboards/hh-home.yaml"]:
         replace(config / path, "8096", "18096")
     replace(config / "packages/slack.yaml", "8796", "18796")
     replace(secrets, "8796", "18796")
@@ -120,3 +121,19 @@ def test_dashboard_opens_media_host(sample, host):
     """
     result = subprocess.run(["node", "-e", js], capture_output=True, text=True, check=True)
     assert result.stdout.strip() == f"http://{host or '192.0.2.21'}:18096/"
+
+
+@pytest.mark.parametrize("failure", ["missing", "extra", "duplicate", "unexpected_path"])
+def test_cinema_includes_cannot_silently_change(sample, failure):
+    config = sample[2]
+    scripts = config / "cinema/scripts"
+    if failure == "missing":
+        (config / "cinema/templates/status.yaml").unlink()
+    elif failure == "extra":
+        (scripts / "local.yaml").write_text("extra: {}", encoding="utf-8")
+    elif failure == "duplicate":
+        replace(scripts / "launch.yaml", "tv_youtube:", "tv_off:")
+    else:
+        replace(config / "packages/media_tv.yaml", "../cinema/scripts", "../packages")
+    with pytest.raises(ep.yaml.YAMLError):
+        ep.check(*sample)
