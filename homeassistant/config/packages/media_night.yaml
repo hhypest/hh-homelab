@@ -78,17 +78,8 @@ automation:
              and item is string and item | trim not in ['', 'unknown', 'unavailable']
              and state_attr(source, 'media_content_id') == item
              and is_state(source, 'playing') }}
-      - action: webostv.command
-        data:
-          entity_id: media_player.lg_tv
-          command: system.notifications/createToast
-          payload:
-            message: "Ещё смотрите? Через три минуты поставлю на паузу."
-        response_variable: toast
-      - condition: template
-        value_template: >-
-          {% set response = toast.get('media_player.lg_tv', toast) if toast is mapping else none %}
-          {{ response is mapping and response.get('returnValue') is true }}
+      # Без подтверждённого предупреждения на Xiaomi отсчёт недопустим.
+      - stop: "Предупреждение на экране Xiaomi пока не поддерживается"
       - *permission
       - *safe
       - *no_override

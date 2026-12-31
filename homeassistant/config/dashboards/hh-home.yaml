@@ -675,6 +675,23 @@ views:
       - type: grid
         column_span: 2
         cards:
+          - type: custom:button-card
+            template: base
+            entity: sensor.tv_power
+            name: Кино · Xiaomi и GX1
+            icon: mdi:movie-open-outline
+            grid_options: {columns: full, rows: auto}
+            visibility: [{condition: state, entity: script.tv_on, state: ["on", "off"]}]
+            label: |
+              [[[
+                return ({ready: 'Приставка готова', off: 'В ожидании', starting: 'Запуск',
+                  stopping: 'Выключение', restoring: 'Восстановление связи', jellyfin: 'Jellyfin',
+                  playing: 'Идёт просмотр', paused: 'На паузе', youtube: 'YouTube',
+                  tv_native: 'Приложение Xiaomi', source_unknown: 'Проверьте вход и GX1'
+                })[entity?.state] ?? 'Нет связи';
+              ]]]
+            tap_action: {action: navigate, navigation_path: /hh-cinema/cinema}
+            hold_action: {action: none}
           - type: custom:bubble-card
             card_type: separator
             name: HTTP · время ответа

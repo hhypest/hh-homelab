@@ -1,6 +1,5 @@
-# LG на Ethernet будит GX1 по HDMI-CEC. Подключать только через profiles/local.yaml.
+# Xiaomi и GX1 подключаются через две записи Android TV Remote и HDMI-CEC.
 # Ночные правила требуют отдельной приёмки. Не включайте их при установке.
-wake_on_lan:
 
 # Два запуска и отдельное чтение с постоянными аргументами. status остаётся локальным.
 shell_command:
@@ -144,23 +143,25 @@ automation:
         data:
           entity_id: sensor.jellyfin_resume
 
-  - id: tv_lg_wol
-    alias: "ТВ — пробуждение с карточки LG"
-    mode: single
-    triggers:
-      - trigger: webostv.turn_on
-        options:
-          entity_id: media_player.lg_tv
-    actions:
-      - action: script.tv_wake
-
+  # Только совместный off открывает короткий период восстановления связи.
   - id: tv_clear_shutdown
-    alias: "ТВ — сброс подтверждения после включения"
+    alias: "ТВ — срок подтверждения ожидания"
+    mode: restart
     triggers:
       - trigger: state
-        entity_id: media_player.lg_tv
-        to: ["on", "playing", "idle", "paused"]
+        entity_id: sensor.tv_link
+        to: "off"
+        id: asleep
+      - trigger: state
+        entity_id: [media_player.xiaomi_tv, remote.xiaomi_tv, media_player.rocktek_gx1, remote.rocktek_gx1]
+        to: "on"
     actions:
+      - if: "{{ trigger.id == 'asleep' and is_state('sensor.tv_link', 'off') }}"
+        then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: input_boolean.tv_shutdown_confirmed
+          - delay: "00:03:00"
       - action: input_boolean.turn_off
         target:
           entity_id: input_boolean.tv_shutdown_confirmed

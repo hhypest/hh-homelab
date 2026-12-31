@@ -47,7 +47,7 @@ def test_reset_is_independent_of_legacy_device_rules():
     ]
     assert "tv_night_enabled" not in str(rule)
     assert {a["id"] for a in tv["automation"]} == {
-        "tv_reset_no_auto_off", "tv_refresh_resume", "tv_lg_wol", "tv_clear_shutdown",
+        "tv_reset_no_auto_off", "tv_refresh_resume", "tv_clear_shutdown",
     }
     night = package("media_night.yaml")
     assert set(night) == {"automation"}

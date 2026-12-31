@@ -50,7 +50,7 @@ for _tag in HA_TAGS:
 
 
 CINEMA = {
-    "scripts": {"power_lg.yaml", "launch.yaml", "jellyfin.yaml"},
+    "scripts": {"power_xiaomi.yaml", "launch.yaml", "jellyfin.yaml"},
     "templates": {"activity.yaml", "status.yaml", "poster.yaml"},
 }
 

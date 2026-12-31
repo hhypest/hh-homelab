@@ -72,12 +72,18 @@ views:
             label: |
               [[[
                 return ({
-                  ready: 'LG  ·  HDMI 2  ·  GX1',
+                  ready: 'Xiaomi  ·  GX1',
                   off: 'В ожидании',
-                  starting: 'Включаем кинотеатр…',
-                  waiting_for_box: 'Ждём приставку',
-                  other_source: 'На LG другой вход',
-                  no_connection: 'Нет связи с LG'
+                  starting: 'Проверяем запуск…',
+                  stopping: 'Выключаем…',
+                  restoring: 'Восстанавливаем связь…',
+                  jellyfin: 'Медиатека Jellyfin',
+                  playing: 'Идёт просмотр',
+                  paused: 'На паузе',
+                  youtube: 'YouTube на GX1',
+                  tv_native: 'Приложение Xiaomi',
+                  source_unknown: 'Проверьте вход и GX1',
+                  unavailable: 'Нет связи'
                 })[entity?.state] ?? 'Проверяем связь';
               ]]]
             styles:
@@ -152,6 +158,8 @@ views:
                       const current = live[player];
                       if (!id || current?.attributes.media_content_id !== id || current.state !== entity.state
                         || live['binary_sensor.tv_ready']?.state !== 'on' || live['sensor.tv_app']?.state !== 'Jellyfin'
+                        || ['tv_off', 'tv_on', 'tv_home', 'tv_jellyfin_resume', 'tv_youtube', 'tv_jellyfin']
+                          .some(id => live['script.' + id]?.state === 'on')
                         || live['script.tv_jellyfin_seek']?.state === 'on'
                         || live['script.tv_jellyfin_stop']?.state === 'on') return;
                       const [domain, service] = c.service.split('.');
@@ -302,6 +310,69 @@ views:
             tap_action: {action: perform-action, perform_action: script.tv_jellyfin_resume}
 
           - type: custom:button-card
+            template: caption
+            grid_options: *wide
+            entity: media_player.xiaomi_tv
+            name: Xiaomi  ·  Звук
+            label: |
+              [[[
+                if (entity?.state !== 'on') return 'Недоступен';
+                const {volume_level: level, is_volume_muted: mute} = entity.attributes;
+                const volume = Number.isFinite(level) ? Math.round(level * 100) + ' %' : 'Нет данных';
+                return mute ? 'Без звука  ·  ' + volume : volume;
+              ]]]
+            styles:
+              grid:
+                - grid-template-areas: '"n l"'
+                - grid-template-columns: auto 1fr
+              label:
+                - justify-self: end
+                - margin-top: 0
+
+          - type: custom:button-card
+            template: key
+            grid_options: {columns: 4, rows: auto}
+            name: Тише
+            icon: mdi:volume-minus
+            visibility: [{condition: state, entity: media_player.xiaomi_tv, state: "on"}]
+            tap_action:
+              action: perform-action
+              perform_action: script.tv_volume
+              data: {button: down}
+          - type: custom:button-card
+            template: key
+            grid_options: {columns: 4, rows: auto}
+            name: Звук
+            icon: mdi:volume-mute
+            visibility: [{condition: state, entity: media_player.xiaomi_tv, state: "on"}]
+            tap_action:
+              action: perform-action
+              perform_action: script.tv_volume
+              data: {button: mute}
+          - type: custom:button-card
+            template: key
+            grid_options: {columns: 4, rows: auto}
+            name: Громче
+            icon: mdi:volume-plus
+            visibility: [{condition: state, entity: media_player.xiaomi_tv, state: "on"}]
+            tap_action:
+              action: perform-action
+              perform_action: script.tv_volume
+              data: {button: up}
+
+          - type: custom:button-card
+            template: key
+            name: Домой на GX1
+            icon: mdi:home-outline
+            grid_options: *wide
+            visibility: [{condition: state, entity: binary_sensor.tv_ready, state: "on"}]
+            tap_action:
+              action: perform-action
+              perform_action: script.tv_home
+              confirmation:
+                text: Вернуться на Google TV? Это может прервать YouTube.
+
+          - type: custom:button-card
             template: key
             name: Включить
             icon: mdi:power
@@ -321,7 +392,7 @@ views:
               action: perform-action
               perform_action: script.tv_off
               confirmation:
-                text: Перевести LG и приставку в ожидание?
+                text: Перевести Xiaomi и приставку в ожидание?
 
           - type: custom:button-card
             template: caption

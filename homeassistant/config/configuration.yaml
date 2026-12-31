@@ -108,7 +108,6 @@ recorder:
 logger:
   default: warning
   logs:
-    homeassistant.components.webostv: info
     homeassistant.components.androidtv_remote: info
     homeassistant.components.synology_dsm: info
     custom_components.monitor_docker: warning

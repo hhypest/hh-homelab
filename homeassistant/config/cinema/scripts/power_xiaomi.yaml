@@ -1,0 +1,153 @@
+# Старое имя доступно для ручного запуска. Питание меняет только tv_on или tv_off.
+tv_wake:
+  alias: "ТВ — разбудить Xiaomi"
+  mode: single
+  sequence:
+    - action: script.tv_on
+
+tv_on:
+  alias: "ТВ — включить"
+  mode: single
+  sequence:
+    - condition: state
+      entity_id: script.tv_off
+      state: "off"
+    - condition: state
+      entity_id: script.tv_home
+      state: "off"
+    - wait_template: "{{ states('sensor.tv_link') not in ['missing', 'unknown', 'unavailable'] }}"
+      timeout: "00:01:00"
+      continue_on_timeout: true
+    - if: "{{ not wait.completed }}"
+      then:
+        - action: persistent_notification.create
+          data:
+            notification_id: cinema_power
+            title: "Кинотеатр недоступен"
+            message: "Проверьте оба подключения Android TV Remote и режим «Всегда онлайн» на Xiaomi."
+        - stop: "Связь не восстановилась"
+    # Не будим один компонент при расхождении показаний. Не повторяем POWER.
+    - if: "{{ is_state('sensor.tv_link', 'off') }}"
+      then:
+        - condition: template
+          value_template: >-
+            {{ is_state('media_player.xiaomi_tv', 'off') and is_state('remote.xiaomi_tv', 'off')
+               and is_state('media_player.rocktek_gx1', 'off') and is_state('remote.rocktek_gx1', 'off')
+               and is_state('script.tv_off', 'off') }}
+        - action: media_player.turn_on
+          target:
+            entity_id: media_player.xiaomi_tv
+    - wait_template: >-
+        {{ states('sensor.tv_link') in ['ready', 'dream', 'jellyfin', 'youtube', 'tv_native'] }}
+      timeout: "00:01:00"
+      continue_on_timeout: true
+    - if: "{{ not wait.completed or is_state('sensor.tv_link', 'tv_native') }}"
+      then:
+        - action: persistent_notification.create
+          data:
+            notification_id: cinema_power
+            title: "Проверьте источник Xiaomi"
+            message: "Выберите HDMI 1 пультом и проверьте GX1. Повторных команд питания не было."
+        - stop: "Не подтверждён внешний источник с GX1"
+    # После пробуждения на три секунды может появиться домашний экран.
+    - variables:
+        foreground: "{{ states('sensor.tv_link') }}"
+        stable: 1
+    - repeat:
+        sequence:
+          - delay: "00:00:02"
+          - if: "{{ states('sensor.tv_link') not in ['ready', 'dream', 'jellyfin', 'youtube'] }}"
+            then:
+              - stop: "Источник изменился"
+          - variables:
+              current: "{{ states('sensor.tv_link') }}"
+              stable: "{{ stable + 1 if current == foreground else 1 }}"
+              foreground: "{{ current }}"
+        until: "{{ stable >= 3 or repeat.index >= 15 or not is_state('binary_sensor.tv_ready', 'on') }}"
+    - condition: template
+      value_template: >-
+        {{ stable >= 3 and is_state('binary_sensor.tv_ready', 'on') and is_state('sensor.tv_link', foreground) }}
+    - variables:
+        result:
+          foreground: "{{ foreground }}"
+    - stop: "Приложение GX1 стабильно"
+      response_variable: result
+
+tv_off:
+  alias: "ТВ — выключить"
+  mode: single
+  sequence:
+    - condition: template
+      value_template: >-
+        {{ is_state('binary_sensor.tv_ready', 'on') and is_state('media_player.xiaomi_tv', 'on')
+           and is_state('remote.xiaomi_tv', 'on') and is_state('script.tv_on', 'off')
+           and is_state('script.tv_jellyfin', 'off') and is_state('script.tv_youtube', 'off')
+           and is_state('script.tv_jellyfin_resume', 'off') and is_state('script.tv_jellyfin_seek', 'off')
+           and is_state('script.tv_home', 'off') and is_state('script.tv_jellyfin_stop', 'off') }}
+    - action: media_player.turn_off
+      target:
+        entity_id: media_player.xiaomi_tv
+    - wait_template: "{{ is_state('sensor.tv_link', 'off') }}"
+      timeout: "00:00:30"
+      continue_on_timeout: true
+    - if: "{{ not wait.completed }}"
+      then:
+        - action: persistent_notification.create
+          data:
+            notification_id: cinema_power
+            title: "Выключение не подтверждено"
+            message: "Проверьте Xiaomi и GX1. Повторных команд питания не отправлялось."
+
+tv_home:
+  alias: "ТВ — домой на GX1"
+  mode: single
+  sequence:
+    - condition: template
+      value_template: >-
+        {{ is_state('binary_sensor.tv_ready', 'on')
+           and states('sensor.tv_link') in ['jellyfin', 'youtube', 'dream']
+           and states('media_player.jellyfin_rocktek_gx1') in ['idle', 'off', 'unavailable']
+           and states('media_player.rocktek_gx1_cast') in ['idle', 'off']
+           and is_state('script.tv_on', 'off') and is_state('script.tv_off', 'off')
+           and is_state('script.tv_jellyfin', 'off') and is_state('script.tv_youtube', 'off')
+           and is_state('script.tv_jellyfin_resume', 'off') and is_state('script.tv_jellyfin_stop', 'off')
+           and is_state('script.tv_jellyfin_seek', 'off') }}
+    - action: remote.send_command
+      target:
+        entity_id: remote.rocktek_gx1
+      data:
+        command: HOME
+    - wait_template: "{{ is_state('sensor.tv_link', 'ready') }}"
+      timeout: "00:00:12"
+      continue_on_timeout: false
+
+tv_volume:
+  alias: "ТВ — звук Xiaomi"
+  mode: single
+  fields:
+    button:
+      required: true
+      selector:
+        select:
+          options: [down, up, mute]
+  sequence:
+    - condition: template
+      value_template: >-
+        {{ is_state('media_player.xiaomi_tv', 'on') and is_state('remote.xiaomi_tv', 'on')
+           and is_state('script.tv_off', 'off') and is_state('script.tv_on', 'off') }}
+    - choose:
+        - conditions: "{{ button == 'down' }}"
+          sequence:
+            - action: media_player.volume_down
+              target: {entity_id: media_player.xiaomi_tv}
+        - conditions: "{{ button == 'up' }}"
+          sequence:
+            - action: media_player.volume_up
+              target: {entity_id: media_player.xiaomi_tv}
+        - conditions: >-
+            {{ button == 'mute' and state_attr('media_player.xiaomi_tv', 'is_volume_muted') is boolean }}
+          sequence:
+            - action: media_player.volume_mute
+              target: {entity_id: media_player.xiaomi_tv}
+              data:
+                is_volume_muted: "{{ not state_attr('media_player.xiaomi_tv', 'is_volume_muted') }}"

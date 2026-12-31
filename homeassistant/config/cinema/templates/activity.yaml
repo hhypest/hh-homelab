@@ -121,7 +121,8 @@
           {{ name in ['script.tv_jellyfin', 'script.tv_youtube', 'script.tv_jellyfin_resume',
                       'script.tv_jellyfin_stop', 'script.tv_jellyfin_seek',
                       'script.tv_forward_30', 'script.tv_back_30', 'script.tv_forward_120', 'script.tv_back_120']
-             or (name in ['script.tv_on', 'script.tv_off'] and trigger.event.context.user_id is not none) }}
+             or (name in ['script.tv_on', 'script.tv_off', 'script.tv_home', 'script.tv_volume']
+                 and trigger.event.context.user_id is not none) }}
         {% elif trigger.id == 'toggle' %}
           {% set targets = trigger.event.data.get('service_data', {}).get('entity_id') %}
           {{ trigger.event.context.user_id is not none and

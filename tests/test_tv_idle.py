@@ -1,27 +1,8 @@
 """
 Признак «телевизор включён, но никто не смотрит».
 
-На нём висит ночное автоотключение, и он был неверен у обоих источников
-сразу. Пульт приставки (androidtv_remote) состояния playing не выдаёт
-вообще — в его media_player.py всего две ветки, ON и OFF. Телевизор
-на внешнем входе не знает, что показывает: в ответе webOS media_state
-пустой список, и интеграция оставляет состояние on. Проверено
-на диагностике живого телевизора при идущем фильме:
-
-    current_app_id: com.webos.app.hdmi2
-    media_state: []
-
-Значит при активном просмотре все условия сенсора были истинны, простой
-копился двадцать минут, и ночью автоматика выключала телевизор посреди
-фильма. Единственная находка разбора, которую замечают телом, а не логом.
-
-Теперь просмотр спрашивается у Cast-сущности приставки: она видит
-медиасессию Android TV и отдаёт playing даже когда приложение запущено
-на самой приставке, а не «кастом». Записан признак один раз — отдельным
-сенсором binary_sensor.tv_watching, — и им пользуются оба потребителя:
-сенсор простоя и ночная проверка «вы ещё смотрите?». Пока предикат был
-записан дважды, они разошлись, и просмотр без Cast-сессии не выключался
-вообще никогда (замечание Codex P2).
+Пульты Android TV Remote сообщают о питании. Воспроизведение на GX1
+проверяем отдельно через Jellyfin и Cast.
 
 Cast закрывает не всё, и это измерено: клиент Jellyfin для Android TV
 медиасессию ему не отдаёт. При идущем фильме Cast стоит в idle
@@ -49,7 +30,7 @@ from test_ha_audit import package
 
 PACKAGE = ROOT / "homeassistant" / "config" / "packages" / "media_tv.yaml"
 
-TV = "media_player.lg_tv"
+TV = "media_player.xiaomi_tv"
 CAST = "media_player.rocktek_gx1_cast"
 REMOTE = "media_player.rocktek_gx1"
 JELLYFIN = "media_player.jellyfin_rocktek_gx1"
@@ -265,23 +246,6 @@ def test_night_check_rechecks_override_and_playback_before_shutdown() -> None:
 
 
 # ---------------------------------------------------------------------------
-#  Служба, которой нет
-# ---------------------------------------------------------------------------
-#  Ночная проверка начиналась с «action: notify.lg_tv» и комментария «если
-#  у вас служба называется иначе, шаг просто будет пропущен». Неверно и то,
-#  и другое. Имя службе даёт заголовок записи интеграции (webostv/__init__.py
-#  передаёт в платформу CONF_NAME: entry.title), по умолчанию это что-то вроде
-#  notify.lg_webos_tv_32lk540bpla. А ServiceNotFound стоит в списке исключений,
-#  которые continue_on_error НЕ подавляет:
-#
-#      homeassistant/helpers/script.py, _handle_exception
-#      # These are incorrect scripts, and not runtime errors ...
-#      if isinstance(exception, (..., exceptions.ServiceNotFound, ...)):
-#          raise exception
-#
-#  То есть автоматика обрывалась на первом шаге: ни предупреждения, ни паузы,
-#  ни выключения. Home Assistant сообщал об этом как о «неизвестном действии».
-
 SERVICES_BY_HEADING = ("notify.lg", "notify.webos", "notify.tv")
 
 
@@ -300,25 +264,13 @@ def test_night_check_calls_no_service_by_device_name() -> None:
         )
 
 
-def test_warning_goes_out_as_a_webos_toast() -> None:
-    """Имя webostv.command фиксировано, а адресуется она сущностью."""
+def test_no_pause_without_supported_warning() -> None:
     data = package("media_night.yaml")
     entry = next(a for a in data["automation"] if a.get("id") == "tv_night_sleep_check")
-    toast = [tpl for tpl in entry["actions"] if tpl.get("action") == "webostv.command"]
-    assert toast, "предупреждение на экране пропало"
-    step_data = toast[0]["data"]
-    assert step_data["entity_id"] == TV
-    assert step_data["command"] == "system.notifications/createToast"
-    assert "message" in step_data["payload"]
-    assert not toast[0].get("continue_on_error"), "ошибка предупреждения должна прервать проверку"
-    assert toast[0]["response_variable"] == "toast"
-    guard = entry["actions"][entry["actions"].index(toast[0]) + 1]
-    result = jinja2.Environment().from_string(guard["value_template"])
-    assert result.render(toast={TV: {"returnValue": True}}).strip() == "True"
-    assert result.render(toast={TV: {"returnValue": False}}).strip() == "False"
-    assert result.render(toast={}).strip() == "False"
-    assert result.render(toast={TV: None}).strip() == "False"
-    assert result.render(toast={"returnValue": 1}).strip() == "False"
+    seq = entry["actions"]
+    assert "webostv.command" not in str(seq)
+    warn = next(i for i, step in enumerate(seq) if "Предупреждение" in step.get("stop", ""))
+    assert "stop" in seq[1] and 1 < warn < next(i for i, step in enumerate(seq) if "wait_for_trigger" in step)
 
 
 def test_no_automation_calls_notify_by_device_name() -> None:

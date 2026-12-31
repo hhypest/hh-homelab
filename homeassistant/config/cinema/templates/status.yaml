@@ -6,16 +6,9 @@
         {{ states('remote.rocktek_gx1') in ['on', 'off']
            and states('media_player.rocktek_gx1') in ['on', 'off', 'standby'] }}
 
-    # Cast может оставаться недоступным после готовности домашнего экрана.
     - name: TV ready
       unique_id: tv_ready
-      state: >-
-        {{ states('media_player.lg_tv') in ['on', 'playing', 'paused', 'idle']
-           and state_attr('media_player.lg_tv', 'source') == 'HDMI 2'
-           and is_state('media_player.rocktek_gx1', 'on')
-           and is_state('remote.rocktek_gx1', 'on')
-           and state_attr('media_player.rocktek_gx1', 'app_id')
-               not in [none, '', 'unknown', 'unavailable', 'com.android.systemui'] }}
+      state: "{{ states('sensor.tv_link') in ['ready', 'jellyfin', 'youtube', 'dream'] }}"
 
     # Cast может сообщать idle даже во время ролика YouTube.
     # В таком случае просмотр неизвестен. Считать его завершённым нельзя.
@@ -25,13 +18,13 @@
         {% set app = state_attr('media_player.rocktek_gx1', 'app_id') %}
         {% set cast = states('media_player.rocktek_gx1_cast') %}
         {% set jf = states('media_player.jellyfin_rocktek_gx1') %}
-        {{ states('media_player.lg_tv') not in ['unknown', 'unavailable']
-           and (states('media_player.lg_tv') in ['off', 'standby', 'playing']
+        {{ states('media_player.xiaomi_tv') not in ['unknown', 'unavailable']
+           and (states('media_player.xiaomi_tv') in ['off', 'standby', 'playing']
                 or cast in ['playing', 'buffering'] or jf in ['playing', 'buffering']
                 or (app == 'org.jellyfin.androidtv' and jf in ['idle', 'paused'])
                 or (app == 'com.google.android.apps.tv.launcherx' and cast in ['idle', 'off'])) }}
       state: >-
-        {% set tv = states('media_player.lg_tv') %}
+        {% set tv = states('media_player.xiaomi_tv') %}
         {{ tv not in ['off', 'standby', 'unknown', 'unavailable']
            and (tv == 'playing'
                 or states('media_player.rocktek_gx1_cast') in ['playing', 'buffering']
@@ -96,7 +89,7 @@
         {% set jf = states('media_player.jellyfin_rocktek_gx1') %}
         {% set window = states('sensor.gx1_window') %}
         {% set last = as_timestamp(states('sensor.tv_last_interaction'), 0) %}
-        {% if states('media_player.lg_tv') in ['off', 'standby'] %}off
+        {% if states('media_player.xiaomi_tv') in ['off', 'standby'] %}off
         {% elif not is_state('binary_sensor.tv_ready', 'on') %}unknown
         {% elif window == 'protected' or app not in
                  ['org.jellyfin.androidtv', 'com.google.android.apps.tv.launcherx',
@@ -138,22 +131,38 @@
             'unconfirmed': 'Приложение не подтверждено', 'disconnect': 'Проверьте отключение ADB',
             'absent': 'Сервис ADB не подключён'}.get(result, 'Проверьте сервис ADB') }}
 
+    # Состояния пультов и плееров должны совпадать. Live TV не сообщает номер HDMI.
+    - name: TV link
+      unique_id: tv_link
+      state: >-
+        {% set tv = 'media_player.xiaomi_tv' %}
+        {% set gx = 'media_player.rocktek_gx1' %}
+        {% set peers = [states(tv), states('remote.xiaomi_tv'), states(gx), states('remote.rocktek_gx1')] %}
+        {% set source = state_attr(tv, 'app_id') %}
+        {% set app = state_attr(gx, 'app_id') %}
+        {% if peers == ['off'] * 4 %}off
+        {% elif 'unavailable' in peers or 'unknown' in peers %}missing
+        {% elif peers != ['on'] * 4 %}mixed
+        {% elif source in [none, '', 'unknown', 'unavailable', 'com.android.systemui']
+                or source != state_attr('remote.xiaomi_tv', 'current_activity') %}source_unknown
+        {% elif source != 'com.mitv.livetv' %}tv_native
+        {% elif app != state_attr('remote.rocktek_gx1', 'current_activity') %}source_unknown
+        {% else %}
+          {{ {'com.google.android.apps.tv.launcherx': 'ready', 'com.google.android.apps.tv.dreamx': 'dream',
+              'org.jellyfin.androidtv': 'jellyfin', 'com.google.android.youtube.tv': 'youtube'}
+             .get(app, 'source_unknown') }}
+        {% endif %}
+
     - name: TV power
       unique_id: tv_power
       state: >-
-        {% set tv = states('media_player.lg_tv') %}
-        {% if is_state('script.tv_on', 'on') %}
-          starting
-        {% elif tv in ['off', 'standby'] or
-                (tv == 'unavailable' and is_state('input_boolean.tv_shutdown_confirmed', 'on')
-                 and states('media_player.rocktek_gx1') in ['off', 'standby', 'unavailable']) %}
-          off
-        {% elif tv in ['unknown', 'unavailable'] %}
-          no_connection
-        {% elif state_attr('media_player.lg_tv', 'source') != 'HDMI 2' %}
-          other_source
-        {% elif is_state('binary_sensor.tv_ready', 'on') %}
-          ready
-        {% else %}
-          waiting_for_box
-        {% endif %}
+        {% set link = states('sensor.tv_link') %}
+        {% set player = states('media_player.jellyfin_rocktek_gx1') %}
+        {% if is_state('script.tv_off', 'on') %}stopping
+        {% elif link in ['missing', 'unknown', 'unavailable'] %}
+          {{ 'restoring' if is_state('input_boolean.tv_shutdown_confirmed', 'on') else 'unavailable' }}
+        {% elif is_state('script.tv_on', 'on') %}starting
+        {% elif link == 'jellyfin' and player in ['playing', 'paused'] %}{{ player }}
+        {% elif link == 'mixed' %}source_unknown
+        {% elif link == 'dream' %}ready
+        {% else %}{{ link }}{% endif %}

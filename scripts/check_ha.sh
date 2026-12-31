@@ -111,7 +111,6 @@ asyncio.run(check())
 PY
     python3 -m homeassistant --script check_config --fail-on-warnings -c /config
     cat >>secrets.yaml <<EOF
-tv_lg_mac: "AA:BB:CC:DD:EE:FF"
 jellyfin_auth_header: "MediaBrowser Token=test"
 jellyfin_user_id: "00000000000000000000000000000000"
 EOF
@@ -152,7 +151,7 @@ async def check_filter():
     for entity in expected:
         assert allowed(entity), entity
     for entity in ("script.tv_off", "script.tv_on", "script.tv_wake", "script.tv_jellyfin_seek", "script.alice_server_report",
-                   "script.slack_report", "remote.rocktek_gx1", "sensor.jellyfin_resume", "media_player.lg_tv"):
+                   "script.tv_volume", "script.tv_home", "script.slack_report", "remote.rocktek_gx1", "sensor.jellyfin_resume", "media_player.xiaomi_tv", "remote.xiaomi_tv"):
         assert not allowed(entity), entity
 
 asyncio.run(check_filter())

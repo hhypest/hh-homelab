@@ -5,9 +5,14 @@ tv_jellyfin:
     - condition: template
       value_template: >-
         {{ is_state('script.tv_youtube', 'off') and is_state('script.tv_off', 'off')
-           and is_state('script.tv_jellyfin_stop', 'off')
+           and is_state('script.tv_jellyfin_stop', 'off') and is_state('script.tv_home', 'off')
            and is_state('script.tv_on', 'off') and is_state('script.tv_jellyfin_seek', 'off') }}
     - action: script.tv_on
+      response_variable: power
+    - condition: template
+      value_template: >-
+        {{ power is mapping and power.get('foreground') == states('sensor.tv_link')
+           and states('sensor.tv_link') in ['ready', 'dream', 'jellyfin', 'youtube'] }}
     - variables:
         jellyfin_app: "org.jellyfin.androidtv"
         confirmed:
@@ -65,10 +70,15 @@ tv_youtube:
     - condition: template
       value_template: >-
         {{ is_state('script.tv_jellyfin', 'off') and is_state('script.tv_off', 'off')
-           and is_state('script.tv_jellyfin_stop', 'off')
+           and is_state('script.tv_jellyfin_stop', 'off') and is_state('script.tv_home', 'off')
            and is_state('script.tv_on', 'off') and is_state('script.tv_jellyfin_resume', 'off')
            and is_state('script.tv_jellyfin_seek', 'off') }}
     - action: script.tv_on
+      response_variable: power
+    - condition: template
+      value_template: >-
+        {{ power is mapping and power.get('foreground') == states('sensor.tv_link')
+           and states('sensor.tv_link') in ['ready', 'dream', 'jellyfin', 'youtube'] }}
     - variables:
         youtube_app: "com.google.android.youtube.tv"
     - condition: state

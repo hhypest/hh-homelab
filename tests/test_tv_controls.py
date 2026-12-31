@@ -1,10 +1,10 @@
-"""Воспроизведение измеренных состояний LG и GX1 без доступа к оборудованию."""
+"""Воспроизведение измеренных состояний Xiaomi и GX1 без доступа к оборудованию."""
 
 import pytest
 from conftest import BIN, load
 from test_ha_audit import automation, package, render, sensor
 
-TV = "media_player.lg_tv"
+TV = "media_player.xiaomi_tv"
 GX = "media_player.rocktek_gx1"
 JF = "media_player.jellyfin_rocktek_gx1"
 CAST = "media_player.rocktek_gx1_cast"
@@ -19,35 +19,14 @@ def steps(script):
     return package(FILE)["script"][script]["sequence"]
 
 
-def test_shutdown_is_one_lg_command_and_requires_evidence():
+def test_shutdown_needs_joint_off():
     seq = steps("tv_off")
-    assert [s["target"]["entity_id"] for s in seq if s.get("action", "").endswith(".turn_off")] == [TV]
+    assert [s["target"]["entity_id"] for s in seq if s.get("action") == "media_player.turn_off"] == [TV]
     wait = next(s for s in seq if "wait_template" in s)
-    assert render(wait["wait_template"], {TV: "unavailable"}) == "False"
-    assert render(wait["wait_template"], {TV: "off"}) == "True"
+    assert wait["timeout"] == "00:00:30"
+    for status in ("missing", "mixed", "unknown", "off"):
+        assert render(wait["wait_template"], {"sensor.tv_link": status}) == str(status == "off")
     assert "persistent_notification.create" in str(seq)
-
-
-def test_wake_from_unavailable_without_calling_unavailable_entity():
-    seq = steps("tv_on")
-    assert "script.tv_wake" in str(seq) and "media_player.turn_on" not in str(seq)
-    assert [s["timeout"] for s in seq if "wait_template" in s] == ["00:00:45", "00:01:30", "00:00:30"]
-    assert "script.tv_wake" in str(automation(FILE, "tv_lg_wol"))
-    wake = [s for s in steps("tv_wake") if s.get("action") == "wake_on_lan.send_magic_packet"]
-    assert len(wake) == 1
-    assert wake[0]["data"]["mac"] == "tv_lg_mac"
-
-
-@pytest.mark.parametrize("source,box,app,ready", [
-    ("HDMI 2", "on", HOME, True),
-    ("HDMI 1", "on", HOME, False),
-    ("HDMI 2", "on", "com.android.systemui", False),
-    ("HDMI 2", "unavailable", APP, False),
-    ("HDMI 2", "on", None, False),
-])
-def test_ready_requires_hdmi_and_foreground(source, box, app, ready):
-    assert render(sensor(FILE, "tv_ready")["state"], {TV: "on", GX: box, "remote.rocktek_gx1": box},
-                  {(TV, "source"): source, (GX, "app_id"): app}) == str(ready)
 
 
 @pytest.mark.parametrize("app,cast,jellyfin,allowed", [
@@ -105,7 +84,7 @@ def test_night_interruptions_cancel_pending_command(duration, player_state, watc
 @pytest.mark.parametrize("item", ["unknown", "unavailable", "  "])
 def test_night_never_warns_for_invalid_item(item):
     seq = automation("media_night.yaml", "tv_night_sleep_check")["actions"]
-    warn = next(i for i, step in enumerate(seq) if step.get("action") == "webostv.command")
+    warn = next(i for i, step in enumerate(seq) if "Предупреждение" in step.get("stop", ""))
     expr = seq[warn - 1]["value_template"]
     attrs = {(GX, "app_id"): APP, (JF, "media_content_id"): item}
     assert render(expr, {JF: "playing"}, attrs, source=JF, app=APP, item=item) == "False"
@@ -368,7 +347,8 @@ def test_interactions_cover_alice_panel_and_remote_without_automatic_pause():
         for entity in package(profile)["yandex_smart_home"]["filter"]["include_entities"]:
             assert matches("script", entity)
     assert matches("script", "script.tv_jellyfin_seek")
-    assert matches("script", "script.tv_on", "owner")
+    for action in ("tv_on", "tv_home", "tv_volume"):
+        assert matches("script", "script." + action, "owner")
     assert not matches("script", "script.tv_off")
     assert not matches("script", "script.tv_wake")
     assert matches("toggle", JF, "owner") and not matches("toggle", JF)

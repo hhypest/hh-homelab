@@ -212,7 +212,7 @@ def test_idle_shutdown_rechecks_playback():
 ])
 def test_watching_is_unknown_when_its_active_source_is_missing(app, cast, jellyfin, expected):
     availability = sensor("media_tv.yaml", "tv_watching")["availability"]
-    values = {"media_player.lg_tv": "on", "media_player.rocktek_gx1_cast": cast,
+    values = {"media_player.xiaomi_tv": "on", "media_player.rocktek_gx1_cast": cast,
               "media_player.jellyfin_rocktek_gx1": jellyfin}
     assert render(availability, values, {("media_player.rocktek_gx1", "app_id"): app}) == str(expected)
 
@@ -275,7 +275,7 @@ def test_docker_failure_already_present_at_start():
 def test_no_night_pause_when_screen_is_off():
     entry = sensor("media_tv.yaml", "tv_watching")
     for tv in ("off", "standby"):
-        values = {"media_player.lg_tv": tv, "media_player.rocktek_gx1_cast": "playing",
+        values = {"media_player.xiaomi_tv": tv, "media_player.rocktek_gx1_cast": "playing",
                   "media_player.jellyfin_rocktek_gx1": "playing"}
         assert render(entry["state"], values) == "False"
 

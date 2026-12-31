@@ -121,7 +121,9 @@ def test_opt_in_packages():
     assert set(opts) == {"docker_metrics"}
     assert opts["docker_metrics"] == "../packages/docker_metrics.yaml"
     assert package("docker_metrics.yaml")["monitor_docker"][0]["switchenabled"] is False
-    assert "wake_on_lan" in package("media_tv.yaml")
+    tv = package("media_tv.yaml")
+    assert "wake_on_lan" not in tv
+    assert "media_player.xiaomi_tv" in str(tv["script"]["tv_on"])
     ignored = subprocess.check_output(
         ["git", "check-ignore", "homeassistant/config/profiles/local.yaml", "homeassistant/config/.ha_run.lock"],
         cwd=ROOT,
@@ -196,6 +198,10 @@ def test_panel_navigation_and_read_only_actions():
                     walk(value)
 
         walk([view, panel["button_card_templates"]])
+        cinema = "/hh-cinema/cinema"
+        if view["path"] == "media":
+            assert cinema in targets
+            targets.remove(cinema)
         assert all(t in hashes or t in {"/hh-home/" + v["path"] for v in views} for t in targets)
         assert hashes <= targets
     assert resources == {"custom:button-card", "custom:bubble-card", "custom:apexcharts-card"}
@@ -215,6 +221,9 @@ def test_panel_tracks_configured_services_and_containers():
     assert sorted(c["entity"] for c in rows) == sorted(
         f"sensor.docker_{name.replace('-', '_')}_state" for name in containers
     )
+    (cinema,) = [c for c in cards("media") if c.get("entity") == "sensor.tv_power"]
+    assert cinema["tap_action"] == {"action": "navigate", "navigation_path": "/hh-cinema/cinema"}
+    assert cinema["visibility"][0]["entity"] == "script.tv_on"
     services = [c for c in cards("media") if c.get("template") == "service"]
     commands = package("monitoring.yaml")["command_line"]
     checks = {"binary_sensor." + c["binary_sensor"]["name"].lower().replace(" ", "_"):

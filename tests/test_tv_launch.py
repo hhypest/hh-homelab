@@ -78,6 +78,7 @@ def test_cinema_panel_is_opt_in_and_confirms_power_off():
     actions = [card["tap_action"] for card in cards if "tap_action" in card]
     assert {act["perform_action"] for act in actions if "perform_action" in act} == {
         "script.tv_on", "script.tv_off", "script.tv_jellyfin", "script.tv_youtube", "script.tv_jellyfin_resume",
+        "script.tv_home", "script.tv_volume",
     }
     assert next(a for a in actions if a.get("perform_action") == "script.tv_off")["confirmation"]["text"]
     panel = cinema_panel()
@@ -219,7 +220,7 @@ def test_resume_targets_only_the_box_session():
 def test_public_scripts_and_jellyfin_reply():
     scripts = package("media_tv.yaml")["script"]
     assert set(scripts) == {
-        "tv_wake", "tv_on", "tv_off", "tv_jellyfin", "tv_youtube",
+        "tv_wake", "tv_on", "tv_off", "tv_home", "tv_volume", "tv_jellyfin", "tv_youtube",
         "tv_jellyfin_resume", "tv_jellyfin_stop", "tv_jellyfin_seek",
     }
     steps = scripts["tv_jellyfin"]["sequence"]
