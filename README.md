@@ -85,7 +85,7 @@ flowchart TB
 | Проверить первый вход и дополнительные сервисы | [Владелец и датчики HA](docs/homeassistant.html#owner) | [Уведомления и HH Cinema](docs/slack.html#start) |
 | Разместить медиатеку на сетевом томе | [Монтаж, права и отказ NAS](docs/podman.html#mount) | [Образец путей](media/.env.example) |
 | Настроить мониторинг, панель и внешний контроль | [Home Assistant](docs/homeassistant.html) | [Compose](homeassistant/compose.yaml) · [Профили](homeassistant/config/profiles/) |
-| Связать LG, Android TV и Jellyfin | [Телевизор](docs/homeassistant.html#tv) | [Пакет ТВ](homeassistant/config/packages/media_tv.yaml) · [ADB и запуск приложений](homeassistant/adb/README.md) |
+| Связать Xiaomi, GX1 и Jellyfin | [Телевизор](docs/homeassistant.html#tv) | [Пакет ТВ](homeassistant/config/packages/media_tv.yaml) · [ADB и запуск приложений](homeassistant/adb/README.md) |
 | Управлять кинотеатром через Алису | [Голосовые сценарии](docs/homeassistant.html#alice-tv) | [Запуск](homeassistant/config/packages/alice_tv.yaml) · [Остановка и перемотка](homeassistant/config/packages/alice_playback.yaml) |
 | Подключить каналы уведомлений | [Slack](docs/slack.html) | [Обработчик](slack/notifier/) |
 | Найти фильм или сериал в Slack | [Поиск в Seerr](docs/slack.html#cinema-search) | [Клиент каталога](slack/cinema/seerr.py) |
@@ -114,7 +114,7 @@ Git хранит конфигурацию, исходники обработчи
 
 [Планы](docs/roadmap.html) · [Участие в проекте](CONTRIBUTING.md) · [Проверки CI](.github/workflows/validate.yml)
 
-В проверку входят линтер и 1590 тестов на Python, валидация конфигурации, сущностей, ссылок и обезличивания. Для локального запуска см. [команды проекта](AGENTS.md). В CI отдельно проверяются [голосовые профили кинотеатра](docs/homeassistant.html#alice-tv) с закреплённой версией Yandex Smart Home.
+В проверку входят линтер и 1606 тестов на Python, валидация конфигурации, сущностей, ссылок и обезличивания. Для локального запуска см. [команды проекта](AGENTS.md). В CI отдельно проверяются [голосовые профили кинотеатра](docs/homeassistant.html#alice-tv) с закреплённой версией Yandex Smart Home.
 
 ## Лицензия
 
