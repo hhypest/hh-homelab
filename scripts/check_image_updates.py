@@ -261,15 +261,20 @@ def check_image(link: str) -> tuple[list[str], list[str]]:
     registry, repo, pinned = parse(link)
     if registry == 'docker.io':
         registry = 'registry-1.docker.io'
-    if "@" in link:
-        digest = manifest_digest(registry, repo, pinned)
-        return ([] if link.endswith("@" + digest) else [f"{pinned}@{digest}"]), []
+    current = manifest_digest(registry, repo, pinned) if "@" in link else None
+    newer, attention = version_candidates(registry, repo, pinned, current)
+    if current and not link.endswith("@" + current):
+        attention.append(f"изменился индекс тега {pinned}@{current}")
+    return newer, attention
 
+
+def version_candidates(registry: str, repo: str, pinned: str, current: str | None) -> tuple[list[str], list[str]]:
+    """Смена индекса прежнего тега и появление новой версии независимы."""
     if registry == "lscr.io" and repo.startswith("linuxserver/"):
         # У Sonarr после ls329 счётчик начался заново. Больший номер
         # сборки без совпадения с манифестом стабильного канала ненадёжен.
         stable = manifest_digest(registry, repo, "latest")
-        if manifest_digest(registry, repo, pinned) == stable:
+        if (current or manifest_digest(registry, repo, pinned)) == stable:
             return [], []
         # lscr.io раздаёт образы LinuxServer из GHCR. Списки тегов
         # больших репозиториев через сам lscr.io могут не отвечать.
@@ -292,6 +297,7 @@ def main() -> int:
     )
     args = parser.parse_args()
 
+    checked = 0
     behind: list[str] = []
     attention: list[str] = []
 
@@ -302,6 +308,7 @@ def main() -> int:
             try:
                 pinned = link.rsplit("/", 1)[1].split(":", 1)[-1]
                 newer, others = check_image(link)
+                checked += 1
             except (urllib.error.URLError, ValueError, OSError) as error:
                 print(f"  ОШИБКА {name}: {error}")
                 return 2
@@ -310,17 +317,19 @@ def main() -> int:
                 behind.append(f"{name}: {pinned} → {newer[-1]}")
                 tail = f"новее: {', '.join(newer[-3:])}"
                 print(f"  ОТСТАЛ  {name:<28} {pinned:<26} {tail}")
-            elif others:
+            if others:
                 attention.append(f"{name}: нужна сверка выпуска")
                 samples = ", ".join(others[-3:])
                 print(f"  СМОТРЕТЬ {name:<27} {pinned:<26} проверьте: {samples}")
-            else:
+            if not newer and not others:
                 print(f"  свежий  {name:<28} {pinned}")
 
     print()
+    if not checked:
+        print("Нет подходящих образов для проверки.", file=sys.stderr)
+        return 2
     if not behind and not attention:
-        print(f"Все образы на свежих версиях. Проверено: "
-              f"{sum(len(images(f)) for f in COMPOSE)}.")
+        print(f"Все образы на свежих версиях. Проверено: {checked}.")
         return 0
 
     if behind:
@@ -328,12 +337,9 @@ def main() -> int:
         for line in behind:
             print(f"  · {line}")
     if attention:
-        print(f"\nТребуют человека ({len(attention)}): возможна смена нумерации, "
-              f"машине ранжировать нельзя.")
+        print(f"\nНужна сверка тегов или индексов ({len(attention)}):")
         for line in attention:
             print(f"  · {line}")
-        print("  Схема нумерации могла поменяться — прочитайте release notes,")
-        print("  прежде чем поднимать версию.")
     return 1
 
 

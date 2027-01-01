@@ -8,7 +8,7 @@ Home Assistant не ругается на ссылку в несуществую
 с опечаткой в entity_id спокойно загрузится и просто никогда не сработает —
 узнаёшь об этом в тот день, когда она была нужна.
 
-Проверить можно не всё: сущности от интеграций (Synology DSM, Jellyfin, webOS,
+Проверить можно не всё: сущности от интеграций (Synology DSM, Jellyfin, Android TV Remote,
 Android TV) появляются только на живой системе. Зато всё, что репозиторий
 создаёт сам — скрипты, флаги, шаблонные сенсоры, HTTP-проверки, сенсоры
 Monitor Docker, — можно сверить прямо здесь.
@@ -43,6 +43,13 @@ try:
 except ImportError:
     sys.exit("Нужен PyYAML: pip install pyyaml")
 
+if __package__:
+    from .ha_yaml import HALoader as Loader
+    from .ha_yaml import load_package
+else:
+    from ha_yaml import HALoader as Loader
+    from ha_yaml import load_package
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = ROOT / "homeassistant" / "config"
 PACKAGES = sorted((CONFIG / "packages").glob("*.yaml"))
@@ -53,11 +60,18 @@ DASHBOARD = ROOT / "homeassistant" / "dashboard-infrastructure.yaml"
 OWNED = (
     "script.",
     "input_boolean.",
+    "input_text.tv_",
     "binary_sensor.svc_",
     "binary_sensor.stack_",
     "binary_sensor.docker_",
     "binary_sensor.nas_",
     "binary_sensor.tv_",
+    "binary_sensor.gx1_",
+    "binary_sensor.slack_",
+    "sensor.tv_",
+    "sensor.gx1_",
+    "sensor.jellyfin_",
+    "image.gx1_",
     "sensor.docker_",
     "sensor.server_",
     "sensor.stack_",
@@ -76,17 +90,8 @@ DOCKER_GLOBAL = (
 
 ENTITY_RE = re.compile(
     r"\b(sensor|binary_sensor|script|input_boolean|media_player|remote|switch|button|"
-    r"input_number|input_text|automation|scene|notify)\.[a-z0-9_]+\b"
+    r"input_number|input_text|automation|scene|notify|image)\.[a-z0-9_]+\b"
 )
-
-
-class Loader(yaml.SafeLoader):
-    pass
-
-
-for _tag in ("!secret", "!include", "!include_dir_named", "!include_dir_list",
-             "!include_dir_merge_list", "!include_dir_merge_named", "!env_var"):
-    Loader.add_constructor(_tag, lambda loader, node: None)
 
 
 def slug(name: str) -> str:
@@ -155,8 +160,9 @@ def collect_defined(docs: dict[pathlib.Path, dict]) -> tuple[set[str], list[str]
                 problems.append(f"скрипт «{key}» определён дважды: {script_keys[key]} и {path.name}")
             script_keys[key] = path.name
 
-        for key in data.get("input_boolean", {}) or {}:
-            defined.add(f"input_boolean.{key}")
+        for domain in ("input_boolean", "input_text"):
+            for key in data.get(domain, {}) or {}:
+                defined.add(f"{domain}.{key}")
 
         for item in data.get("automation", []) or []:
             ident = (item or {}).get("id")
@@ -167,9 +173,9 @@ def collect_defined(docs: dict[pathlib.Path, dict]) -> tuple[set[str], list[str]
                 problems.append(f"id автоматизации «{ident}» повторяется: {automation_ids[ident]} и {path.name}")
             automation_ids[ident] = path.name
 
-        # template: список блоков, в каждом sensor / binary_sensor
+        # template: список блоков датчиков и изображений
         for block in data.get("template", []) or []:
-            for domain in ("sensor", "binary_sensor"):
+            for domain in ("sensor", "binary_sensor", "image"):
                 for item in (block or {}).get(domain, []) or []:
                     name = (item or {}).get("name")
                     if name:
@@ -209,15 +215,18 @@ def main() -> int:
     verbose = "--verbose" in sys.argv
     docs: dict[pathlib.Path, dict] = {}
 
-    for path in [*PACKAGES, DASHBOARD]:
+    for path in [*PACKAGES, DASHBOARD, *sorted((CONFIG / "dashboards").glob("*.yaml"))]:
         if not path.exists():
             continue
         try:
-            docs[path] = yaml.load(path.read_text(encoding="utf-8"), Loader=Loader)
+            docs[path] = load_package(path, Loader)
         except yaml.YAMLError as err:
             print(f"  ✗ {path.name}: не разбирается — {err}")
             return 1
 
+    if not any(path in docs for path in PACKAGES):
+        print("  ✗ Не найдены пакеты Home Assistant для проверки сущностей.")
+        return 1
     defined, problems = collect_defined(docs)
 
     referenced: dict[str, set[str]] = {}

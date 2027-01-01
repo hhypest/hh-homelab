@@ -79,7 +79,7 @@ jobs:
         env:
           VERSION_INPUT: ${{ inputs.version }}
         run: |
-          if ! printf '%s' "$VERSION_INPUT" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+          if [[ ! "$VERSION_INPUT" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Версия «$VERSION_INPUT» не похожа на X.Y.Z"
             exit 1
           fi
@@ -112,11 +112,11 @@ jobs:
       - name: Сверить с историей версий
         run: |
           page=docs/changelog.html
-          if ! grep -q "<div class=\"kicker\">$VERSION</div>" "$page"; then
+          if ! grep -Fq "<div class=\"kicker\">$VERSION</div>" "$page"; then
             echo "::error::В $page нет раздела с версией $VERSION"
             exit 1
           fi
-          if ! grep -q "текущий выпуск <b>$VERSION</b>" "$page"; then
+          if ! grep -Fq "текущий выпуск <b>$VERSION</b>" "$page"; then
             echo "::error::В шапке $page текущим выпуском значится не $VERSION"
             exit 1
           fi
@@ -136,19 +136,48 @@ jobs:
       # когда-то на этом коммите что-то было зелёным.
       - name: Прогнать проверки
         run: |
-          yamllint homeassistant media slack .github
+          yamllint -c .yamllint media homeassistant slack .github
           python3 scripts/validate_config.py
           python3 scripts/validate_entities.py
           python3 scripts/render_slack.py --check
           python3 scripts/validate_docs.py
           python3 scripts/check_files.py
           python3 scripts/check_ports.py media/compose.yaml homeassistant/compose.yaml
+          python3 scripts/check_state.py --example
+          python3 scripts/check_endpoints.py --example
           ruff check .
           pytest -q
 
-      - name: Проверить базовый профиль в контейнере Home Assistant
+      - name: Проверить таблицу образов до публикации
+        run: |
+          sh scripts/release_images.sh \
+            media/compose.yaml homeassistant/compose.yaml homeassistant/adb/compose.yaml > images.md
+          cat images.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Проверить, что файлы разворачиваются на .env.example
+        run: |
+          docker compose -f media/compose.yaml \
+            --env-file media/.env.example config --quiet
+          docker compose -f homeassistant/compose.yaml \
+            --env-file homeassistant/.env.example config --quiet
+
+      - name: Проверить модули Quadlet генератором Podman
+        timeout-minutes: 5
+        run: bash scripts/check_quadlet.sh
+
+      - name: Собрать HH Cinema и проверить автономный запуск после перезапуска
+        timeout-minutes: 5
+        run: bash scripts/check_cinema.sh
+
+      - name: Проверить базовый профиль, ТВ и фильтр Алисы в контейнере Home Assistant
         timeout-minutes: 10
         run: bash scripts/check_ha.sh
+
+      - name: Проверить изоляцию ADB и сохранность ключа после пересоздания
+        timeout-minutes: 8
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: bash scripts/check_adb.sh
 
       - name: Итог проверки
         env:

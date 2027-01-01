@@ -1,0 +1,6 @@
+# Второй файл Compose только для HA на отдельном узле.
+# NAS_HOST по-прежнему указывает на медиастек. HA_HOST задаёт собственный адрес HA.
+services:
+  homeassistant:
+    environment:
+      HA_INTERNAL_URL: "http://${HA_HOST:?укажите адрес узла HA}:8123"

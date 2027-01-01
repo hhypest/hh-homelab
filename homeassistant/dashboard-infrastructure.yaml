@@ -286,11 +286,19 @@ views:
             heading: Гостиная
             icon: mdi:television-play
 
-          - type: media-control
-            entity: media_player.rocktek_gx1
-
-          - type: media-control
-            entity: media_player.lg_tv
+          - type: entities
+            title: Xiaomi и RockTek GX1
+            entities:
+              - entity: sensor.tv_power
+                name: Кинотеатр
+              - entity: sensor.tv_app
+                name: Приложение GX1
+              - type: button
+                name: Панель «Кино»
+                icon: mdi:movie-open-outline
+                tap_action:
+                  action: navigate
+                  navigation_path: /hh-cinema/cinema
 
           - type: entities
             title: Сценарии

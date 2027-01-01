@@ -23,7 +23,7 @@ Monitor Docker снимает CPU и память — это дорогая оп
 
 Использование:
     python3 /config/bin/docker_state.py [имя1 имя2 ...]
-Без аргументов берётся список WATCHED ниже.
+Без аргументов берётся список WATCHED и созданные контейнеры из OPTIONAL.
 """
 
 import json
@@ -67,6 +67,9 @@ WATCHED = [
     "homeassistant",
     "dockerproxy",
 ]
+# Профиль cinema выключен по умолчанию. Остановленный контейнер остаётся
+# в ответе all=1 до удаления, поэтому его сбой всё равно попадёт в сводку.
+OPTIONAL = ("hh-cinema",)
 
 
 def fail(message: str) -> None:
@@ -79,8 +82,6 @@ def fail(message: str) -> None:
 
 
 def main() -> None:
-    watched = sys.argv[1:] or WATCHED
-
     if TIMEOUT_PROBLEM:
         fail(TIMEOUT_PROBLEM)
         return
@@ -117,6 +118,7 @@ def main() -> None:
         for raw_name in container.get("Names", []):
             found[raw_name.lstrip("/")] = container
 
+    watched = sys.argv[1:] or [*WATCHED, *(name for name in OPTIONAL if name in found)]
     down_names, down_detail = [], []
     running = 0
     restarting = 0
@@ -138,7 +140,7 @@ def main() -> None:
         # состояние за миллисекунды и в минутный опрос не попадает.
         if state == "restarting":
             restarting += 1
-        if state == "running":
+        if state == "running" and not (name in OPTIONAL and "(unhealthy)" in status):
             running += 1
         else:
             down_names.append(name)

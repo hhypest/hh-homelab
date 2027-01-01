@@ -8,16 +8,26 @@
 <link rel="stylesheet" href="site.css">
 </head>
 <body>
+<a class="skip" href="#article">Перейти к содержанию</a>
 <header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
 <div class="layout">
 <aside><nav aria-label="Справочник">
 <strong>Выбор схемы</strong>
 <a href="index.html">С чего начать</a>
+<a href="prepare.html">Подготовка</a>
 <a aria-current="page" href="overview.html">Архитектура</a>
 <a href="portability.html">Платформы NAS</a>
 <a href="podman.html">Мини-ПК и Podman</a>
+<a href="synology.html">Synology DSM</a>
+<a href="qnap.html">QNAP</a>
+<a href="tos.html">TerraMaster TOS</a>
+<a href="xpenology.html">XPEnology</a>
+<a href="truenas.html">TrueNAS</a>
 <strong>Сервисы</strong>
 <a href="media-stack.html">Медиатека</a>
+<a href="jellyfin.html">Просмотр в Jellyfin</a>
+<a href="downloads.html">Загрузка и импорт</a>
+<a href="seerr.html">Заявки в Seerr</a>
 <a href="homeassistant.html">Home Assistant</a>
 <a href="slack.html">Slack</a>
 <strong>Эксплуатация</strong>
@@ -27,13 +37,13 @@
 </nav></aside>
 <main>
 <div class="eyebrow">Архитектура</div>
-<h1>Как связаны сервисы</h1>
+<h1 id="article" tabindex="-1">Как связаны сервисы</h1>
 <p class="lead">Два проекта Compose разделяют задачи медиатеки и мониторинга. Данные передаются через общий каталог, служебные запросы идут по сети контейнеров и через адрес хоста.</p>
-<span class="fact">контейнеров <b>10</b></span>
-<span class="fact">тестов <b>886</b></span>
+<span class="fact">контейнеров <b>11</b></span>
+<span class="fact">тестов <b>1607</b></span>
 <span class="fact">задач CI <b>10</b></span>
-<span class="fact">страниц документации <b>10</b></span>
-<span class="fact">файлов под версией <b>149</b></span>
+<span class="fact">страниц документации <b>31</b></span>
+<span class="fact">файлов под версией <b>224</b></span>
 <nav aria-label="На странице">
 <a href="#flow">Путь заявки</a>
 <a href="#ports">Адреса и порты</a>
@@ -59,6 +69,7 @@
 </section>
 <section id="ports">
 <h2>Адреса и порты</h2>
+<p>При отличии портов от образца проверьте <a href="prepare.html#port-changes">зависимые адреса</a>. Внутренние имена сети контейнеров не подходят для браузера на другом компьютере.</p>
 <div class="scroller" tabindex="0"><table>
 <thead>
 <tr>
@@ -108,9 +119,14 @@
 <td><code>slack-notifier:8796</code></td>
 <td>127.0.0.1:8796 при включённом профиле</td>
 </tr>
+<tr>
+<td><a href="slack.html#cinema">HH Cinema</a></td>
+<td><code>hh-cinema</code></td>
+<td>Без портов, только с профилем cinema</td>
+</tr>
 </tbody>
 </table></div>
-<p>У Home Assistant сеть хоста, веб-интерфейс слушает порт 8123. HA обращается к опубликованным медиасервисам через псевдоним <code>media-nas</code>. Локальный прокси Docker предоставляет ограниченный набор операций чтения на <code>127.0.0.1:2375</code>. Отдельный пилотный ADB-сервер в число контейнеров двух Compose-проектов не входит.</p>
+<p>У Home Assistant сеть хоста, веб-интерфейс слушает порт 8123. HA обращается к опубликованным медиасервисам через псевдоним <code>media-nas</code>. Локальный прокси Docker предоставляет ограниченный набор операций чтения на <code>127.0.0.1:2375</code>. Отдельный ADB-сервер в число контейнеров двух Compose-проектов не входит.</p>
 <blockquote>
 <p>В образце <code>BIND_ADDR=0.0.0.0</code>. Для локального доступа укажите адрес нужного интерфейса и ограничьте входящие соединения. Служебные порты 2375, 5037 и 8796 оставьте на петлевом интерфейсе. При разделении узлов изменится смысл адреса <code>127.0.0.1</code>.</p>
 </blockquote>
@@ -151,7 +167,7 @@
 </tr>
 </tbody>
 </table></div>
-<p>Перед переносом остановите запись в базы или воспользуйтесь штатным экспортом приложения. Храните секреты отдельно от публичного репозитория. Сверьте права и запустите только один экземпляр каждого сервиса с восстановленным состоянием. Для смены платформы см. <a href="podman.html#migration">порядок миграции</a>.</p>
+<p>Перед переносом пройдите <a href="prepare.html#recovery">проверку восстановления</a>. Для копирования остановите запись в базы или воспользуйтесь штатным экспортом приложения. Храните секреты отдельно от публичного репозитория. Сверьте права и запустите только один экземпляр каждого сервиса с восстановленным состоянием. Для смены платформы см. <a href="podman.html#migration">порядок миграции</a>.</p>
 </section>
 <section id="health">
 <h2>Что именно контролирует HA</h2>

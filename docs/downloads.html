@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Загрузка и импорт · hh-homelab</title>
+<meta name="description" content="Свяжите qBittorrent, Radarr, Sonarr и Prowlarr. Сначала проверьте пути и одну запись вручную. Автоматический поиск включайте после проверки источников и правил отбора.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#article">Перейти к содержанию</a>
+<header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
+<div class="layout">
+<aside><nav aria-label="Справочник">
+<strong>Выбор схемы</strong>
+<a href="index.html">С чего начать</a>
+<a href="prepare.html">Подготовка</a>
+<a href="overview.html">Архитектура</a>
+<a href="portability.html">Платформы NAS</a>
+<a href="podman.html">Мини-ПК и Podman</a>
+<a href="synology.html">Synology DSM</a>
+<a href="qnap.html">QNAP</a>
+<a href="tos.html">TerraMaster TOS</a>
+<a href="xpenology.html">XPEnology</a>
+<a href="truenas.html">TrueNAS</a>
+<strong>Сервисы</strong>
+<a href="media-stack.html">Медиатека</a>
+<a href="jellyfin.html">Просмотр в Jellyfin</a>
+<a aria-current="page" href="downloads.html">Загрузка и импорт</a>
+<a href="seerr.html">Заявки в Seerr</a>
+<a href="homeassistant.html">Home Assistant</a>
+<a href="slack.html">Slack</a>
+<strong>Эксплуатация</strong>
+<a href="logs.html">Журналы и сбои</a>
+<a href="roadmap.html">Планы</a>
+<a href="changelog.html">История версий</a>
+</nav></aside>
+<main>
+<div class="eyebrow">Настройка приложений</div>
+<h1 id="article" tabindex="-1">Загрузка и импорт</h1>
+<p class="lead">Свяжите qBittorrent, Radarr, Sonarr и Prowlarr. Сначала проверьте пути и одну запись вручную. Автоматический поиск включайте после проверки источников и правил отбора.</p>
+<nav aria-label="На странице">
+<a href="#connections">Куда подключаться</a>
+<a href="#client">qBittorrent и две категории</a>
+<a href="#managers">Radarr и Sonarr до первой загрузки</a>
+<a href="#indexers">Prowlarr и проверка источников</a>
+<a href="#quality">Профиль для новых заявок</a>
+<a href="#import">Если видео уже есть</a>
+<a href="#naming">Новые серии и поиск после одобрения</a>
+</nav>
+<p class="note">Нужны права настройки четырёх приложений и доступ их процессов к общему каталогу. Адреса и монтирования сверяются с media/compose.yaml. Проверка конкретных источников, автоматического отбора и жёстких ссылок выполняется на вашем узле. <a href="prepare.html#source">Как выбрать версию проекта</a>.</p>
+<section id="connections">
+<h2>Куда подключаться</h2>
+<p>Начните после <a href="jellyfin.html">первого просмотра</a> и запуска семи сервисов. На чистом узле сразу задайте пароли во всех открытых интерфейсах. Работайте в доверенной локальной сети. В браузере используйте <a href="media-stack.html#addresses">адрес узла и опубликованный порт</a>. Ниже приведены адреса внутри общей сети Compose или сети Quadlet с именами из проекта.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Откуда</th><th>Куда</th><th>Что потребуется</th></tr></thead>
+<tbody>
+<tr><td>Radarr и Sonarr</td><td><code>http://qbittorrent:9080</code></td><td>Пользователь и пароль Web UI</td></tr>
+<tr><td>Radarr и Sonarr</td><td><code>http://prowlarr:9696</code></td><td>Обратный адрес в настройках Prowlarr</td></tr>
+<tr><td>Prowlarr и Seerr</td><td><code>http://radarr:7878</code></td><td>Ключ Radarr</td></tr>
+<tr><td>Prowlarr и Seerr</td><td><code>http://sonarr:8989</code></td><td>Ключ Sonarr</td></tr>
+<tr><td>Seerr и дополнения Slack</td><td><code>http://jellyfin:8096</code></td><td>Отдельные подключения к серверу</td></tr>
+<tr><td>HH Cinema</td><td><code>http://seerr:5055</code></td><td>Локальная учётная запись бота</td></tr>
+</tbody></table></div>
+<p>Для поля Host введите только имя, например <code>qbittorrent</code>. Порт впишите отдельно. В поле URL укажите адрес целиком. Внутри контейнера <code>localhost</code> указывает на него самого. Если приложения разделены по сетям, сначала проверьте разрешение имени и доступ из сети отправителя. Открывать панель управления в интернете не требуется.</p>
+</section>
+<section id="client">
+<h2>qBittorrent и две категории</h2>
+<ol>
+<li>В локальном журнале первого старта найдите <a href="https://docs.linuxserver.io/images/docker-qbittorrent/">временный пароль Web UI</a>. На чистой установке войдите как <code>admin</code>. В «Настройки → Веб-интерфейс» сохраните уникальный пароль, затем проверьте его в приватном окне. Не включайте обход входа для подсети контейнеров. Не публикуйте журнал.</li>
+<li>В «Загрузки» выберите автоматическое управление новыми торрентами и перемещение при смене категории. Путь по умолчанию <code>/data/torrents</code>, для незавершённых <code>/data/torrents/incomplete</code>. Включите расширение <code>.!qB</code> для незавершённых файлов. На действующей системе сначала изучите режим уже добавленных задач, чтобы не переместить их.</li>
+<li>Щёлкните правой кнопкой в списке категорий и создайте две категории из таблицы. Используйте абсолютные пути в контейнере. Не включайте слежение за папками готового видео. Если хотите использовать VueTorrent, сначала проверьте работу штатного интерфейса и наличие файлов мода.</li>
+<li>В «BitTorrent → Ограничения раздачи» для примера задайте коэффициент <strong>1,0</strong> и действие «Остановить». Выбирайте значение с учётом правил источника. Коэффициент задаёт отношение отданного объёма к полученному. Размер файла он не ограничивает. Проверьте индивидуальные ограничения задач и настройки раздачи из Prowlarr.</li>
+</ol>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Менеджер</th><th>Категория</th><th>Готовая загрузка</th><th>Корень библиотеки</th></tr></thead>
+<tbody>
+<tr><td>Radarr</td><td><code>movies</code></td><td><code>/data/torrents/movies</code></td><td><code>/data/media/movies</code></td></tr>
+<tr><td>Sonarr</td><td><code>tv</code></td><td><code>/data/torrents/tv</code></td><td><code>/data/media/tv</code></td></tr>
+</tbody></table></div>
+<p>Если это архив только для чтения, не добавляйте его в корни для загрузок. Для автоматического пополнения нужен отдельный доступный на запись корень с тем же представлением пути в Jellyfin.</p>
+</section>
+<section id="managers">
+<h2>Radarr и Sonarr до первой загрузки</h2>
+<ol>
+<li>В каждом приложении выберите вход с паролем, сохраните разные реквизиты. В Settings → Media Management → Root Folders добавьте свой корень из правого столбца. Если папка недоступна, вернитесь к <a href="prepare.html#probe">проверке от имени процесса</a>. Не выдавайте полный доступ к NAS.</li>
+<li>В Settings → Download Clients нажмите «+» и выберите qBittorrent. Укажите имя узла и порт из <a href="#connections">таблицы подключений</a>, данные Web UI, затем свою Category. Нажмите Test, затем Save. Если тест успешен только в браузере, проверьте имя и порт из сети приложения. Порт обмена с пирами здесь не используется.</li>
+<li>Оставьте обработку завершённых загрузок (Completed Download Handling) включённой. При первой проверке отключите автоматическое удаление завершённых задач. Для общей точки <code>/data</code> не создавайте Remote Path Mapping. Убедитесь, что оба приложения читают один путь к загрузке.</li>
+<li>В Media Management включите Show Advanced и Use Hardlinks instead of Copy. Общий корень необходим, но вложенные тома, datasets и сетевые экспорты могут помешать созданию ссылки. Сравните устройство, inode и число ссылок на обычной Linux-ФС или выполните <a href="podman.html#probe">пробу на сетевом томе</a>. Если происходит копирование, заложите место под оба файла.</li>
+</ol>
+<p>Ключи API каждого менеджера находятся в Settings → General → Security. Вводите их только в соответствующие формы Prowlarr и Seerr. Ключ даёт широкие полномочия. Не прикладывайте его к диагностике.</p>
+</section>
+<section id="indexers">
+<h2>Prowlarr и проверка источников</h2>
+<ol>
+<li>Защитите вход в Prowlarr. В Settings → Apps → Sync Profiles создайте профиль для ручной проверки. Включите Interactive Search, оставьте RSS и Automatic Search выключенными. Для торрентов задайте Minimum Seeders <strong>5</strong>. При необходимости включите Show Advanced.</li>
+<li>В Indexers → Add Indexer выберите доступный вам источник с правом на получение материала. Заполните данные доступа, выберите профиль, нажмите Test и сохраните. Убедитесь, что источник поддерживает нужный тип поиска. Если требуется дополнительное подтверждение доступа или не проходит TLS, оставьте источник выключенным. Не отключайте проверку сертификатов.</li>
+<li>В Settings → Apps → «+» добавьте Radarr и Sonarr отдельно. Prowlarr Server в обоих случаях <code>http://prowlarr:9696</code>. В Application Server поставьте URL менеджера из таблицы, в API Key его собственный ключ. У Radarr выберите категории фильмов, у Sonarr категории ТВ. Для нового централизованного набора подходит Full Sync. Он может перезаписать ручные настройки индексаторов в менеджере. Для уже настроенной системы сначала сравните режимы <a href="https://wiki.servarr.com/prowlarr/settings">синхронизации</a>.</li>
+<li>Выполните Test → Save для обеих записей, затем Sync App Indexers. Откройте Settings → Indexers в каждом менеджере. Если один источник отсутствует, проверьте категории, теги и возможности поиска. Сверьте Minimum Seeders и переопределение Apps Minimum Seeders на самом <a href="https://wiki.servarr.com/prowlarr/indexers">индексаторе</a>. Если число раздающих неизвестно, проверяйте вручную.</li>
+</ol>
+<p>При работе через менеджеры загрузчик в Prowlarr не нужен. Контейнер FlareSolverr может работать без подключённых источников. Адрес внутри сети <code>http://flaresolverr:8191</code>. Для обычного поиска не добавляйте прокси ко всем индексаторам.</p>
+</section>
+<section id="quality">
+<h2>Профиль для новых заявок</h2>
+<p>В каждом менеджере откройте Settings → Profiles → Quality Profiles. Создайте новый профиль, например «Дом HD». Отключите Upgrades Allowed. Для проверки оставьте только BluRay и WEBDL с разрешением 720p и 1080p. Раскройте группы WEB и исключите WEBRip, если он не нужен. Выше расположите 720p, ниже 1080p. CAM, TS, неизвестные форматы и 2160p оставьте без отметок. В Radarr проверьте, что отдельный фильтр языка не отбрасывает двуязычные релизы.</p>
+<p>Качество имеет приоритет над баллами между разными группами. Чтобы сравнивать озвучку внутри разрешения, объедините BluRay и WEBDL одного разрешения в одну группу. Если важнее дубляж даже при другом разрешении, объедините все четыре качества и задайте предпочтение 720p отдельным форматом. При выключенных улучшениях выбранный 1080p останется в библиотеке, даже если позже появится 720p.</p>
+<h3>Необязательный пример для русской дорожки</h3>
+<p>В Settings → Custom Formats заведите отдельные признаки по полям Release Title, Language или другим доступным условиям. Используйте только те, которые видны при поиске. Назначьте баллы в созданном профиле и установите Minimum Custom Format Score <strong>100</strong>. Пример рассчитан на отдельные признаки и один общий штраф.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Подтверждённый признак</th><th>Баллы</th><th>Как проверить</th></tr></thead>
+<tbody>
+<tr><td>Русский дубляж</td><td>+300</td><td>Название или описание явно указывает на русскую озвучку</td></tr>
+<tr><td>Русская многоголосая озвучка</td><td>+100</td><td>Есть пометка MVO с подтверждённым языком</td></tr>
+<tr><td>Только субтитры или явное опровержение русской дорожки</td><td>−1000</td><td>Сочетание DUB и явного указания только другого языка должно быть отклонено</td></tr>
+<tr><td>720p в общей группе, оригинальная дорожка, русские субтитры, совместимый HEVC</td><td>+20, +10, +5, +3</td><td>Без аудио даже все четыре бонуса дадут только 38</td></tr>
+</tbody></table></div>
+<p>Пример условия Release Title для отдельной метки дубляжа <code>(?i)\bDUB\b</code>. Само по себе оно не определяет язык. Ограничьте такое правило проверенными источниками, где метка однозначна, или добавьте обязательный признак русской дорожки в тот же формат. Аналогично проверьте MVO. Несколько языков допустимы. Если язык известен только из описания сайта и менеджер его не видит, оставьте ручной выбор. Точные обозначения зависят от источника.</p>
+<p>Проверьте через Interactive Search, без захвата релиза, хотя бы дубляж, многоголосую версию и вариант с одними субтитрами. Просмотрите расшифровку баллов и причины отказа. Если нужный вариант отсекается или неверный проходит, исправьте профиль до включения автоматики. Справка по <a href="https://wiki.servarr.com/radarr/settings">Radarr</a> и <a href="https://wiki.servarr.com/sonarr/settings">Sonarr</a>.</p>
+</section>
+<section id="import">
+<h2>Если видео уже есть</h2>
+<p>На пустом узле переходите к шаблонам. Для существующей коллекции <a href="jellyfin.html#libraries">сверьте распознавание в Jellyfin</a> и убедитесь, что есть восстановимая копия. Не включайте в импорт незавершённые загрузки, чужие каталоги и архивы без права изменений.</p>
+<p>В Movies → Library Import у Radarr и Series → Library Import у Sonarr выберите соответствующий корень. Начните с одной папки. У фильма сверьте название, год и ID, у сериала ещё и порядок серий. Выберите отсутствие мониторинга (None или Unmonitored), отключите поиск недостающих выпусков, обновления качества и переименование. Пропустите спорные записи. После импорта откройте карточку и проверьте путь к существующему файлу, сезон, число серий и отсутствие новых задач в Activity → Queue. Только после этого переходите к следующей группе.</p>
+</section>
+<section id="naming">
+<h2>Новые серии и поиск после одобрения</h2>
+<p>После сверки библиотеки в Sonarr откройте Settings → Media Management → Show Advanced и включите Rename Episodes. Для Standard и Anime используйте первую строку, для Daily вторую, для Season Folder Format третью.</p>
+<pre><code class="language-text">{Series TitleYear} - S{season:00}E{episode:00} - {Episode Title} [{Quality Full}]{-Release Group}
+{Series TitleYear} - S{season:00}E{episode:00} - {Air-Date} - {Episode Title} [{Quality Full}]{-Release Group}
+Season {season:00}</code></pre>
+<p>В предпросмотре сверьте год, <code>S01E01</code>, диапазон <code>S01E01-E03</code> и <code>Season 01</code>. Проверьте формат нескольких эпизодов отдельно. Не запускайте массовое переименование. При пополнении старого сезона учитывайте разницу между <code>Season 1</code> и <code>Season 01</code>. Для новых сериалов включите Season Folders в Seerr.</p>
+<p>Когда правила проверены, включите Automatic Search и RSS в профиле проверенных источников Prowlarr и повторите синхронизацию. Автоматический поиск подбирает уже опубликованные материалы по запросу менеджера. RSS помогает заметить появившиеся позже релизы для отслеживаемых записей. Сначала сверьте, что старая коллекция осталась без мониторинга. Перейдите к <a href="seerr.html">одобрению заявки в Seerr</a> или <a href="seerr.html#trouble">диагностике импорта</a>.</p>
+</section>
+</main>
+</div>
+<footer>hh-homelab · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://github.com/hhypest/hh-homelab/blob/main/NOTICE.md">Лицензии</a> · <a href="https://github.com/hhypest/hh-homelab/releases">Выпуски</a> · <a href="https://github.com/hhypest/hh-homelab/issues">Сообщить об ошибке</a></footer>
+</body>
+</html>

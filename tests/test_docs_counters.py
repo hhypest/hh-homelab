@@ -131,22 +131,23 @@ _Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
 
 @pytest.mark.parametrize("page", ["homeassistant.html", "media-stack.html"])
 def test_monitoring_guide_counts(page):
-    """В приёмке полного стека учитывается и контейнер уведомлений Slack."""
-    containers = sum(
-        len(yaml.safe_load((ROOT / stack / "compose.yaml").read_text(encoding="utf-8"))["services"])
+    """Сверяем обычную схему с уведомлениями и расширенную с HH Cinema."""
+    containers = [
+        service
         for stack in ("media", "homeassistant")
-    )
+        for service in yaml.safe_load((ROOT / stack / "compose.yaml").read_text(encoding="utf-8"))["services"].values()
+    ]
     path = ROOT / "homeassistant/config/packages/monitoring.yaml"
     probes = yaml.load(path.read_text(encoding="utf-8"), _Loader)["command_line"]
     services = sum(
         probe.get("binary_sensor", {}).get("name", "").startswith("svc ") for probe in probes
     )
-    assert containers > 0 and services > 0
+    assert containers and services > 0
     text = (ROOT / "docs" / page).read_text(encoding="utf-8")
     counts = re.findall(r"(\d+) контейнеров и (\d+) HTTP-проверок", text)
     assert counts, f"Нет контрольных чисел мониторинга в {page}"
-    for pair in counts:
-        assert tuple(map(int, pair)) == (containers, services)
+    baseline = sum("cinema" not in service.get("profiles", []) for service in containers)
+    assert [tuple(map(int, pair)) for pair in counts] == [(baseline, services), (len(containers), services)]
 
 
 def test_automation_registry_in_guide():

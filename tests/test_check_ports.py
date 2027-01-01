@@ -19,6 +19,10 @@ socket.bind на этой же машине.
 
 from __future__ import annotations
 
+import json
+import subprocess
+import sys
+
 import pytest
 from conftest import ROOT, load
 
@@ -123,3 +127,38 @@ def test_repository_port_set_has_no_conflicts():
         ("2375", "tcp", "127.0.0.1", "homeassistant:dockerproxy"),
     ]
     assert find_conflicts(entries) == []
+
+
+@pytest.mark.parametrize(("failure", "message"), [
+    (FileNotFoundError(), "Docker CLI"),
+    (PermissionError(), "запустить"),
+    (subprocess.TimeoutExpired("docker", 30), "время"),
+    (subprocess.CompletedProcess([], 1, "", "secret"), "docker compose"),
+    (subprocess.CompletedProcess([], 0, "secret", ""), "JSON"),
+    (subprocess.CompletedProcess([], 0, '{"services": {}}', ""), "services"),
+    (subprocess.CompletedProcess([], 0, '{"services": {"app": {"ports": ["secret"]}}}', ""), "ports"),
+])
+def test_docker_failure_is_short_and_private(monkeypatch, capsys, failure, message):
+    def run(*args, **kwargs):
+        if isinstance(failure, Exception):
+            raise failure
+        return failure
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(sys, "argv", ["check_ports.py", "sample.yaml"])
+    assert check_ports.main() == 2
+    out, err = capsys.readouterr()
+    assert not out and "sample.yaml" in err and message in err
+    assert "secret" not in err and "Traceback" not in err
+
+
+@pytest.mark.parametrize(("other", "code"), [(8080, 1), (9090, 0)])
+def test_port_check_exit_status(monkeypatch, other, code):
+    def run(command, **kwargs):
+        port = 8080 if command[3] == "one.yaml" else other
+        data = json.dumps({"services": {"app": {"ports": [{"published": str(port)}]}}})
+        return subprocess.CompletedProcess(command, 0, data, "")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(sys, "argv", ["check_ports.py", "one.yaml", "two.yaml"])
+    assert check_ports.main() == code

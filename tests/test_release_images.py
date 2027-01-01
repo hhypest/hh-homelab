@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 import subprocess
 
+import pytest
 from conftest import ROOT, load
 
 SCRIPT = ROOT / "scripts" / "release_images.sh"
@@ -149,3 +150,29 @@ def test_digest_belongs_to_version_column(tmp_path):
     version = "3.4@sha256:" + "a" * 64
     path.write_text(f"    image: example.org/proxy:{version}\n", encoding="utf-8")
     assert f"| `example.org/proxy` | `{version}` |" in build(str(path))
+
+
+@pytest.mark.parametrize("index", [0, 1, 2, 3])
+def test_missing_input_never_returns_partial_table(tmp_path, index):
+    paths = list(COMPOSE)
+    paths.insert(index, str(tmp_path / "missing.yaml"))
+    result = subprocess.run(["sh", str(SCRIPT), *paths], cwd=ROOT, capture_output=True)
+    assert result.returncode != 0 and result.stderr and not result.stdout
+
+
+@pytest.mark.parametrize("bad", [
+    "", "# image: example:1", "image:", "image: registry:5000/example", "image: example:",
+    "image: bad:wrong tag", "image: bad:1@sha256:abcd", "image: bad:1|extra:2",
+])
+def test_invalid_input_never_returns_partial_table(tmp_path, bad):
+    path = tmp_path / "broken compose.yaml"
+    path.write_text(bad + "\n", encoding="utf-8")
+    result = subprocess.run(["sh", str(SCRIPT), COMPOSE[0], str(path)], cwd=ROOT, capture_output=True)
+    assert result.returncode != 0 and result.stderr and not result.stdout
+
+
+def test_registry_port_quotes_and_repeated_reference(tmp_path):
+    path = tmp_path / "valid compose.yaml"
+    path.write_text("image: 'registry:5000/app:v2'\n", encoding="utf-8")
+    output = build(str(path), str(path))
+    assert images(output) == {"registry:5000/app:v2"} and len(output.splitlines()) == 3

@@ -8,7 +8,7 @@ PATH = "/config/.gx1/control.sock"
 
 
 def request(operation):
-    if operation not in ("status", "jellyfin", "youtube"):
+    if operation not in ("status", "observe", "jellyfin", "youtube"):
         raise ValueError("Недопустимая операция")
     with socket.socket(socket.AF_UNIX) as sock:
         try:
@@ -16,7 +16,7 @@ def request(operation):
             sock.connect(PATH)
         except (FileNotFoundError, ConnectionRefusedError):
             return {"status": "unavailable", "result": "absent"}
-        sock.settimeout(2 if operation == "status" else 53)
+        sock.settimeout({"status": 2, "observe": 15}.get(operation, 53))
         sock.sendall(operation.encode() + b"\n")
         with sock.makefile("rb") as stream:
             return json.loads(stream.readline(512))
@@ -25,6 +25,6 @@ def request(operation):
 if __name__ == "__main__":
     try:
         data = request(sys.argv[1])
-        print(json.dumps(data) if sys.argv[1] == "status" else data["result"])
+        print(json.dumps(data) if sys.argv[1] in ("status", "observe") else data["result"])
     except (OSError, ValueError, IndexError, KeyError, TypeError):
-        print('{"status":"unavailable"}' if sys.argv[1:] == ["status"] else "error")
+        print('{"status":"unavailable"}' if sys.argv[1:] in (["status"], ["observe"]) else "error")

@@ -10,13 +10,52 @@ import re
 import sqlite3
 import threading
 import time
+from contextlib import suppress
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from . import episodes
 from .cards import SERVICES, card, event, number, obj, route
 
 LOG = logging.getLogger("slack")
 CHANNELS = ("media", "monitoring", "security")
+MAX_POSTS = 8
+SENDER_TIMEOUT = 45
+SCAN_TIMEOUT = episodes.PERIOD + 120
+
+
+def retry_db(operation):
+    """После успешной отправки повторяем отдельно фиксацию, без второго запроса в Slack."""
+    for attempt in range(4):
+        try:
+            return operation()
+        except sqlite3.OperationalError:
+            if attempt == 3:
+                raise
+            delay = 2 ** attempt
+            LOG.warning("SQLite временно недоступна, повтор через %d с", delay)
+            time.sleep(delay)
+
+
+def payload(channel, body, total, tries):
+    if (channel not in CHANNELS or not isinstance(body, str) or type(total) is not int or total < 1
+            or type(tries) is not int or not 0 <= tries < 10):
+        raise ValueError
+    msg = json.loads(body)
+    if not isinstance(msg, dict) or not isinstance(msg.get("text"), str):
+        raise ValueError
+    blocks = msg.get("blocks")
+    if not isinstance(blocks, list) or not blocks or not all(isinstance(b, dict) for b in blocks):
+        raise ValueError
+    if total == 1:
+        return body
+    summary = f"Событий импорта в группе: {total}"
+    if len(blocks) > 1 and blocks[1]["type"] == "section":
+        text = blocks[1]["text"]
+        text["text"] = text["text"].split("\n", 1)[0][:240] + "\n" + summary
+    else:
+        blocks.insert(1, {"type": "section", "text": {"type": "plain_text", "text": summary}})
+    return json.dumps(msg, ensure_ascii=False)
 
 
 def config(path):
@@ -68,7 +107,7 @@ class Queue:
     def __init__(self, path, cfg):
         self.cfg = cfg
         self.lock = threading.Lock()
-        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db = sqlite3.connect(path, timeout=2, check_same_thread=False)
         self.db.executescript("""
           CREATE TABLE IF NOT EXISTS seen(id TEXT PRIMARY KEY, expires REAL);
           CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY,channel TEXT,body TEXT,
@@ -76,6 +115,27 @@ class Queue:
           CREATE TABLE IF NOT EXISTS limits(channel TEXT PRIMARY KEY,until REAL);
         """)
         self.tick = time.monotonic()
+        self.scan_tick = None
+        self.workers = []
+
+    def healthy(self):
+        now = time.monotonic()
+        return (
+            now - self.tick < SENDER_TIMEOUT
+            and (self.scan_tick is None or now - self.scan_tick < SCAN_TIMEOUT)
+            and all(worker.is_alive() for worker in self.workers)
+        )
+
+    def start(self, monitor):
+        if monitor:
+            self.scan_tick = time.monotonic()
+        tasks = [("sender", self.run)]
+        if monitor:
+            tasks.append(("episodes", lambda: episodes.run(self)))
+        for name, task in tasks:
+            worker = threading.Thread(target=supervise, args=(name, task), name=name, daemon=True)
+            self.workers.append(worker)
+            worker.start()
 
     def add(self, source, data):
         kind = event(source, data)
@@ -125,40 +185,62 @@ class Queue:
                 ).rowcount
             ):
                 return
-            if db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] >= 5000:
-                raise OverflowError
-            db.execute(
-                "INSERT INTO jobs(channel,body,due,batch) VALUES(?,?,?,?)",
-                (channel, json.dumps(message, ensure_ascii=False), now + (30 if batch else 0), batch),
-            )
+            self.enqueue(db, channel, message, now + (30 if batch else 0), batch)
 
-    def step(self, send=post):
+    @staticmethod
+    def enqueue(db, channel, message, due, batch):
+        if db.execute("SELECT COUNT(*) FROM jobs").fetchone()[0] >= 5000:
+            raise OverflowError
+        db.execute(
+            "INSERT INTO jobs(channel,body,due,batch) VALUES(?,?,?,?)",
+            (channel, json.dumps(message, ensure_ascii=False), due, batch),
+        )
+
+    def _next(self):
         now = time.time()
-        self.tick = time.monotonic()
         with self.lock:
-            row = self.db.execute(
+            return self.db.execute(
                 """SELECT id,channel,body,total,attempts FROM jobs
               LEFT JOIN limits USING(channel) WHERE due<=? AND coalesce(until,0)<=?
               ORDER BY due,id LIMIT 1""",
                 (now, now),
             ).fetchone()
-        if not row:
-            return
-        ident, channel, body, total, tries = row
-        if total > 1:
-            msg = json.loads(body)
-            blocks = msg["blocks"]
-            summary = f"Событий импорта в группе: {total}"
-            if len(blocks) > 1 and blocks[1]["type"] == "section":
-                text = blocks[1]["text"]
-                text["text"] = text["text"].split("\n", 1)[0][:240] + "\n" + summary
+
+    def _isolate(self, ident):
+        with self.lock, self.db as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS quarantine(
+                saved REAL, job_id INTEGER, channel TEXT, body TEXT, total INTEGER, attempts INTEGER)""")
+            db.execute(
+                "INSERT INTO quarantine SELECT ?,id,channel,body,total,attempts FROM jobs WHERE id=?",
+                (time.time(), ident),
+            )
+            db.execute("DELETE FROM jobs WHERE id=?", (ident,))
+            db.execute(
+                "DELETE FROM quarantine WHERE rowid NOT IN (SELECT rowid FROM quarantine ORDER BY rowid DESC LIMIT 100)"
+            )
+        LOG.error("Некорректное задание %d перемещено в quarantine", ident)
+
+    def step(self, send=post):
+        row = retry_db(self._next)
+        if row:
+            ident, channel, body, total, tries = row
+            try:
+                message = payload(channel, body, total, tries)
+                message.encode("utf-8")  # Проверка кодировки до выхода из обработки повреждённой строки.
+            except (ValueError, KeyError, TypeError, RecursionError, AttributeError):
+                retry_db(lambda: self._isolate(ident))
             else:
-                blocks.insert(1, {"type": "section", "text": {"type": "plain_text", "text": summary}})
-            body = json.dumps(msg, ensure_ascii=False)
+                self._deliver(send, ident, channel, message, tries)
+        self.tick = time.monotonic()
+
+    def _deliver(self, send, ident, channel, body, tries):
         try:
             status, wait = send(self.cfg["hooks"][channel], body)
         except (OSError, http.client.HTTPException):
             status, wait = 503, 0
+        retry_db(lambda: self._finish(ident, channel, tries, status, wait))
+
+    def _finish(self, ident, channel, tries, status, wait):
         now = time.time()
         with self.lock, self.db as db:
             db.execute("INSERT OR REPLACE INTO limits VALUES(?,?)", (channel, now + max(1.05, wait)))
@@ -179,6 +261,50 @@ class Queue:
             time.sleep(0.25)
 
 
+def supervise(name, task):
+    try:
+        task()
+    except Exception as exc:
+        LOG.error("Поток %s завершился с ошибкой %s", name, type(exc).__name__)
+
+
+class Server(ThreadingHTTPServer):
+    """Ограничиваем потоки до их создания. Два места сверх лимита POST для коротких проверок."""
+
+    def __init__(self, address, queue):
+        self.queue = queue
+        self.slots = threading.BoundedSemaphore(MAX_POSTS + 2)
+        self.posts = threading.BoundedSemaphore(MAX_POSTS)
+        super().__init__(address, Handler)
+
+    def service_actions(self):
+        if not self.queue.healthy():
+            LOG.error("Остановился рабочий поток или истёк срок проверки. Перезапуск уведомителя")
+            raise SystemExit(1)
+
+    def process_request(self, request, client_address):
+        if not self.slots.acquire(blocking=False):
+            with suppress(OSError):
+                request.settimeout(0.1)
+                request.sendall(b"HTTP/1.0 503 Busy\r\nContent-Length: 0\r\n\r\n")
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
+    def handle_error(self, request, client_address):
+        LOG.warning("Не удалось обработать входящий запрос")
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass  # URL содержит ключ.
@@ -193,9 +319,17 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        self.reply(200 if self.path == "/health" and time.monotonic() - self.server.queue.tick < 45 else 503)
+        self.reply(200 if self.path == "/health" and self.server.queue.healthy() else 503)
 
     def do_POST(self):
+        if not self.server.posts.acquire(blocking=False):
+            return self.reply(503)
+        try:
+            return self.accept_event()
+        finally:
+            self.server.posts.release()
+
+    def accept_event(self):
         q = self.server.queue
         length = number(self.headers.get("Content-Length"))
         if not 0 < length <= 262144:
@@ -225,7 +359,7 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     os.umask(0o077)
     queue = Queue("/state/queue.db", config("/state/config.json"))
-    server = ThreadingHTTPServer(("0.0.0.0", 8796), Handler)
-    server.queue = queue
-    threading.Thread(target=queue.run, daemon=True).start()
-    server.serve_forever()
+    logging.basicConfig()
+    with Server(("0.0.0.0", 8796), queue) as server:
+        queue.start(episodes.SESSION.exists())
+        server.serve_forever()

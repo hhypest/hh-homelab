@@ -50,6 +50,10 @@ try:
 except ImportError:
     sys.exit("Нужен Jinja2: pip install jinja2")
 
+if __package__:
+    from .ha_yaml import HALoader
+else:
+    from ha_yaml import HALoader
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -57,17 +61,13 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 YAML_GLOBS = [
     "media/*.yaml",
     "homeassistant/*.yaml",
+    "homeassistant/adb/compose.yaml",
     "homeassistant/config/*.yaml",
     "homeassistant/config/dashboards/*.yaml",
     "homeassistant/config/packages/*.yaml",
+    "homeassistant/config/cinema/*/*.yaml",
     "homeassistant/config/profiles/base.yaml",
     "homeassistant/config/profiles/local.yaml.example",
-]
-
-# Теги Home Assistant, которых нет в обычном YAML
-HA_TAGS = [
-    "!secret", "!include", "!include_dir_named", "!include_dir_list",
-    "!include_dir_merge_list", "!include_dir_merge_named", "!env_var", "!input",
 ]
 
 # Что не должно попасть в публичный репозиторий
@@ -83,14 +83,6 @@ FORBIDDEN = [
 # боевой secrets.yaml, — и покупало этим ничего: заглушка AA:BB:CC:DD:EE:FF
 # и так вырезана из выражения просмотром вперёд, а «ВАШ_API_КЛЮЧ»
 # не подходит под шаблон шестнадцатеричного ключа.
-
-
-class HALoader(yaml.SafeLoader):
-    """SafeLoader, который не спотыкается о теги Home Assistant."""
-
-
-for _tag in HA_TAGS:
-    HALoader.add_constructor(_tag, lambda loader, node: None)
 
 
 def iter_strings(node):

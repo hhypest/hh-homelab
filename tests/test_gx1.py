@@ -347,3 +347,78 @@ def test_failed_disconnect_overrides_success(box, monkeypatch):
 def test_active_playback_with_null_sessions_and_known_idle():
     gx.guard(sample(gx.HOME, "Sessions Stack - have 2 sessions:\nactive=true\nstate=null\n"
                     "active=true\nstate=PlaybackState {state=STOPPED(1)}"), gx.HOME)
+
+
+def observation(screen, tracks=""):
+    power = "Dreaming" if screen == gx.DREAM else "Awake"
+    return (f"{window(screen)}\nmInputShown=false\nmWakefulness={power}\nmScreenState=ON\n"
+            "mLastInteractivePowerHintTime=82660798 (2195 ms ago)\n"
+            f"  players:\n{tracks}\n  ducked players piids:\n{window(screen)}")
+
+
+@pytest.mark.parametrize("screen,kind", [
+    (gx.HOME, "home"), (gx.DREAM, "dream"), (gx.LIBRARY, "jellyfin"),
+    (gx.YOUTUBE, "protected"), ("settings/Private", "protected"),
+])
+def test_observe_only_reads_fixed_commands_and_disconnects(box, monkeypatch, screen, kind):
+    original = box.read
+
+    def read(command):
+        if command == gx.OBSERVE:
+            assert not any(token in command for token in ("keyevent", "am start", "uiautomator", "settings put"))
+            return observation(screen)
+        return original(command)
+
+    monkeypatch.setattr(box, "read", read)
+    data = bridge.run(box, "observe")
+    assert data == {"window": kind, "hint": 82660798, "age_ms": 2195, "audio": "silent"}
+    assert not box.actions and box.calls[-1] == ("disconnect", box.dest)
+
+
+@pytest.mark.parametrize("tracks,audio", [
+    ("piid:7 state:started", "started"), ("piid:1 state:paused", "paused"),
+    ("piid:1 state:paused\npiid:3 state:started", "started"),
+    ("piid:2 state:stopped", "silent"), ("piid:8 state:idle", "silent"),
+])
+def test_android_audio_priority(tracks, audio):
+    assert gx.parse_observation(observation(gx.LIBRARY, tracks))["audio"] == audio
+
+
+@pytest.mark.parametrize("before,after", [
+    ("players:", ""), ("ducked players piids:", ""), ("2195 ms ago", "missing"),
+    ("mInputShown=false", "mInputShown=true"), ("mScreenState=ON", "mScreenState=OFF"),
+    ("mWakefulness=Awake", "mWakefulness=Asleep"), ("piid:2 state:idle", "piid:2 state:future"),
+    ("piid:2 state:idle", "broken row"), ("82660798", "0"), ("2195", "-1"),
+    (window(gx.HOME), "mCurrentFocus=null"), (window(gx.HOME), window(gx.LIBRARY)),
+])
+def test_invalid_or_changing_observation(before, after):
+    raw = observation(gx.HOME, "piid:2 state:idle").replace(before, after, 1)
+    with pytest.raises(gx.BlockedError):
+        gx.parse_observation(raw)
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_poll_does_not_replace_launch_history(box, monkeypatch, failure):
+    def measure():
+        if failure:
+            raise gx.BlockedError("unknown")
+        return {"audio": "paused", "window": "jellyfin", "hint": 456, "age_ms": 123}
+
+    monkeypatch.setattr(box, "observe", measure)
+    monkeypatch.setattr(bridge, "Box", lambda _: box)
+    service = bridge.Bridge(HOST)
+    previous = {"action": "youtube", "result": "opened", "at": 1234}
+    service.last = previous.copy()
+    left, right = socket.socketpair()
+    with left, right:
+        right.settimeout(3)
+        right.sendall(b"observe\n")
+        service.accept(left)
+        reply = json.loads(right.recv(512))
+    assert service.last == previous and not service.lock.locked()
+    assert box.calls[-1] == ("disconnect", box.dest)
+    if failure:
+        assert reply["result"] == "unknown" and "hint" not in reply
+    else:
+        assert reply["result"] == "ok" and reply["at"] > 1234
+        assert reply["hint"] == 456 and reply["audio"] == "paused"

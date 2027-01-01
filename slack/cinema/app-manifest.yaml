@@ -1,0 +1,27 @@
+display_information:
+  name: HH Cinema
+  background_color: "#111827"
+  description: Личный помощник для поиска фильмов и сериалов в домашней медиатеке
+features:
+  app_home:
+    home_tab_enabled: true
+    messages_tab_enabled: true
+    messages_tab_read_only_enabled: false
+  bot_user:
+    display_name: HH Cinema
+    always_online: false
+oauth_config:
+  scopes:
+    bot:
+      - im:history
+      - chat:write
+settings:
+  event_subscriptions:
+    bot_events:
+      - message.im
+      - app_home_opened
+  interactivity:
+    is_enabled: true
+  org_deploy_enabled: false
+  socket_mode_enabled: true
+  token_rotation_enabled: false

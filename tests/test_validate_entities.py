@@ -96,11 +96,11 @@ def test_every_called_script_is_defined() -> None:
                 "!include_dir_merge_list", "!include_dir_merge_named", "!env_var"):
         Loader.add_constructor(tag, lambda loader, node: None)
 
-    docs = {path_str: yaml.load(path_str.read_text(encoding="utf-8"), Loader=Loader) for path_str in PACKAGES}
+    docs = {path_str: ve.load_package(path_str, Loader) for path_str in PACKAGES}
     defined, _ = ve.collect_defined(docs)
 
     called: dict[str, str] = {}
-    for path_str in PACKAGES:
+    for path_str in [*PACKAGES, *ve.CONFIG.glob("cinema/*/*.yaml")]:
         for name in re.findall(r"(?:action|service):\s*(script\.[a-z0-9_]+)",
                               path_str.read_text(encoding="utf-8")):
             if name.split(".", 1)[1] not in ve.SCRIPT_SERVICES:
@@ -133,3 +133,57 @@ def test_monitor_docker_global_ids_follow_description_names() -> None:
     assert "sensor.docker_memory" in defined
     assert "sensor.docker_containers_cpu_percentage" not in defined
     assert "sensor.docker_containers_memory" not in defined
+
+
+def test_cinema_image_reference_in_dashboard(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(ve, "CONFIG", tmp_path)
+    monkeypatch.setattr(ve, "DASHBOARD", tmp_path / "empty.yaml")
+    config = tmp_path / "profile.yaml"
+    monkeypatch.setattr(ve, "PACKAGES", [config])
+    config.write_text("template: [{image: [{name: GX1 poster}]}]", encoding="utf-8")
+    panel = tmp_path / "dashboards" / "cinema.yaml"
+    panel.parent.mkdir()
+    panel.write_text("entity: image.gx1_poster", encoding="utf-8")
+    assert ve.main() == 0
+    panel.write_text("entity: image.gx1_typo", encoding="utf-8")
+    assert ve.main() == 1
+    assert "image.gx1_typo" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("entity", [
+    "binary_sensor.gx1_available", "sensor.tv_app", "sensor.jellyfin_resume",
+    "sensor.gx1_activity", "binary_sensor.slack_notifier",
+])
+def test_local_entity_typo_in_cinema(tmp_path, monkeypatch, capsys, entity):
+    """Настоящие карточки, включая ссылки в JavaScript, плюс два датчика из пакетов."""
+    panel = ve.CONFIG / "dashboards" / "cinema.yaml"
+    source = panel.read_text(encoding="utf-8")
+    if entity in {"sensor.gx1_activity", "binary_sensor.slack_notifier"}:
+        source = f"entity: {entity}\n"
+    assert entity in source
+    target = tmp_path / "dashboards" / panel.name
+    target.parent.mkdir()
+    monkeypatch.setattr(ve, "CONFIG", tmp_path)
+    target.write_text(source, encoding="utf-8")
+    assert ve.main() == 0
+    broken = entity + "x"
+    target.write_text(source.replace(entity, broken), encoding="utf-8")
+    assert ve.main() == 1
+    assert broken in capsys.readouterr().out
+
+
+def test_external_devices_are_not_owned(tmp_path, monkeypatch, capsys):
+    panel = tmp_path / "devices.yaml"
+    panel.write_text("entities: [sensor.ds725_external, media_player.jellyfin_external]", encoding="utf-8")
+    monkeypatch.setattr(ve, "DASHBOARD", panel)
+    monkeypatch.setattr(ve.sys, "argv", ["validate_entities.py", "--verbose"])
+    assert ve.main() == 0
+    output = capsys.readouterr().out
+    assert "? sensor.ds725_external" in output and "? media_player.jellyfin_external" in output
+
+
+def test_empty_entity_scan_is_not_success(tmp_path, monkeypatch):
+    monkeypatch.setattr(ve, "CONFIG", tmp_path)
+    monkeypatch.setattr(ve, "PACKAGES", [])
+    monkeypatch.setattr(ve, "DASHBOARD", tmp_path / "missing.yaml")
+    assert ve.main() == 1

@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Медиастек на TrueNAS · hh-homelab</title>
+<meta name="description" content="Откройте готовую коллекцию в Jellyfin или настройте импорт с нуля. Проверьте монтирование и только затем подключайте остальные приложения.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#article">Перейти к содержанию</a>
+<header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
+<div class="layout">
+<aside><nav aria-label="Справочник">
+<strong>Выбор схемы</strong>
+<a href="index.html">С чего начать</a>
+<a href="prepare.html">Подготовка</a>
+<a href="overview.html">Архитектура</a>
+<a href="portability.html">Платформы NAS</a>
+<a href="podman.html">Мини-ПК и Podman</a>
+<a href="synology.html">Synology DSM</a>
+<a href="qnap.html">QNAP</a>
+<a href="tos.html">TerraMaster TOS</a>
+<a href="xpenology.html">XPEnology</a>
+<a href="truenas.html">TrueNAS</a>
+<a aria-current="page" href="truenas-media.html">Медиастек на TrueNAS</a>
+<a href="truenas-homeassistant.html">Home Assistant на TrueNAS</a>
+<strong>Сервисы</strong>
+<a href="media-stack.html">Медиатека</a>
+<a href="jellyfin.html">Просмотр в Jellyfin</a>
+<a href="downloads.html">Загрузка и импорт</a>
+<a href="seerr.html">Заявки в Seerr</a>
+<a href="homeassistant.html">Home Assistant</a>
+<a href="slack.html">Slack</a>
+<strong>Эксплуатация</strong>
+<a href="logs.html">Журналы и сбои</a>
+<a href="roadmap.html">Планы</a>
+<a href="changelog.html">История версий</a>
+</nav></aside>
+<main>
+<div class="eyebrow">Установка · TrueNAS Community Edition</div>
+<h1 id="article" tabindex="-1">Медиастек на TrueNAS</h1>
+<p class="lead">Откройте готовую коллекцию в Jellyfin или настройте импорт с нуля. Проверьте монтирование и только затем подключайте остальные приложения.</p>
+<p class="note"><strong>Границы проверки.</strong> Примеры сверены с Compose и документацией ветки 25.10. Установка в Apps и испытания в ВМ на TrueNAS ещё предстоят.</p>
+<div class="grid">
+<a class="card" href="truenas.html"><b>Подготовка TrueNAS</b><span>Пулы, права доступа, Apps и Linux-ВМ.</span><small>Открыть главу →</small></a>
+<a class="card" href="truenas-homeassistant.html"><b>Home Assistant на TrueNAS</b><span>Первый запуск, обнаружение устройств и SNMPv3.</span><small>Открыть главу →</small></a>
+</div>
+<nav aria-label="На странице">
+<a href="#paths">Сначала выберите корень данных</a>
+<a href="#fresh">Новая коллекция и проба импорта</a>
+<a href="#existing">Если фильмы и сериалы уже есть</a>
+<a href="#render">Apps · подготовка и загрузка YAML</a>
+<a href="#vm">Linux-ВМ · монтирование и запуск Compose</a>
+<a href="#verify">Проверка приложений и импорта</a>
+<a href="#gpu">Direct Play, Intel и NVIDIA</a>
+<a href="#profiles">Slack и HH Cinema в ВМ</a>
+<a href="#trouble">Если что-то пошло не так</a>
+<a href="#restore">Как восстановить медиастек</a>
+</nav>
+<section id="paths">
+<h2>Сначала выберите корень данных</h2>
+<p>Пройдите <a href="truenas.html#datasets">подготовку TrueNAS</a>. Ниже два пути установки. Для Apps выполняйте команды подготовки YAML на компьютере, операции с данными на NAS. Для Linux-ВМ начните с <a href="#vm">монтирования NFS</a> и вернитесь к общей настройке. При ошибке любой команды остановитесь.</p>
+<p>В каталоге выбранного выпуска создайте <a href="prepare.html#media-env">media/.env</a>. Сверьте каждое поле с местом запуска. Проверьте текущие значения в редакторе и оставьте выключенными COMPOSE_PROFILES, slack и cinema.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th scope="col">Поле</th><th scope="col">Apps</th><th scope="col">ВМ</th></tr></thead>
+<tbody>
+<tr><td>MEDIA_ROOT</td><td><code>MEDIA_ROOT=/mnt/tank/data</code></td><td><code>MEDIA_ROOT=/srv/hh/data</code></td></tr>
+<tr><td>NAS_HOST и BIND_ADDR</td><td>Постоянный IPv4 TrueNAS</td><td>Постоянный IPv4 гостя</td></tr>
+<tr><td>PUID и PGID</td><td>Числа из id mediauser</td><td>Идентификаторы гостя с доступом к экспорту</td></tr>
+<tr><td>FLARESOLVERR_BIND_ADDR</td><td colspan="2">127.0.0.1 для совместной установки с HA на том же узле</td></tr>
+<tr><td>MEDIA_NETWORK, UMASK и TZ</td><td colspan="2">Свободное имя сети, например hhmedia_net, маска 002 при совместной записи, часовой пояс дома</td></tr>
+</tbody></table></div>
+<p>На узле приложений подготовьте папки состояния. В Apps рабочий каталог — <code>/mnt/tank/apps/hh-homelab/media</code>, в госте — <code>/opt/hh-homelab/media</code>. Создайте внутри него config/qbittorrent, config/prowlarr, config/radarr, config/sonarr, config/jellyfin, cache/jellyfin и watch. Назначьте владельцем mediauser с выбранной группой. Для config/seerr нужен 1000:1000. Закройте доступ остальных пользователей. Сверьте <a href="truenas.html#acl">права</a> и результат командой из рабочей папки.</p>
+<pre><code class="language-sh">pwd
+ls -ldn config/* cache/jellyfin watch
+</code></pre>
+<p>Внутри контейнеров эти каталоги видны как /config, /cache, /watch и /app/config у Seerr. Приложения не должны создавать их в неожиданном месте после опечатки в пути.</p>
+</section>
+<section id="fresh">
+<h2>Новая коллекция и проба импорта</h2>
+<p>Войдите в корень данных на NAS или смонтированный каталог в ВМ. Проверьте <code>pwd</code> и наличие нужного монтирования. Для пустого набора от имени mediauser создайте <a href="prepare.html#fresh">дерево обычных папок</a>. В Shell с правом sudo можно использовать <code>sudo -u mediauser sh</code> и завершить сеанс командой exit. При недоступном Shell создайте папки через файловый доступ с теми же правами.</p>
+<pre><code class="language-sh">(
+  set -eu
+  test "$(id -un)" = mediauser
+  case "$PWD" in /mnt/tank/data|/srv/hh/data) ;; *) exit 1 ;; esac
+  mountpoint -q .
+  umask 002
+  mkdir -p torrents/incomplete torrents/movies torrents/tv media/movies media/tv
+  for kind in movies tv; do
+    (
+      src=$(mktemp "torrents/$kind/.hh-test.XXXXXX")
+      trap 'rm -f -- "$src"' EXIT
+      dst="media/$kind/${src##*/}"
+      ln -T "$src" "$dst"
+      trap 'rm -f -- "$src" "$dst"' EXIT
+      ls -li "$src" "$dst"
+    )
+  done
+)
+</code></pre>
+<p>Если меняли пример имени или пути, исправьте и защитные условия. Для каждой пары ожидается одинаковый номер inode и две ссылки. Команды удаляют только временные имена. При ошибке между файловыми системами сверьте вложенные datasets и границы NFS. При запрете записи проверьте ACL и ID. Для контейнеров qbittorrent, radarr и sonarr сохраните единое монтирование /data. В конце повторите проверку на одном настоящем импорте.</p>
+</section>
+<section id="existing">
+<h2>Если фильмы и сериалы уже есть</h2>
+<p>Не запускайте предыдущий блок на готовой коллекции. Сохраните число фильмов и эпизодов, несколько имён и размеров. Убедитесь в наличии читаемой резервной копии. Выдайте mediauser только чтение и проход к видео. <a href="prepare.html#existing">Сверьте структуру</a> до запуска.</p>
+<p>По умолчанию конец привязки Jellyfin — <code>media:/data/media:ro</code>. Если коллекция уже расположена в media/movies и media/tv, оставьте её. Для двух других существующих каталогов замените в рабочей копии media/compose.yaml только последнее монтирование Jellyfin двумя строками, сохранив отступы. Подставьте настоящие пути NAS. Для ВМ укажите каталоги внутри смонтированного экспорта.</p>
+<pre><code class="language-yaml">- /mnt/tank/archive/Films:/data/media/movies:ro
+- /mnt/tank/archive/Series:/data/media/tv:ro
+</code></pre>
+<p>Сначала запустите единственный jellyfin. В мастере на порту 8096 создайте владельца и обычный профиль. Добавьте библиотеки «Фильмы» и «Сериалы» по путям /data/media/movies и /data/media/tv. Оставьте запись метаданных рядом с файлами выключенной. Проверьте первые и последние эпизоды, названия, количество и воспроизведение.</p>
+<p>Если нужен только просмотр, остановитесь на этом варианте. Две отдельные привязки не дают организаторам доступа к архиву. Для новых загрузок подготовьте отдельное дерево data. Добавьте Jellyfin ещё одну привязку <code>- /mnt/tank/data/media:/data/new:ro</code> для новых папок и подключите их в мастере. При совпадении путей исключите повторное сканирование тех же файлов. Не выдавайте права на запись в архив ради первого запуска.</p>
+</section>
+<section id="render">
+<h2>Apps · подготовка и загрузка YAML</h2>
+<p>На компьютере откройте терминал Linux или WSL в папке media. Используйте <a href="truenas.html#apps">подготовленное окружение</a>. Укажите свой путь вместо /mnt/tank/apps/hh-homelab/media в строках sed и grep. Для существующей коллекции сначала оставьте строку с jellyfin. Для запуска семи сервисов замените в ней <code>config --no-path-resolution jellyfin</code> на <code>config --no-path-resolution</code>. Каждый запуск создаёт новый закрытый каталог.</p>
+<pre><code class="language-sh">(
+  set -eu
+  umask 077
+  out=$(mktemp -d)
+  docker compose -f compose.yaml --env-file .env config -q
+  docker compose -f compose.yaml --env-file .env config --no-path-resolution jellyfin &gt; "$out/input.yaml"
+  sed -e '/^name: /d' -e 's|source: \./|source: /mnt/tank/apps/hh-homelab/media/|g' "$out/input.yaml" &gt; "$out/hhmedia.yaml"
+  grep -q 'source: /mnt/tank/apps/hh-homelab/media/config/jellyfin' "$out/hhmedia.yaml"
+  if grep -E 'source: [^/]|\$\{|^    (build|profiles):' "$out/hhmedia.yaml"; then exit 1; fi
+  docker compose -p hhmedia -f "$out/hhmedia.yaml" config -q
+  docker compose -p hhmedia -f "$out/hhmedia.yaml" config --services
+  echo "$out/hhmedia.yaml"
+)
+</code></pre>
+<p>Используйте файл только после появления его пути в последней строке. В режиме просмотра ожидается одно имя. Для полного варианта ожидаются qbittorrent, prowlarr, radarr, sonarr, flaresolverr, jellyfin и seerr. Сверьте каждое поле source с NAS. Для видео у Jellyfin должно сохраниться read_only: true. Убедитесь в отсутствии переменных, чужих адресов и путей компьютера.</p>
+<ol>
+<li>В Apps → Discover → ⋮ → Install via YAML введите имя hhmedia. Вставьте содержимое <strong>hhmedia.yaml</strong> в Custom Config. Кнопка Save запускает развёртывание.</li>
+<li>В Installed Applications дождитесь Running. Сверьте контейнеры, журналы и доступ к библиотеке. Для перехода от одного Jellyfin к полному составу откройте Edit той же записи hhmedia, сохраните прежний YAML, замените содержимое новым проверенным вариантом. На время обновления прервётся просмотр.</li>
+<li>При отказе импорта проверьте точную ошибку, версию Apps, порты и пути. Если интерфейс не принимает нужную конфигурацию, используйте ВМ после остановки приложения. Не редактируйте управляемые файлы TrueNAS.</li>
+</ol>
+</section>
+<section id="vm">
+<h2>Linux-ВМ · монтирование и запуск Compose</h2>
+<p>Для <a href="truenas.html#vm">подготовленной ВМ</a> в Shares → Unix (NFS) Shares → Add выберите /mnt/tank/data. Ограничьте Hosts адресом гостя. Для чтения архива начните с Read Only. Запустите NFS и настройте его автозапуск. Убедитесь, что выбранная версия NFS поддерживается. Не назначайте гостевому root права администратора NAS.</p>
+<p>В госте Ubuntu сначала выполните две первые команды ниже, чтобы установить клиент NFS и создать пустую точку монтирования. Для примера используется адрес NAS 192.0.2.10. Замените его своим и сверьте путь экспорта. В /etc/fstab добавьте одну строку <code>192.0.2.10:/mnt/tank/data /srv/hh/data nfs4 rw,_netdev 0 0</code>. Для первого чтения замените rw на ro. Не дублируйте существующую запись. Сохраните файл и выполните остальные три команды.</p>
+<pre><code class="language-sh">sudo apt install nfs-common
+sudo mkdir -p /srv/hh/data
+sudo systemctl daemon-reload
+sudo mount /srv/hh/data
+mountpoint -q /srv/hh/data &amp;&amp; findmnt -T /srv/hh/data -o SOURCE,FSTYPE,OPTIONS
+</code></pre>
+<p>Проверьте адрес, экспорт и режим. Для ВМ, выделенной под медиасервисы, до первого старта настройте <a href="https://www.freedesktop.org/software/systemd/man/latest/systemd.unit.html">зависимость Docker от монтирования</a>. Через <code>sudo systemctl edit docker.service</code> добавьте в секцию <code>[Unit]</code> строки <code>RequiresMountsFor=/srv/hh/data</code> и <code>ConditionPathIsMountPoint=/srv/hh/data</code>. Выполните <code>sudo systemctl daemon-reload</code>. Это затрагивает весь Docker гостя. При сбое NFS также задержится запуск HA в той же ВМ. Для независимого HA используйте отдельное размещение. Проверьте поведение на плановой перезагрузке до включения импорта.</p>
+<p>Вернитесь к <a href="#paths">настройке путей</a>. Для импорта потребуется запись на обеих сторонах и совпадение UID/GID. После сверки исходной коллекции и настройки прав выполните из /opt/hh-homelab/media блок ниже. Для первого просмотра оставьте jellyfin. Для полного набора уберите только имя сервиса после up -d.</p>
+<pre><code class="language-sh">mountpoint -q /srv/hh/data &amp;&amp; findmnt -rn -T /srv/hh/data -t nfs,nfs4 &amp;&amp;
+  sudo docker compose config -q &amp;&amp; sudo docker compose up -d jellyfin
+sudo docker compose ps -a
+</code></pre>
+</section>
+<section id="verify">
+<h2>Проверка приложений и импорта</h2>
+<p>После запуска откройте <a href="jellyfin.html">первый вход и просмотр в Jellyfin</a>. Для полного стека продолжите с <a href="downloads.html">настройкой загрузок</a> и <a href="seerr.html">одобрением заявки в Seerr</a>.</p>
+<p>Для обоих способов используйте адрес узла приложений. На странице <a href="media-stack.html#addresses">внутренних адресов</a> сверьте порты. Сразу смените временный пароль администратора qBittorrent из локального журнала. Установите пароли остальных сервисов. Не публикуйте журналы и ключи.</p>
+<ol>
+<li>Проверьте qBittorrent на 9080, Prowlarr на 9696, Radarr на 7878, Sonarr на 8989, Jellyfin на 8096 и Seerr на 5055. Сервис FlareSolverr доступен внутри сети как http://flaresolverr:8191. Учитывайте свои изменения портов.</li>
+<li>В qBittorrent задайте /data/torrents/incomplete и назначения категорий /data/torrents/movies и /data/torrents/tv. В Radarr и Sonarr укажите /data/media/movies и /data/media/tv. Подключите загрузчик и Prowlarr, проверьте соединения кнопками Test. Свяжите Seerr с Jellyfin и организаторами.</li>
+<li>Для нового дерева создайте библиотеки по <a href="#existing">инструкции мастера</a>. Импортируйте один собственный файл. Сравните inode и число ссылок исходного и готового файла через ls -li, затем откройте видео в Jellyfin. Для ранее существующей медиатеки сохраните отключёнными массовый поиск, замену и переименование.</li>
+</ol>
+</section>
+<section id="gpu">
+<h2>Direct Play, Intel и NVIDIA</h2>
+<p>Начните без GPU. В панели Jellyfin проверьте режим воспроизведения знакомого видео в исходном качестве. При плавном Direct Play ускорение можно пропустить. Если перекодируется только звук, смена видеокодера не решает эту задачу. Для теста видео временно уменьшите битрейт клиента.</p>
+<p><strong>Intel.</strong> На узле запуска проверьте <code>ls -ln /dev/dri</code>. Только при наличии подходящего узла добавьте к свойствам сервиса jellyfin в копии YAML следующий фрагмент. В госте GPU должен быть виден внутри ВМ.</p>
+<pre><code class="language-yaml">devices:
+  - /dev/dri/renderD128:/dev/dri/renderD128
+</code></pre>
+<p>В оболочке контейнера проверьте доступ пользователя abc к узлу и профили через <a href="https://jellyfin.org/docs/general/post-install/transcoding/hardware-acceleration/intel/">vainfo</a>. Выберите QSV или VA-API только для поддерживаемых кодеков.</p>
+<p><strong>NVIDIA.</strong> Для Apps в ветке 25.10 <a href="https://www.truenas.com/docs/scale/25.10/gettingstarted/versionnotes/">открытые модули драйвера рассчитаны на Turing и новее</a>. Проверьте конкретную модель и поддержку NVENC. Используйте <a href="https://apps.truenas.com/getting-started/initial-setup/">Apps → Configuration → Settings → Install NVIDIA Drivers</a>, если пункт доступен. Для ВМ требуются отдельная передача GPU и настройка контейнерной среды в госте. При работающей среде выберите этот фрагмент вместо Intel.</p>
+<pre><code class="language-yaml">deploy:
+  resources:
+    reservations:
+      devices:
+        - driver: nvidia
+          count: 1
+          capabilities: [gpu]
+</code></pre>
+<p>Сверьте <a href="https://docs.docker.com/compose/how-tos/gpu-support/">выдачу GPU контейнеру</a> и <a href="https://jellyfin.org/docs/general/post-install/transcoding/hardware-acceleration/nvidia/">настройки NVENC</a>. Проверьте изменённый файл через <code>docker compose -f hhmedia.yaml config -q</code> для Apps или <code>sudo docker compose config -q</code> для ВМ, примените его прежним способом и сопоставьте журнал FFmpeg с воспроизведением. Убедитесь, что используется аппаратный кодер и нет ошибок. Верните исходное качество. При сбое выключите ускорение в Jellyfin и верните прежний YAML.</p>
+</section>
+<section id="profiles">
+<h2>Slack и HH Cinema в ВМ</h2>
+<p>Для дополнительных профилей здесь выбран исходный проект в ВМ. У slack-notifier код монтируется из ../slack/notifier в /app/notifier только для чтения. Для hh-cinema нужен контекст сборки ../slack/cinema. Папки /state у сервисов разные. При переносе одного YAML в Apps соседние файлы не появляются автоматически.</p>
+<p>Подготовьте <a href="slack.html">закрытые настройки Slack</a> и каталоги config/slack и config/hh-cinema с доступом для PUID и PGID. В госте из media после проверки NFS подтвердите выбранный состав.</p>
+<pre><code class="language-sh">sudo docker compose --profile slack config -q
+sudo docker compose --profile cinema config -q
+</code></pre>
+<p>После подключения секретов запустите нужный профиль по руководству Slack. Затем перейдите к <a href="truenas-homeassistant.html#monitor">мониторингу в HA</a>.</p>
+</section>
+<section id="trouble">
+<h2>Если что-то пошло не так</h2>
+<p><strong>Список внезапно пуст.</strong> Приостановите сканирование и импорт. Проверьте подключение набора и источник каждой привязки. <strong>Вместо ссылки появилась копия.</strong> Сверьте общий /data, границы datasets и опцию жёстких ссылок организатора. <strong>ВМ зависает на старте.</strong> Проверьте готовность NFS и порядок загрузки узлов. Не запускайте запись в пустую точку монтирования.</p>
+</section>
+<section id="restore">
+<h2>Как восстановить медиастек</h2>
+<p>Остановите приложение hhmedia или сервисы Compose в ВМ, сохраните каталоги состояния и <a href="truenas.html#restore">согласованные снимки</a>. Для возврата используйте сохранённый YAML и совместимые базы той же версии. После сверки монтирования сначала запустите Jellyfin, проверьте число эпизодов и воспроизведение. Затем верните загрузчик, организаторы и дополнительные профили. Проверьте один импорт до включения автоматического поиска.</p>
+</section>
+</main>
+</div>
+<footer>hh-homelab · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://github.com/hhypest/hh-homelab/blob/main/NOTICE.md">Лицензии</a> · <a href="https://github.com/hhypest/hh-homelab/releases">Выпуски</a> · <a href="https://github.com/hhypest/hh-homelab/issues">Сообщить об ошибке</a></footer>
+</body>
+</html>

@@ -1,27 +1,8 @@
 """
 Признак «телевизор включён, но никто не смотрит».
 
-На нём висит ночное автоотключение, и он был неверен у обоих источников
-сразу. Пульт приставки (androidtv_remote) состояния playing не выдаёт
-вообще — в его media_player.py всего две ветки, ON и OFF. Телевизор
-на внешнем входе не знает, что показывает: в ответе webOS media_state
-пустой список, и интеграция оставляет состояние on. Проверено
-на диагностике живого телевизора при идущем фильме:
-
-    current_app_id: com.webos.app.hdmi2
-    media_state: []
-
-Значит при активном просмотре все условия сенсора были истинны, простой
-копился двадцать минут, и ночью автоматика выключала телевизор посреди
-фильма. Единственная находка разбора, которую замечают телом, а не логом.
-
-Теперь просмотр спрашивается у Cast-сущности приставки: она видит
-медиасессию Android TV и отдаёт playing даже когда приложение запущено
-на самой приставке, а не «кастом». Записан признак один раз — отдельным
-сенсором binary_sensor.tv_watching, — и им пользуются оба потребителя:
-сенсор простоя и ночная проверка «вы ещё смотрите?». Пока предикат был
-записан дважды, они разошлись, и просмотр без Cast-сессии не выключался
-вообще никогда (замечание Codex P2).
+Пульты Android TV Remote сообщают о питании. Воспроизведение на GX1
+проверяем отдельно через Jellyfin и Cast.
 
 Cast закрывает не всё, и это измерено: клиент Jellyfin для Android TV
 медиасессию ему не отдаёт. При идущем фильме Cast стоит в idle
@@ -29,7 +10,7 @@ Cast закрывает не всё, и это измерено: клиент Je
 интеграции Jellyfin в тот же момент показывает playing и верное название.
 Значит источников просмотра два, и оба обязательны:
 
-    YouTube на приставке  → Cast: playing, Jellyfin: сессии нет
+    YouTube на приставке  → Cast: playing или даже idle во время ролика
     Jellyfin на приставке → Cast: idle,    Jellyfin: playing
 
 Сессия Jellyfin берётся ровно одна и именно этой приставки: обход всех
@@ -44,12 +25,12 @@ from __future__ import annotations
 
 import jinja2
 import pytest
-import yaml
 from conftest import ROOT
+from test_ha_audit import package
 
 PACKAGE = ROOT / "homeassistant" / "config" / "packages" / "media_tv.yaml"
 
-TV = "media_player.lg_tv"
+TV = "media_player.xiaomi_tv"
 CAST = "media_player.rocktek_gx1_cast"
 REMOTE = "media_player.rocktek_gx1"
 JELLYFIN = "media_player.jellyfin_rocktek_gx1"
@@ -57,16 +38,9 @@ OTHER_JELLYFIN = "media_player.jellyfin_phone"
 WATCHING = "binary_sensor.tv_watching"
 
 
-class Loader(yaml.SafeLoader):
-    pass
-
-
-Loader.add_multi_constructor("!", lambda loader, suffix, node: None)
-
-
 def sensor_template(unique_id: str) -> str:
     """Шаблон состояния сенсора по его unique_id, а не по подстроке в файле."""
-    data = yaml.load(PACKAGE.read_text(encoding="utf-8"), Loader=Loader)
+    data = package("media_tv.yaml")
     for block in data["template"]:
         for entry in (block or {}).get("binary_sensor") or []:
             if entry.get("unique_id") == unique_id:
@@ -109,19 +83,22 @@ def watching(tv: str, cast: str, jellyfin: str | None = None,
 
 
 def idle(tv: str, cast: str, jellyfin: str | None = None,
-            other_jellyfin: str | None = None) -> bool:
+         other_jellyfin: str | None = None, *, app: str | None = None) -> bool:
     """binary_sensor.tv_idle — он же, но с оглядкой на состояние телевизора."""
     playing = watching(tv, cast, jellyfin, other_jellyfin)
-    data = yaml.load(PACKAGE.read_text(encoding="utf-8"), Loader=Loader)
+    data = package("media_tv.yaml")
     entry = next(e for block in data["template"] for e in block.get("binary_sensor", [])
                  if e.get("unique_id") == "tv_watching")
-    app = "org.jellyfin.androidtv" if jellyfin is not None else "com.google.android.youtube.tv"
-    snapshot = {TV: tv, CAST: cast, JELLYFIN: jellyfin or "unknown",
+    if app is None:
+        app = "org.jellyfin.androidtv" if jellyfin is not None else "com.google.android.youtube.tv"
+    snapshot = {"binary_sensor.svc_jellyfin": "on", TV: tv, CAST: cast, JELLYFIN: jellyfin or "unknown",
+                "binary_sensor.tv_activity_valid": "on",
                 "binary_sensor.tv_ready": "on" if tv == "on" else "off"}
     available = as_bool(render(entry["availability"], snapshot, app=app))
     safe = as_bool(render(sensor_template("tv_night_safe"), snapshot, app=app))
     return as_bool(render(
-        sensor_template("tv_idle_20min"), {"binary_sensor.tv_night_safe": "on" if safe else "off"},
+        sensor_template("tv_idle_20min"), {"binary_sensor.tv_night_safe": "on" if safe else "off",
+                                          "sensor.tv_activity": "home", "sensor.gx1_audio": "silent"},
         watching=("on" if playing else "off") if available else "unavailable",
     ))
 
@@ -131,8 +108,8 @@ def idle(tv: str, cast: str, jellyfin: str | None = None,
     [
         ("on", "playing", False, "фильм через приставку — тот самый случай, ради которого всё"),
         ("on", "buffering", False, "буферизация — это тоже просмотр"),
-        ("on", "paused", True, "двадцать минут на паузе — вышел и забыл"),
-        ("on", "idle", True, "приставка на домашнем экране"),
+        ("on", "paused", False, "пауза Cast в YouTube не доказывает простой"),
+        ("on", "idle", False, "во время ролика YouTube Cast уже сообщал idle"),
         ("on", "off", False, "нет подтверждения состояния YouTube"),
         ("on", "unavailable", False, "потеря источника состояния не доказывает простой"),
         ("playing", "off", False, "телевизор играет сам, из своего приложения"),
@@ -187,7 +164,8 @@ def test_foreign_jellyfin_session_does_not_hold_the_tv() -> None:
     Jellyfin на телефоне или в браузере: сенсор простоя не взводился,
     и забытый телевизор горел до конца чужого сеанса.
     """
-    assert idle("on", "idle", other_jellyfin="playing") is True
+    assert idle("on", "idle", jellyfin="off", other_jellyfin="playing",
+                app="com.google.android.apps.tv.launcherx") is True
     assert watching("on", "idle", other_jellyfin="playing") is False
 
 
@@ -207,7 +185,7 @@ def test_night_check_knows_jellyfin_without_cast() -> None:
     ни по простою (сенсор не взводился), ни ночной проверкой (условие
     не выполнялось) — уснувший зритель оставлял телевизор до утра.
     """
-    data = yaml.load(PACKAGE.read_text(encoding="utf-8"), Loader=Loader)
+    data = package("media_night.yaml")
     night = next(a for a in data["automation"] if a.get("id") == "tv_night_sleep_check")
 
     conditions = [u for u in night["conditions"] if u.get("entity_id") == WATCHING]
@@ -216,28 +194,28 @@ def test_night_check_knows_jellyfin_without_cast() -> None:
 
     expected = [tpl for tpl in night["actions"] if "wait_for_trigger" in tpl]
     assert expected, "пропало ожидание возврата к просмотру"
-    trigger = expected[0]["wait_for_trigger"][0]
+    trigger = expected[-1]["wait_for_trigger"][0]
     assert trigger["entity_id"] == WATCHING and trigger["to"] == "on", (
         "ждём возврата не того признака, по которому решили, что просмотр шёл"
     )
 
 
-def test_pause_is_sent_with_the_remote() -> None:
-    """Кнопка работает в любом приложении — в отличие от команды Cast."""
-    data = yaml.load(PACKAGE.read_text(encoding="utf-8"), Loader=Loader)
+def test_pause_is_sent_only_to_jellyfin() -> None:
+    """Общая кнопка пульта могла бы поставить на паузу другое приложение."""
+    data = package("media_night.yaml")
     night = next(a for a in data["automation"] if a.get("id") == "tv_night_sleep_check")
     pause = [tpl for tpl in night["actions"] if tpl.get("action") == "media_player.media_pause"]
-    assert pause and pause[0]["target"]["entity_id"] == REMOTE
+    assert pause and pause[0]["target"]["entity_id"] == JELLYFIN
 
 
 def test_night_check_confirms_pause_before_waiting_for_play() -> None:
     """Неудачная пауза не должна закончиться выключением идущего фильма."""
-    data = yaml.load(PACKAGE.read_text(encoding="utf-8"), Loader=Loader)
+    data = package("media_night.yaml")
     steps = next(a for a in data["automation"]
                  if a.get("id") == "tv_night_sleep_check")["actions"]
     pause = next(i for i, step in enumerate(steps)
                  if step.get("action") == "media_player.media_pause")
-    resume = next(i for i, step in enumerate(steps) if "wait_for_trigger" in step)
+    resume = next(i for i, step in enumerate(steps) if i > pause and "wait_for_trigger" in step)
     confirmations = [step for step in steps[pause + 1:resume] if "wait_template" in step]
     assert confirmations, "без подтверждения паузы отсутствие нового on ничего не доказывает"
     env = jinja2.Environment()
@@ -258,7 +236,7 @@ def test_night_check_confirms_pause_before_waiting_for_play() -> None:
 
 def test_night_check_rechecks_override_and_playback_before_shutdown() -> None:
     """За восемь минут зритель может включить защиту или возобновить просмотр."""
-    data = yaml.load(PACKAGE.read_text(encoding="utf-8"), Loader=Loader)
+    data = package("media_night.yaml")
     steps = next(a for a in data["automation"]
                  if a.get("id") == "tv_night_sleep_check")["actions"]
     assert steps[-1]["action"] == "script.tv_off"
@@ -268,28 +246,11 @@ def test_night_check_rechecks_override_and_playback_before_shutdown() -> None:
 
 
 # ---------------------------------------------------------------------------
-#  Служба, которой нет
-# ---------------------------------------------------------------------------
-#  Ночная проверка начиналась с «action: notify.lg_tv» и комментария «если
-#  у вас служба называется иначе, шаг просто будет пропущен». Неверно и то,
-#  и другое. Имя службе даёт заголовок записи интеграции (webostv/__init__.py
-#  передаёт в платформу CONF_NAME: entry.title), по умолчанию это что-то вроде
-#  notify.lg_webos_tv_32lk540bpla. А ServiceNotFound стоит в списке исключений,
-#  которые continue_on_error НЕ подавляет:
-#
-#      homeassistant/helpers/script.py, _handle_exception
-#      # These are incorrect scripts, and not runtime errors ...
-#      if isinstance(exception, (..., exceptions.ServiceNotFound, ...)):
-#          raise exception
-#
-#  То есть автоматика обрывалась на первом шаге: ни предупреждения, ни паузы,
-#  ни выключения. Home Assistant сообщал об этом как о «неизвестном действии».
-
 SERVICES_BY_HEADING = ("notify.lg", "notify.webos", "notify.tv")
 
 
 def actions(ident: str) -> list[str]:
-    data = yaml.load(PACKAGE.read_text(encoding="utf-8"), Loader=Loader)
+    data = package("media_night.yaml")
     entry = next(a for a in data["automation"] if a.get("id") == ident)
     return [tpl["action"] for tpl in entry["actions"] if isinstance(tpl, dict) and "action" in tpl]
 
@@ -303,23 +264,13 @@ def test_night_check_calls_no_service_by_device_name() -> None:
         )
 
 
-def test_warning_goes_out_as_a_webos_toast() -> None:
-    """Имя webostv.command фиксировано, а адресуется она сущностью."""
-    data = yaml.load(PACKAGE.read_text(encoding="utf-8"), Loader=Loader)
+def test_no_pause_without_supported_warning() -> None:
+    data = package("media_night.yaml")
     entry = next(a for a in data["automation"] if a.get("id") == "tv_night_sleep_check")
-    toast = [tpl for tpl in entry["actions"] if tpl.get("action") == "webostv.command"]
-    assert toast, "предупреждение на экране пропало"
-    step_data = toast[0]["data"]
-    assert step_data["entity_id"] == TV
-    assert step_data["command"] == "system.notifications/createToast"
-    assert "message" in step_data["payload"]
-    assert not toast[0].get("continue_on_error"), "ошибка предупреждения должна прервать проверку"
-    assert toast[0]["response_variable"] == "toast"
-    guard = entry["actions"][entry["actions"].index(toast[0]) + 1]
-    result = jinja2.Environment().from_string(guard["value_template"])
-    assert result.render(toast={TV: {"returnValue": True}}).strip() == "True"
-    assert result.render(toast={TV: {"returnValue": False}}).strip() == "False"
-    assert result.render(toast={}).strip() == "False"
+    seq = entry["actions"]
+    assert "webostv.command" not in str(seq)
+    warn = next(i for i, step in enumerate(seq) if "Предупреждение" in step.get("stop", ""))
+    assert "stop" in seq[1] and 1 < warn < next(i for i, step in enumerate(seq) if "wait_for_trigger" in step)
 
 
 def test_no_automation_calls_notify_by_device_name() -> None:

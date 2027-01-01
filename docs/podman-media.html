@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Медиастек на Podman · hh-homelab</title>
+<meta name="description" content="Проверьте коллекцию через Jellyfin, настройте импорт и добавьте нужные службы Slack. Системные модули Quadlet запускаются через systemd.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#article">Перейти к содержанию</a>
+<header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
+<div class="layout">
+<aside><nav aria-label="Справочник">
+<strong>Выбор схемы</strong>
+<a href="index.html">С чего начать</a>
+<a href="prepare.html">Подготовка</a>
+<a href="overview.html">Архитектура</a>
+<a href="portability.html">Платформы NAS</a>
+<a href="podman.html">Мини-ПК и Podman</a>
+<a aria-current="page" href="podman-media.html">Медиастек на Podman</a>
+<a href="podman-homeassistant.html">Home Assistant на Podman</a>
+<a href="synology.html">Synology DSM</a>
+<a href="qnap.html">QNAP</a>
+<a href="tos.html">TerraMaster TOS</a>
+<a href="xpenology.html">XPEnology</a>
+<a href="truenas.html">TrueNAS</a>
+<strong>Сервисы</strong>
+<a href="media-stack.html">Медиатека</a>
+<a href="jellyfin.html">Просмотр в Jellyfin</a>
+<a href="downloads.html">Загрузка и импорт</a>
+<a href="seerr.html">Заявки в Seerr</a>
+<a href="homeassistant.html">Home Assistant</a>
+<a href="slack.html">Slack</a>
+<strong>Эксплуатация</strong>
+<a href="logs.html">Журналы и сбои</a>
+<a href="roadmap.html">Планы</a>
+<a href="changelog.html">История версий</a>
+</nav></aside>
+<main>
+<div class="eyebrow">Установка · Linux и Podman</div>
+<h1 id="article" tabindex="-1">Медиастек на Podman</h1>
+<p class="lead">Проверьте коллекцию через Jellyfin, настройте импорт и добавьте нужные службы Slack. Системные модули Quadlet запускаются через systemd.</p>
+<p class="note"><strong>Границы проверки.</strong> Примеры рассчитаны на Ubuntu Server 26.04 LTS. Проверка генерации модулей не подтверждает работу приложений и сетевого тома на конкретном оборудовании.</p>
+<div class="grid">
+<a class="card" href="podman.html"><b>Linux и Podman на мини-ПК</b><span>Подготовка ОС, NFS, SMB и проверка прав.</span><small>Открыть главу →</small></a>
+<a class="card" href="podman-homeassistant.html"><b>Home Assistant на Podman</b><span>Автономный запуск и мониторинг двух узлов.</span><small>Открыть главу →</small></a>
+</div>
+<nav aria-label="На странице">
+<a href="#state">Первый запуск с локальным состоянием</a>
+<a href="#library">Проверка Jellyfin без записи в коллекцию</a>
+<a href="#media">Семь сервисов и первый импорт</a>
+<a href="#slack">Отдельные профили Slack и HH Cinema</a>
+<a href="#gpu">Ускорение после Direct Play</a>
+<a href="#trouble">Диагностика</a>
+<a href="#restore">Обновление и восстановление</a>
+</nav>
+<section id="state">
+<h2>Первый запуск с локальным состоянием</h2>
+<p>Пройдите <a href="podman.html#linux">подготовку ОС</a>, сверьте <a href="podman.html#mount">экспорт и маркер</a>. Для новой коллекции выполните <a href="podman.html#probe">пробу жёстких ссылок</a>. Здесь команды запускаются с мини-ПК. Используйте свежую копию выбранного выпуска. Подготовка модулей идёт от обычного пользователя, установка и управление медиастеком — через sudo.</p>
+<p>Для новой установки создайте закрытые каталоги на SSD. В примерах используются пользователь и группа hhmedia. Если уже есть рабочее состояние, остановитесь и перейдите к <a href="#restore">переносу</a>. Команда install -d может менять права существующих каталогов.</p>
+<pre><code class="language-sh">(
+  set -eu
+  root=/srv/hh-state/media
+  sudo test ! -e "$root"
+  sudo install -d -m 0755 "$root/config" "$root/cache"
+  for dir in config/jellyfin cache/jellyfin; do
+    sudo install -d -m 0700 -o hhmedia -g hhmedia "$root/$dir"
+  done
+  sudo install -d -m 0755 /etc/containers/systemd
+  sudo podman ps -a --format '{{.Names}}'
+  sudo podman network ls
+)
+</code></pre>
+<p>Если встречается сеть hh-media, контейнер или служба с целевым именем hh-*, выясните происхождение объекта. Не продолжайте при конфликте. Сверьте <a href="prepare.html#network">порты</a> через <code>sudo ss -lntu</code>. Убедитесь, что исходный Compose-проект не управляет теми же файлами.</p>
+</section>
+<section id="library">
+<h2>Проверка Jellyfin без записи в коллекцию</h2>
+<p>После запуска откройте <a href="jellyfin.html">первый вход и просмотр в Jellyfin</a>. Для полного стека продолжите с <a href="downloads.html">настройкой загрузок</a> и <a href="seerr.html">одобрением заявки в Seerr</a>.</p>
+<p>Выполняйте блоки по одному из ~/hh-homelab. Подставьте адрес мини-ПК вместо 192.0.2.20, фактическое значение SOURCE из findmnt вместо 192.0.2.10:/data и свой часовой пояс. Для SMB укажите --source //192.0.2.10/data. Выходной каталог должен быть новым и находиться вне Git.</p>
+<pre><code class="language-sh">python3 scripts/render_quadlet.py library --host 192.0.2.20 --timezone Europe/Moscow \
+  --uid "$(id -u hhmedia)" --gid "$(id -g hhmedia)" --source 192.0.2.10:/data \
+  --out "$HOME/hh-library"
+QUADLET_UNIT_DIRS="$HOME/hh-library" /usr/lib/systemd/system-generators/podman-system-generator --dryrun
+</code></pre>
+<p>Дождитесь успешной генерации hh-network.service и hh-jellyfin.service. Проверьте Image, PublishPort, Volume и ExecStartPre в файле hh-jellyfin.container. В нём должна быть строка <code>Volume=/srv/media-data/media:/data/media:ro</code>. Если существующий архив хранится иначе, скорректируйте источники локального модуля в пределах проверенного экспорта. Можно заменить одну привязку двумя.</p>
+<pre><code class="language-ini">Volume=/srv/media-data/Films:/data/media/movies:ro
+Volume=/srv/media-data/Series:/data/media/tv:ro
+</code></pre>
+<p>Повторите dryrun после правки. Сохраните локальный вариант для полной установки. Проверяйте каждую команду и прерывайте работу при ошибке.</p>
+<pre><code class="language-sh">sudo install -m 0644 "$HOME/hh-library/hh.network" "$HOME/hh-library/hh-jellyfin.container" /etc/containers/systemd/
+sudo systemctl daemon-reload
+sudo systemctl start hh-jellyfin.service
+sudo systemctl status hh-jellyfin.service --no-pager
+sudo podman inspect hh-jellyfin --format '{{range .Mounts}}{{println .Destination .RW}}{{end}}'
+</code></pre>
+<p>У пути с видео ожидается false. Конфигурация /config и кэш /cache требуют записи. Откройте http://192.0.2.20:8096 со своим адресом, создайте владельца и обычный профиль. Добавьте «Фильмы» и «Сериалы» по путям /data/media/movies и /data/media/tv. Оставьте запись метаданных рядом с видео выключенной. Сверьте число фильмов, сезонов и эпизодов. Откройте начало и конец нескольких файлов. Если нужен только просмотр, завершите установку здесь.</p>
+</section>
+<section id="media">
+<h2>Семь сервисов и первый импорт</h2>
+<p>Для полного стека проверьте доступ на запись к подготовленным папкам. Для первоначально защищённого экспорта после сверки остановите Jellyfin, согласуйте права NAS и режим rw в fstab, перечитайте конфигурацию и перемонтируйте том при отсутствии пользователей. Повторите пробу импорта. Если сохраняете архив только для чтения, оставьте его вне папок автоматической обработки и проверьте ACL. Три писателя видят весь корень /data.</p>
+<p>Подготовьте каталоги только для новых приложений. Проверьте, кому на мини-ПК принадлежит UID 1000. Seerr из выбранного образа должен иметь доступ к /app/config как 1000:1000. Если этот UID занят посторонней учётной записью, не предоставляйте ей доступ к базе. Сначала решите вопрос изоляции.</p>
+<pre><code class="language-sh">(
+  set -eu
+  root=/srv/hh-state/media
+  for dir in config/qbittorrent config/prowlarr config/radarr config/sonarr config/seerr watch; do
+    sudo test ! -e "$root/$dir"
+  done
+  for dir in config/qbittorrent config/prowlarr config/radarr config/sonarr watch; do
+    sudo install -d -m 0700 -o hhmedia -g hhmedia "$root/$dir"
+  done
+  sudo install -d -m 0700 -o 1000 -g 1000 "$root/config/seerr"
+)
+</code></pre>
+<p>Для другого порта Jellyfin добавьте <code>--port JELLYFIN_PORT=18096</code> и к команде <code>library</code>, и к <code>media</code>. Для Slack вместе с <code>--slack</code> можно добавить <code>--port SLACK_PORT=18796</code>. Сверьте <code>PublishPort</code> в новом каталоге и <a href="prepare.html#port-changes">зависимые адреса</a>. Внутренние порты Jellyfin и уведомителя остаются прежними.</p>
+<pre><code class="language-sh">python3 scripts/render_quadlet.py media --host 192.0.2.20 --timezone Europe/Moscow \
+  --uid "$(id -u hhmedia)" --gid "$(id -g hhmedia)" --source 192.0.2.10:/data \
+  --out "$HOME/hh-media"
+QUADLET_UNIT_DIRS="$HOME/hh-media" /usr/lib/systemd/system-generators/podman-system-generator --dryrun
+diff -u "$HOME/hh-library/hh-jellyfin.container" "$HOME/hh-media/hh-jellyfin.container"
+</code></pre>
+<p>При отличиях перенесите в новую копию настроенные пути Jellyfin. Проверьте файлы ещё раз. Восемь объектов — семь контейнеров и одна сеть. Сохраните прежние модули. В этом примере Jellyfin уже работает. Если его конфигурация изменилась, после daemon-reload отдельно перезапустите его в согласованное окно.</p>
+<pre><code class="language-sh">sudo install -m 0644 "$HOME/hh-media"/hh-*.container "$HOME/hh-media/hh.network" /etc/containers/systemd/
+sudo systemctl daemon-reload
+sudo systemctl start hh-qbittorrent hh-prowlarr hh-flaresolverr hh-radarr hh-sonarr hh-jellyfin
+sudo systemctl start hh-seerr
+sudo podman ps -a --format '{{.Names}} {{.Status}}'
+</code></pre>
+<p>Службы обнаруживают друг друга по сетевым псевдонимам исходного Compose. Для доступа с ПК используйте локальный IP мини-ПК. Стандартные номера берутся из media/.env.example. Изменения рабочего .env сюда не переносятся. При замене порта одновременно сверьте настройки приложения, опубликованный адрес, HTTP-цели и ссылки HA.</p>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th>Сервис</th><th>Веб-порт</th><th>Первичная проверка</th></tr></thead>
+<tbody>
+<tr><td>qbittorrent</td><td>9080</td><td>Смените временный пароль из локального журнала. Проверьте /watch и назначения /data/torrents/incomplete, movies и tv.</td></tr>
+<tr><td>prowlarr</td><td>9696</td><td>Задайте вход и проверьте соединение с организаторами.</td></tr>
+<tr><td>radarr и sonarr</td><td>7878 и 8989</td><td>Задайте корни /data/media/movies и /data/media/tv. Проверьте загрузчик по имени qbittorrent и порту 9080.</td></tr>
+<tr><td>flaresolverr</td><td>8191 на 127.0.0.1</td><td>Из сети контейнеров используйте имя flaresolverr. Не публикуйте порт в LAN.</td></tr>
+<tr><td>jellyfin</td><td>8096</td><td>Проверьте воспроизведение обычным профилем и опубликованный адрес клиента.</td></tr>
+<tr><td>seerr</td><td>5055</td><td>Подключите Jellyfin, Radarr и Sonarr. Проверьте доступные библиотеки и профили качества.</td></tr>
+</tbody></table></div>
+<p>Выполните <a href="seerr.html#trial">один пробный импорт</a> собственного материала, сравните inode и число ссылок исходного и готового файла. Проверьте распознавание в Jellyfin. Не включайте массовый поиск, переименование или замену старой коллекции во время сверки.</p>
+</section>
+<section id="slack">
+<h2>Отдельные профили Slack и HH Cinema</h2>
+<p>Оба дополнения необязательны. Для нового набора повторите команду media с новым --out "$HOME/hh-extra" и добавьте --slack для уведомлений, --cinema для бота или оба флага. Устанавливайте из нового каталога только выбранные дополнительные файлы. Сервисы используют разные локальные каталоги /state. Подготовьте данные до установки автозапуска.</p>
+<p><strong>Уведомления.</strong> Для чистой установки подготовьте мастер и код обработчика вне Git. Выполните из корня выпуска. Мастер читает адреса скрыто. При переносе вместо мастера восстанавливайте сохранённую очередь и настройки остановленного экземпляра.</p>
+<pre><code class="language-sh">(
+  set -eu
+  root=/srv/hh-state
+  sudo test ! -e "$root/slack"
+  sudo test ! -e "$root/media/config/slack"
+  sudo install -d -m 0700 -o hhmedia -g hhmedia "$root/media/config/slack"
+  sudo install -d -m 0755 "$root/slack"
+  sudo install -m 0644 slack/setup_config.py "$root/slack/setup_config.py"
+  sudo cp -R slack/notifier "$root/slack/notifier"
+  sudo -u hhmedia python3 -B "$root/slack/setup_config.py"
+)
+</code></pre>
+<p>Проверьте, что hhmedia читает каталог notifier и файлы Python. Сверьте <a href="slack.html#queue">конфигурацию очереди</a>. В этом варианте config/slack находится в /srv/hh-state/media. Установите hh-slack-notifier.container, выполните daemon-reload и запустите hh-slack-notifier. Проверьте http://127.0.0.1:8796/health на мини-ПК. Для вебхуков внутри общей сети сохраните имя slack-notifier. Не публикуйте токены и не запускайте два обработчика одной очереди.</p>
+<p><strong>Бот.</strong> На новой установке создайте закрытый каталог и возьмите закреплённый базовый образ из того же выпуска. Собирайте только проверенные исходники. При обновлении сохраните идентификатор предыдущего локального образа для отката.</p>
+<pre><code class="language-sh">(
+  set -eu
+  dir=/srv/hh-state/media/config/hh-cinema
+  sudo test ! -e "$dir"
+  sudo install -d -m 0700 -o hhmedia -g hhmedia "$dir"
+  sudo install -m 0600 -o hhmedia -g hhmedia slack/cinema/config.example.json "$dir/config.json"
+  base=$(python3 -c 'import yaml; print(yaml.safe_load(open("media/compose.yaml"))["services"]["hh-cinema"]["build"]["args"]["BASE_IMAGE"])')
+  sudo podman build --build-arg "BASE_IMAGE=$base" -t localhost/hh-cinema:local slack/cinema
+)
+</code></pre>
+<p>Заполните закрытые настройки по <a href="slack.html#cinema">руководству HH Cinema</a>, используя новый каталог. Для установки каждого выбранного файла выполните команды ниже. Вместо hh-cinema для очереди подставьте hh-slack-notifier в первой строке. Для бота проверьте обычную учётную запись Seerr, отдельную сессию Jellyfin и личный диалог без отправки реальной заявки.</p>
+<pre><code class="language-sh">name=hh-cinema
+sudo install -m 0644 "$HOME/hh-extra/$name.container" /etc/containers/systemd/
+sudo systemctl daemon-reload
+sudo systemctl start "$name"
+sudo podman inspect "$name" --format '{{.State.Health.Status}}'
+</code></pre>
+</section>
+<section id="gpu">
+<h2>Ускорение после Direct Play</h2>
+<p>На штатном клиенте Jellyfin начните с исходного качества. Если панель показывает Direct Play и просмотр плавный, ускорение можно пропустить. Если нужна перекодировка видео, сохраните рабочую копию hh-jellyfin.container. Изменяйте только секцию Container локального модуля.</p>
+<ul>
+<li><strong>Intel.</strong> Проверьте <code>ls -ln /dev/dri</code>. Только для доступного и совместимого устройства добавьте <code>AddDevice=/dev/dri/renderD128</code>, подставив фактический путь. Проверьте разрешения процесса abc и поддержку кодеков через vainfo. Выберите <a href="https://jellyfin.org/docs/general/post-install/transcoding/hardware-acceleration/intel/">QSV или VA-API</a>.</li>
+<li><strong>NVIDIA.</strong> После установки совместимого драйвера и <a href="https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/cdi-support.html">настройки CDI</a> проверьте <code>nvidia-ctk cdi list</code>. Для одного доступного устройства используйте, например, <code>AddDevice=nvidia.com/gpu=0</code> и выберите NVENC. Не добавляйте обе настройки без проверки необходимости.</li>
+</ul>
+<p>После dryrun и установки обновлённого файла выполните <code>sudo systemctl daemon-reload</code> и <code>sudo systemctl restart hh-jellyfin</code>. На одном файле понизьте битрейт, проверьте аппаратный видеокодер в журнале FFmpeg, звук, изображение и перемотку. Верните качество. При ошибке отключите ускорение в Jellyfin, восстановите модуль и повторите перезапуск.</p>
+</section>
+<section id="trouble">
+<h2>Диагностика</h2>
+<p>Команда <code>sudo journalctl -u hh-jellyfin -n 60 --no-pager</code> показывает последние события. Замените имя для нужной службы. Считайте журналы закрытыми. При отказе findmnt сопоставьте реальный SOURCE с ExecStartPre. При ошибке маркера проверьте права от имени hhmedia. При проблеме разрешения имён проверьте <code>sudo podman network inspect hh-media</code> и сетевые псевдонимы. Если образ не загрузился, проверьте архитектуру и доступность реестра.</p>
+</section>
+<section id="restore">
+<h2>Обновление и восстановление</h2>
+<p>Запишите версии и идентификаторы образов, сохраните модули, конфигурацию и <a href="podman.html#migration">согласованные копии баз</a> при остановленных процессах. Для нового выпуска создайте комплект в отдельном каталоге, сравните отличия, перенесите локальные изменения и обновите код notifier и образ бота при необходимости. Проверяйте сервисы по одному. Перед откатом остановите запись и возвращайте совместимую пару образа и состояния. Для совместной установки перейдите к <a href="podman-homeassistant.html">независимому запуску HA</a>.</p>
+</section>
+</main>
+</div>
+<footer>hh-homelab · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://github.com/hhypest/hh-homelab/blob/main/NOTICE.md">Лицензии</a> · <a href="https://github.com/hhypest/hh-homelab/releases">Выпуски</a> · <a href="https://github.com/hhypest/hh-homelab/issues">Сообщить об ошибке</a></footer>
+</body>
+</html>

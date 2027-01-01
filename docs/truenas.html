@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Подготовка TrueNAS · hh-homelab</title>
+<meta name="description" content="Выберите Apps или Linux в виртуальной машине. Подготовьте хранилище ZFS и назначьте права до первого запуска.">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#article">Перейти к содержанию</a>
+<header><div class="bar"><a href="index.html"><b>⌂</b>hh-homelab</a><a href="https://github.com/hhypest/hh-homelab">GitHub ↗</a></div></header>
+<div class="layout">
+<aside><nav aria-label="Справочник">
+<strong>Выбор схемы</strong>
+<a href="index.html">С чего начать</a>
+<a href="prepare.html">Подготовка</a>
+<a href="overview.html">Архитектура</a>
+<a href="portability.html">Платформы NAS</a>
+<a href="podman.html">Мини-ПК и Podman</a>
+<a href="synology.html">Synology DSM</a>
+<a href="qnap.html">QNAP</a>
+<a href="tos.html">TerraMaster TOS</a>
+<a href="xpenology.html">XPEnology</a>
+<a aria-current="page" href="truenas.html">TrueNAS</a>
+<a href="truenas-media.html">Медиастек на TrueNAS</a>
+<a href="truenas-homeassistant.html">Home Assistant на TrueNAS</a>
+<strong>Сервисы</strong>
+<a href="media-stack.html">Медиатека</a>
+<a href="jellyfin.html">Просмотр в Jellyfin</a>
+<a href="downloads.html">Загрузка и импорт</a>
+<a href="seerr.html">Заявки в Seerr</a>
+<a href="homeassistant.html">Home Assistant</a>
+<a href="slack.html">Slack</a>
+<strong>Эксплуатация</strong>
+<a href="logs.html">Журналы и сбои</a>
+<a href="roadmap.html">Планы</a>
+<a href="changelog.html">История версий</a>
+</nav></aside>
+<main>
+<div class="eyebrow">Установка · TrueNAS Community Edition</div>
+<h1 id="article" tabindex="-1">Подготовка TrueNAS</h1>
+<p class="lead">Выберите Apps или Linux в виртуальной машине. Подготовьте хранилище ZFS и назначьте права до первого запуска.</p>
+<p class="note"><strong>Границы проверки.</strong> Примеры сверены с Compose и документацией ветки 25.10. Установка в Apps и испытания в ВМ на TrueNAS ещё предстоят.</p>
+<div class="grid">
+<a class="card" href="truenas-media.html"><b>Медиастек на TrueNAS</b><span>От структуры библиотеки до проверки ускорения.</span><small>Открыть главу →</small></a>
+<a class="card" href="truenas-homeassistant.html"><b>Home Assistant на TrueNAS</b><span>Первый запуск, обнаружение устройств и SNMPv3.</span><small>Открыть главу →</small></a>
+</div>
+<nav aria-label="На странице">
+<a href="#version">Версия и ресурсы</a>
+<a href="#choice">Где будут работать приложения</a>
+<a href="#datasets">Пул, наборы данных и обычные папки</a>
+<a href="#acl">Пользователи, POSIX и NFSv4 ACL</a>
+<a href="#apps">Подготовка Custom App</a>
+<a href="#vm">Альтернатива через Linux-ВМ</a>
+<a href="#trouble">Где искать причину сбоя</a>
+<a href="#restore">Снимки и возврат рабочей версии</a>
+</nav>
+<section id="version">
+<h2>Версия и ресурсы</h2>
+<p>Руководство рассчитано на уже работающую TrueNAS Community Edition 25.10 (Goldeye) на Linux. На момент подготовки в строке General указана 25.10.10. Сверьте свою сборку в System и <a href="https://www.truenas.com/docs/software-status/">таблицу рекомендуемых выпусков</a>. Для другой ветки проверьте наличие Install via YAML и названия разделов. Для TrueNAS CORE на FreeBSD используйте NAS как файловое хранилище и запустите приложения на <a href="podman.html">отдельном компьютере</a>.</p>
+<ol>
+<li>На Dashboard сверьте процессор x86-64, доступную память и сетевой интерфейс с <a href="https://www.truenas.com/docs/scale/25.10/gettingstarted/scalehardwareguide/">требованиями TrueNAS</a>. Ориентир в 8 ГБ относится к базовой работе системы. Для совместного запуска я рекомендую начать с 16 ГБ и измерить нагрузку при сканировании. Для ВМ заранее зарезервируйте дополнительную память и проверьте поддержку виртуализации.</li>
+<li>Запишите постоянный локальный адрес NAS, проверьте доступ с другого компьютера, время, DNS и свободные <a href="prepare.html#network">порты приложений</a>. Проверьте доступность образов для <a href="portability.html#images">linux/amd64</a>. Сверьте сетевые диапазоны Apps с локальной сетью.</li>
+<li>В Storage проверьте состояние пула, оставшееся место, результаты проверки целостности и Alerts. При проблемах с дисками сначала восстановите хранилище. Сохраните конфигурацию TrueNAS, ключи для зашифрованных данных и независимую копию важных файлов.</li>
+</ol>
+</section>
+<section id="choice">
+<h2>Где будут работать приложения</h2>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th scope="col">Вопрос</th><th scope="col">Custom App через YAML</th><th scope="col">Linux в виртуальной машине</th></tr></thead>
+<tbody>
+<tr><td>Когда выбрать</td><td>Нужны базовые сервисы под управлением Apps. Есть доступ к локальным каталогам NAS.</td><td>Нужны исходные проекты Compose, профили Slack и сборка HH Cinema или ограничения Apps мешают запуску.</td></tr>
+<tr><td>Кто управляет запуском</td><td>Веб-интерфейс TrueNAS. Для каждого стека своя запись.</td><td>Docker Engine в гостевой Linux. Все команды Compose выполняйте в госте.</td></tr>
+<tr><td>Путь к видео</td><td>/mnt/tank/data на NAS</td><td>Один экспорт NFS, например /srv/hh/data в госте</td></tr>
+<tr><td>Базы и настройки</td><td>Закрытые наборы данных ZFS для каждого проекта</td><td>Локальный диск гостя, например /opt/hh-homelab</td></tr>
+<tr><td>Адрес сервисов</td><td>Адрес TrueNAS</td><td>Адрес ВМ. Для мониторинга самого NAS сохраните отдельно его адрес.</td></tr>
+</tbody></table></div>
+<p>Для первой установки выберите одну колонку и придерживайтесь её в обеих главах. Две копии приложений не должны одновременно открывать одну базу или управлять одной библиотекой. На хосте TrueNAS не устанавливайте второй Docker и не управляйте приложениями Apps из командной строки.</p>
+</section>
+<section id="datasets">
+<h2>Пул, наборы данных и обычные папки</h2>
+<p>Пул объединяет диски, а набор данных ZFS (dataset) даёт отдельную файловую систему с собственными правами и снимками. Далее <code>tank</code> — пример имени. Замените его в путях и командах. Для существующего пула не запускайте мастер создания заново.</p>
+<ol>
+<li>Если все диски новые и пустые, в Storage → Create Pool выберите только диски для данных. Сверьте серийные номера, схему отказоустойчивости и полезный объём. Для двух одинаковых дисков рассмотрите зеркало. Создание пула уничтожит прежнее содержимое выбранных дисков. При наличии данных прервите мастер и проверьте возможность импорта.</li>
+<li>В Datasets выделите пул → Add Dataset. Для видео создайте data. Внутри него создавайте обычные папки через файловый доступ или Shell. В интерфейсе Datasets не создавайте дочерние наборы для torrents и media.</li>
+<li>Для Apps создайте через Add Dataset по очереди apps, внутри него hh-homelab и нужные дочерние наборы из таблицы. Делайте это до копирования файлов. Не размещайте проект в системной области .ix-apps. Для ВМ достаточно data и отдельного виртуального диска гостя.</li>
+</ol>
+<div class="scroller" tabindex="0"><table>
+<thead><tr><th scope="col">Набор данных</th><th scope="col">Что хранить внутри</th><th scope="col">Кому нужен</th></tr></thead>
+<tbody>
+<tr><td>tank/data</td><td>torrents и media, включая movies и tv. Один общий корень для жёстких ссылок.</td><td>Только медиастек</td></tr>
+<tr><td>tank/apps/hh-homelab/media</td><td>config с отдельными базами приложений, cache и watch</td><td>Медиастек в Apps</td></tr>
+<tr><td>tank/apps/hh-homelab/homeassistant</td><td>config с YAML, базой HA и скрытым каталогом .storage</td><td>HA в Apps</td></tr>
+</tbody></table></div>
+<p>Проверьте пути из System → Shell. Укажите только выбранные наборы. У каждого должна быть своя строка в списке ZFS. Не разблокируйте импорт, если вместо набора виден пустой каталог родителя.</p>
+<pre><code class="language-sh">zfs list -o name,mountpoint,available,mounted -r tank
+</code></pre>
+<p>Сверьте свободное место с объёмом загрузок, копий при импорте и снимков. Зашифрованные наборы должны быть разблокированы раньше приложений. Если этого нельзя обеспечить автоматически, запускайте сервисы после ручной проверки монтирования.</p>
+</section>
+<section id="acl">
+<h2>Пользователи, POSIX и NFSv4 ACL</h2>
+<p>В Credentials создайте отдельную группу media_apps и пользователя mediauser с этой группой без административных прав. Запишите числовые UID и GID. Проверьте их через <code>id mediauser</code>. Для одного HA эта запись не нужна. Файлы конфигурации не публикуйте через общую папку библиотеки.</p>
+<p>Для новых закрытых наборов в этом примере выберите Generic с POSIX и задайте права вручную. В 25.10 предустановки SMB и Apps используют NFSv4. Название предустановки Apps и выбор пула для службы Apps относятся к разным настройкам. См. <a href="https://www.truenas.com/docs/scale/25.10/printview/scaletutorials/">руководство TrueNAS по Datasets</a> и <a href="https://www.truenas.com/docs/scale/25.10/scaleuireference/datasets/editaclscreens/">редакторы разрешений</a>.</p>
+<ul>
+<li><strong>POSIX.</strong> В Datasets → Permissions → Edit назначьте владельца и группу нового data. Разрешите им чтение, запись и проход по каталогам. Снимите лишний доступ остальных. Для совместной записи применяйте наследование группы к новым папкам. Для старой коллекции начните с чтения и прохода.</li>
+<li><strong>NFSv4.</strong> На действующем SMB-наборе сохраните тип ACL. В редакторе добавьте для media_apps право Traverse на предках и Read для коллекции. Для папок импорта после сверки назначьте Modify с наследованием для новых файлов и каталогов. Проверьте запреты, права на уже существующий тестовый файл и доступ прежних пользователей. Не заменяйте ACL всей коллекции рекурсивно.</li>
+<li><strong>Состояние.</strong> Родители должны пропускать нужные процессы к назначенным папкам. Внутри media/config каждый сервис пишет только в свою папку по назначению. LinuxServer использует PUID и PGID. Для Seerr отдельно проверьте UID/GID 1000:1000. Если они принадлежат постороннему пользователю, изолируйте стек в ВМ. Не меняйте идентификаторы существующих пользователей.</li>
+</ul>
+<p>Проверяйте доступ от имени приложения. Успешная запись администратором не подтверждает права контейнера. В схеме с ВМ сопоставьте числовые идентификаторы на NAS и в Linux.</p>
+</section>
+<section id="apps">
+<h2>Подготовка Custom App</h2>
+<p>Сохраните <a href="portability.html#hardware">тег и SHA-256</a> при адаптации YAML. Для Custom App вручную сверьте назначенные порты с <a href="prepare.html#port-changes">адресами в HA</a>. Утилита проверки Compose не читает настройки из форм TrueNAS.</p>
+<ol>
+<li>Откройте Apps → Configuration → Choose Pool. Выберите подготовленный пул для службы Apps, если он ещё не назначен. На действующем сервере оставьте текущий пул. Дождитесь готовности каталога. См. <a href="https://apps.truenas.com/getting-started/initial-setup/">первичную настройку Apps</a>.</li>
+<li>На доверенном компьютере откройте Linux или WSL с работающей командой docker compose. <a href="prepare.html#source">Получите выпуск целиком</a>. Храните проект в закрытой домашней папке. Проверьте, что <code>docker compose config --help</code> содержит <code>--no-path-resolution</code>. Если параметра нет, обновите Compose на этом компьютере.</li>
+<li>Создайте локальные <a href="prepare.html#environment">файлы .env</a>. Проверьте, что переменные текущего терминала не переопределяют образец. Файлы .env остаются на компьютере. На NAS перенесите каталоги состояния по инструкции выбранного стека. Например, через временную закрытую папку SMB с доступом только для установщика. После копирования уберите временный доступ и перепроверьте ACL.</li>
+<li>В выбранной главе подготовьте итоговый YAML командой <a href="https://docs.docker.com/reference/cli/docker/compose/config/">docker compose config</a>. Веб-форма не получает соседние файлы компьютера. Проверьте абсолютные пути NAS, значения портов и отсутствие секретов перед вставкой. Используйте <a href="https://apps.truenas.com/managing-apps/installing-custom-apps/">Install via YAML</a> для каждого проекта отдельно.</li>
+</ol>
+<p>Команды подготовки YAML в следующих главах используют формат вывода Compose с полями source. Если формат отличается, остановитесь и проверьте каждую привязку вручную. После импорта сохраняйте итоговый файл в закрытой папке вне Git. Обновляйте существующую запись приложения, чтобы не создавать дубликаты.</p>
+</section>
+<section id="vm">
+<h2>Альтернатива через Linux-ВМ</h2>
+<ol>
+<li>В <a href="https://www.truenas.com/docs/scale/25.10/scaletutorials/virtualmachines/">Virtual Machines</a> создайте Linux-ВМ с системным диском на локальном хранилище и установочным ISO Ubuntu Server. Отведите ресурсы с запасом для TrueNAS. Настройте <a href="https://www.truenas.com/docs/scale/25.10/scaletutorials/network/interfaces/settingupbridge/">сетевой мост</a> для связи ВМ с хостом. Изменения сети проводите с доступом к локальной консоли и проверкой возврата в веб-интерфейс.</li>
+<li>Установите гостевую систему, отключите установочный ISO и закрепите адрес ВМ. Проверьте доступ к NAS из гостя и к гостю с рабочего компьютера. В госте установите <a href="https://docs.docker.com/engine/install/ubuntu/">Docker Engine с Compose plugin</a> из репозитория Docker.</li>
+<li>Создайте в ВМ закрытую рабочую папку /opt/hh-homelab с доступом установщика. Разместите в ней весь <a href="prepare.html#source">выбранный выпуск</a>. Храните базы, секреты и кэш на виртуальном диске. Для медиатеки настройте <a href="truenas-media.html#vm">одну точку монтирования NFS</a>. Для автономного <a href="truenas-homeassistant.html#vm">Home Assistant</a> NFS не нужен.</li>
+</ol>
+<pre><code class="language-sh">sudo docker version
+sudo docker compose version
+cd /opt/hh-homelab &amp;&amp; ls media/compose.yaml homeassistant/compose.yaml
+</code></pre>
+</section>
+<section id="trouble">
+<h2>Где искать причину сбоя</h2>
+<p><strong>Нет Install via YAML.</strong> Проверьте редакцию ОС, версию, выбранный пул и роль пользователя. Для несовместимой системы используйте ВМ. <strong>Permission denied.</strong> Сверьте UID, GID, проход по предкам, наследование и состояние шифрования. <strong>ВМ видит интернет, но не NAS.</strong> Проверьте сетевой мост и доступ с адреса гостя. Не открывайте экспорт всей сети для диагностики.</p>
+</section>
+<section id="restore">
+<h2>Снимки и возврат рабочей версии</h2>
+<p>Перед обновлением остановите запись в выбранное приложение через Apps или внутри ВМ. Дождитесь остановки. Сохраните версию проекта, локальный YAML, секреты и настройки NAS. Для ВМ сделайте согласованную копию её диска после штатного выключения. Снимок хранилища видео не содержит базы, расположенные в госте.</p>
+<p>В Datasets выберите набор с состоянием → Create Snapshot. Для дочерних наборов выберите рекурсивный снимок или сохраните их по отдельности. В Data Protection настройте периодичность, срок хранения и репликацию на независимый носитель. Снимок в том же пуле не защищает от потери пула. Проверьте восстановление до обновления.</p>
+<p>В списке Snapshots выберите нужную точку и Clone to New Dataset. Проверьте содержимое клона и права. Оставив исходное приложение остановленным, подключите восстановленное состояние к совместимой версии. Перед возвратом записи проверьте <a href="truenas-media.html#restore">библиотеку</a> и <a href="truenas-homeassistant.html#restore">HA</a>. Откат всего dataset к старому снимку может уничтожить более новые изменения.</p>
+</section>
+</main>
+</div>
+<footer>hh-homelab · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://github.com/hhypest/hh-homelab/blob/main/NOTICE.md">Лицензии</a> · <a href="https://github.com/hhypest/hh-homelab/releases">Выпуски</a> · <a href="https://github.com/hhypest/hh-homelab/issues">Сообщить об ошибке</a></footer>
+</body>
+</html>

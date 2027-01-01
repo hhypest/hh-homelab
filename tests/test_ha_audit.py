@@ -11,6 +11,7 @@ import jinja2
 import pytest
 import yaml
 from conftest import ROOT
+from ha_yaml import load_package
 
 PACKAGES = ROOT / "homeassistant/config/packages"
 
@@ -23,7 +24,7 @@ Loader.add_multi_constructor("!", lambda loader, suffix, node: loader.construct_
 
 
 def package(name):
-    return yaml.load((PACKAGES / name).read_text(encoding="utf-8"), Loader=Loader)
+    return load_package(PACKAGES / name, Loader)
 
 
 def sensor(name, ident):
@@ -53,7 +54,7 @@ class States:
         return self.values.get(entity, "unknown")
 
 
-def render(source, values=None, attrs=None, rows=(), **extra):
+def render(template, values=None, attrs=None, rows=(), **extra):
     env = jinja2.Environment()
     env.tests["search"] = lambda value, pattern: re.search(pattern, value) is not None
     env.globals.update(
@@ -62,7 +63,7 @@ def render(source, values=None, attrs=None, rows=(), **extra):
         is_state=lambda entity, state: (values or {}).get(entity) == state,
         is_number=lambda value: number(value),
     )
-    return env.from_string(source).render(**extra).strip()
+    return env.from_string(template).render(**extra).strip()
 
 
 def number(value):
@@ -186,8 +187,8 @@ def test_smart_affects_daily_summary(drive, value):
 
 
 def test_night_conditions_are_checked_again_before_pause():
-    steps = automation("media_tv.yaml", "tv_night_sleep_check")["actions"]
-    delay = next(i for i, step in enumerate(steps) if step.get("delay") == "00:03:00")
+    steps = automation("media_night.yaml", "tv_night_sleep_check")["actions"]
+    delay = next(i for i, step in enumerate(steps) if step.get("timeout") == "00:03:00")
     pause = next(i for i, step in enumerate(steps) if step.get("action") == "media_player.media_pause")
     guards = {(s.get("entity_id"), s.get("state")) for s in steps[delay + 1:pause]
               if s.get("condition") == "state"}
@@ -196,7 +197,7 @@ def test_night_conditions_are_checked_again_before_pause():
 
 
 def test_idle_shutdown_rechecks_playback():
-    guards = automation("media_tv.yaml", "tv_night_idle_off")["conditions"]
+    guards = automation("media_night.yaml", "tv_night_idle_off")["conditions"]
     assert any(s.get("entity_id") == "binary_sensor.tv_watching" and s.get("state") == "off" for s in guards)
 
 
@@ -204,13 +205,14 @@ def test_idle_shutdown_rechecks_playback():
     ("org.jellyfin.androidtv", "idle", "unavailable", False),
     ("org.jellyfin.androidtv", "idle", "paused", True),
     ("com.google.android.youtube.tv", "unavailable", "off", False),
-    ("com.google.android.youtube.tv", "paused", "unavailable", True),
+    ("com.google.android.youtube.tv", "paused", "unavailable", False),
+    ("com.google.android.youtube.tv", "idle", "idle", False),
     (None, "idle", "unavailable", False),
     (None, "playing", "unavailable", True),
 ])
 def test_watching_is_unknown_when_its_active_source_is_missing(app, cast, jellyfin, expected):
     availability = sensor("media_tv.yaml", "tv_watching")["availability"]
-    values = {"media_player.lg_tv": "on", "media_player.rocktek_gx1_cast": cast,
+    values = {"media_player.xiaomi_tv": "on", "media_player.rocktek_gx1_cast": cast,
               "media_player.jellyfin_rocktek_gx1": jellyfin}
     assert render(availability, values, {("media_player.rocktek_gx1", "app_id"): app}) == str(expected)
 
@@ -273,7 +275,7 @@ def test_docker_failure_already_present_at_start():
 def test_no_night_pause_when_screen_is_off():
     entry = sensor("media_tv.yaml", "tv_watching")
     for tv in ("off", "standby"):
-        values = {"media_player.lg_tv": tv, "media_player.rocktek_gx1_cast": "playing",
+        values = {"media_player.xiaomi_tv": tv, "media_player.rocktek_gx1_cast": "playing",
                   "media_player.jellyfin_rocktek_gx1": "playing"}
         assert render(entry["state"], values) == "False"
 

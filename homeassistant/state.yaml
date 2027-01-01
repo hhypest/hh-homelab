@@ -1,0 +1,10 @@
+---
+# Только для репетиции восстановления с внешним состоянием. См. docs/prepare.html#state.
+services:
+  homeassistant:
+    volumes:
+      - type: bind
+        source: ${HH_STATE_ROOT:?Укажите внешний каталог}/homeassistant/config
+        target: /config
+        bind:
+          create_host_path: false

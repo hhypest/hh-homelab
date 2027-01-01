@@ -167,7 +167,8 @@ def test_finds_all_images_of_both_stacks():
     found = {}
     for path in ci.COMPOSE:
         found.update(ci.images(path))
-    assert len(found) == 12, f"ожидалось двенадцать образов, найдено {len(found)}: {found}"
+    assert len(found) == 13, f"ожидалось тринадцать образов, найдено {len(found)}: {found}"
+    assert "@sha256:" in found["hh-cinema · BASE_IMAGE"]
     assert any("DOCKER_MODS" in name for name in found), (
         "образ из DOCKER_MODS потерялся — ровно его Dependabot и не видит"
     )
@@ -188,12 +189,12 @@ def test_filter_key_reaches_main(capsys, monkeypatch):
     и любой запуск падал с AttributeError на первом же образе — раньше,
     чем скрипт успевал обратиться к реестру.
 
-    Фильтр здесь нарочно не совпадает ни с чем: цикл проходит все образы
-    и пропускает каждый, так что сети проверка не касается.
+    Сверяем только Jellyfin на имитации ответа реестра.
     """
-    monkeypatch.setattr(sys, "argv", ["check_image_updates.py", "--образ", "такого-образа-нет"])
+    monkeypatch.setattr(sys, "argv", ["check_image_updates.py", "--образ", "jellyfin"])
+    monkeypatch.setattr(ci, "check_image", lambda _: ([], []))
     assert ci.main() == 0
-    assert "Все образы на свежих версиях" in capsys.readouterr().out
+    assert "Все образы на свежих версиях. Проверено: 1." in capsys.readouterr().out
 
 
 def test_filter_key_is_still_spelled_in_russian():
@@ -210,6 +211,7 @@ def test_proxy_digest_change_is_reported(monkeypatch, capsys):
     monkeypatch.setattr(sys, "argv", ["check_image_updates.py"])
     monkeypatch.setattr(ci, "COMPOSE", ["test"])
     monkeypatch.setattr(ci, "images", lambda _: {"dockerproxy": link})
+    monkeypatch.setattr(ci, "tags", lambda *_: ["3.4"])
     monkeypatch.setattr(ci, "manifest_digest", lambda *args: digest)
     assert ci.main() == 0
     changed = "sha256:" + "b" * 64
@@ -228,3 +230,28 @@ def test_linuxserver_build_number_can_restart(monkeypatch):
     monkeypatch.setattr(ci, "tags", lambda *args: [current, next_tag, "latest"])
     monkeypatch.setattr(ci, "manifest_digest", lambda reg, repo, tag: next_tag if tag == "latest" else tag)
     assert ci.check_image("lscr.io/linuxserver/sonarr:" + current) == ([next_tag], [])
+
+
+@pytest.mark.parametrize("changed", [True, False])
+def test_digest_does_not_hide_new_versions(monkeypatch, changed):
+    digest = "sha256:" + "a" * 64
+    current = "sha256:" + "b" * 64 if changed else digest
+    monkeypatch.setattr(ci, "tags", lambda *_: ["1.2", "1.3", "1.4-rc1"])
+    monkeypatch.setattr(ci, "manifest_digest", lambda *_: current)
+    newer, attention = ci.check_image(f"ghcr.io/test/app:1.2@{digest}")
+    assert newer == ["1.3"]
+    assert bool(attention) == changed
+    if changed:
+        assert "1.2@" + current in attention[-1]
+
+
+def test_linuxserver_pinned_tag_keeps_stable_channel_check(monkeypatch):
+    digest = "sha256:" + "a" * 64
+    monkeypatch.setattr(ci, "tags", lambda *_: ["1.1-ls8", "1.1-ls9"])
+    monkeypatch.setattr(ci, "manifest_digest", lambda reg, repo, tag: digest if tag == "1.1-ls8" else "new")
+    assert ci.check_image(f"lscr.io/linuxserver/example:1.1-ls8@{digest}") == (["1.1-ls9"], [])
+
+
+def test_no_matching_image_does_not_claim_success(monkeypatch):
+    monkeypatch.setattr(sys, "argv", ["check_image_updates.py", "--образ", "not_a_service"])
+    assert ci.main() == 2

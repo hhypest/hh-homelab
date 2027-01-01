@@ -65,6 +65,8 @@ jobs:
       - run: pip install -r requirements-dev.txt -c constraints.txt
       - name: Разбор YAML и компиляция шаблонов
         run: python3 scripts/validate_config.py
+      - name: Сверить опубликованные порты с адресами полного профиля HA
+        run: python3 scripts/check_endpoints.py --example
 
   entities:
     name: Конфигурация · ссылки на сущности
@@ -150,6 +152,8 @@ jobs:
       - run: pip install -r requirements-dev.txt -c constraints.txt
       - name: Целостность HTML, ссылки и личные данные
         run: python3 scripts/validate_docs.py
+      - name: Проверить модули Quadlet генератором Podman без запуска служб
+        run: bash scripts/check_quadlet.sh
 
   files:
     name: Файлы · переводы строк и пробелы
@@ -183,6 +187,12 @@ jobs:
 
       - name: Убедиться, что порты хоста не заняты дважды
         run: python3 scripts/check_ports.py media/compose.yaml homeassistant/compose.yaml
+      - name: Проверить внешнее состояние на образцах
+        run: python3 scripts/check_state.py --example
+
+      - name: Собрать HH Cinema и проверить автономный запуск после перезапуска
+        timeout-minutes: 5
+        run: bash scripts/check_cinema.sh
 
       - name: Проверить базовый профиль, ТВ и фильтр Алисы в контейнере Home Assistant
         timeout-minutes: 10

@@ -79,8 +79,8 @@ def test_voice_wake_path_has_one_owner():
         "tv_jellyfin_resume": "script.tv_jellyfin",
         "tv_jellyfin": "script.tv_on",
         "tv_youtube": "script.tv_on",
-        "tv_on": "script.tv_wake",
-        "tv_wake": "wake_on_lan.send_magic_packet",
+        "tv_wake": "script.tv_on",
+        "tv_on": "media_player.turn_on",
     }
     for name, expected in chain.items():
         calls = actions(scripts[name]["sequence"])
@@ -130,8 +130,9 @@ def test_transport_requires_current_session_and_no_competing_command(command):
 def test_no_launch_or_power_off_during_stop(command):
     guard = steps(command.removeprefix("script."))[0]["value_template"]
     states = dict.fromkeys(ALLOWED | {"script.tv_on", "script.tv_off", "script.tv_jellyfin_seek"}, "off")
-    states["media_player.lg_tv"] = "on"
-    attrs = {("media_player.lg_tv", "source"): "HDMI 2"}
+    states.update({"media_player.xiaomi_tv": "on", "remote.xiaomi_tv": "on",
+                   "binary_sensor.tv_ready": "on", "script.tv_home": "off"})
+    attrs = {}
     for status, permitted in (("off", True), ("on", False)):
         states["script.tv_jellyfin_stop"] = status
         assert render(guard, states, attrs) == str(permitted)

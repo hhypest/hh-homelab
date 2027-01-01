@@ -118,26 +118,54 @@ def published(compose_file: str) -> list[tuple[str, str, str, str]]:
     command = ["docker", "compose", "-f", compose_file]
     command += env_file_for(compose_file)
     command += ["--profile", "*", "config", "--format", "json"]
-    result = subprocess.run(command, capture_output=True, text=True)
-    if result.returncode != 0:
-        raise SystemExit(
-            f"{compose_file}: docker compose config не отработал.\n"
-            f"{result.stderr.strip()}"
+    try:
+        result = subprocess.run(command, capture_output=True, timeout=30, encoding="utf-8")
+    except FileNotFoundError as err:
+        raise ValueError("Docker CLI не найден. Проверьте установку Docker и PATH.") from err
+    except OSError as err:
+        raise ValueError("Не удалось запустить Docker CLI. Проверьте права на запуск.") from err
+    except subprocess.TimeoutExpired as err:
+        raise ValueError("Истекло время ожидания docker compose config (30 с).") from err
+    except UnicodeError as err:
+        raise ValueError("Некорректная кодировка JSON от Docker Compose.") from err
+
+    # Вывод Compose может содержать значения переменных из .env.
+    if result.returncode:
+        raise ValueError(
+            f"docker compose config завершился с кодом {result.returncode}. "
+            "Проверьте docker compose version и конфигурацию проекта."
         )
-    config = json.loads(result.stdout)
+    try:
+        config = json.loads(result.stdout)
+    except json.JSONDecodeError as err:
+        raise ValueError("Docker Compose вернул некорректный JSON.") from err
+    services = config.get("services") if isinstance(config, dict) else None
+    if not isinstance(services, dict) or not services:
+        raise ValueError("В ответе Docker Compose нет непустого раздела services.")
 
     found = []
-    for name, service in (config.get("services") or {}).items():
+    for name, service in services.items():
+        if not isinstance(service, dict):
+            raise ValueError("Некорректная запись в services Docker Compose.")
         # Сервисы в сети хоста портов не публикуют — они занимают их напрямую.
         # Такой конфликт этой проверкой не поймать, поэтому просто называем их.
         if service.get("network_mode") == "host":
             HOST_MODE.append(f"{compose_file}:{name}")
             continue
-        for port in service.get("ports") or []:
-            if not port.get("published"):
+        ports = service.get("ports", [])
+        if not isinstance(ports, list):
+            raise ValueError("Ожидался список ports Docker Compose.")
+        for port in ports:
+            if not isinstance(port, dict):
+                raise ValueError("Некорректная запись в ports Docker Compose.")
+            if "published" not in port:
                 continue
+            number = str(port["published"])
+            if not (number.isascii() and number.isdecimal() and len(number) <= 5 and int(number) <= 65535
+                    and isinstance(port.get("protocol", "tcp"), str) and isinstance(port.get("host_ip", ""), str)):
+                raise ValueError("Некорректные данные в ports Docker Compose.")
             found.append((
-                str(port["published"]),
+                str(int(number)),
                 port.get("protocol", "tcp"),
                 port.get("host_ip", "0.0.0.0"),
                 f"{compose_file}:{name}",
@@ -148,12 +176,17 @@ def published(compose_file: str) -> list[tuple[str, str, str, str]]:
 def main() -> int:
     files = sys.argv[1:]
     if not files:
-        print("Укажите хотя бы один compose-файл")
+        print("Укажите хотя бы один compose-файл", file=sys.stderr)
         return 2
 
     everything: list[tuple[str, str, str, str]] = []
+    HOST_MODE.clear()
     for path in files:
-        everything.extend(published(path))
+        try:
+            everything.extend(published(path))
+        except ValueError as err:
+            print(f"{path}: {err}", file=sys.stderr)
+            return 2
 
     for port, proto, host_ip, owner in sorted(everything, key=lambda e: (int(e[0]), e[1])):
         print(f"  {port:>6}/{proto:<3} {where(host_ip):<12} {owner}")
