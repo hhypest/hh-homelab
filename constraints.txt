@@ -21,7 +21,7 @@
 #     python3 -m venv /tmp/c && /tmp/c/bin/pip install -r requirements-dev.txt
 #     /tmp/c/bin/pip freeze
 
-babel==2.18.0
+babel==2.19.0
 importlib_resources==7.1.0
 iniconfig==2.3.1
 Jinja2==3.1.6
