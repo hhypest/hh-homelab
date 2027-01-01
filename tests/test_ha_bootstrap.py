@@ -38,6 +38,25 @@ def test_tv_entity_table_matches_package():
     assert sorted(listed) == sorted(set(refs))
 
 
+def test_ha_config_has_no_retired_lg_dependencies():
+    """Старый пакет, панель или сценарий не должны вернуть управление webOS."""
+    paths = subprocess.check_output(
+        ["git", "ls-files", "-z", "--", "*.yaml", "*.yml"], cwd=CONFIG
+    ).decode("utf-8").split("\0")
+    files = {path for path in paths if path}
+    assert {"configuration.yaml", "dashboards/cinema.yaml", "packages/media_tv.yaml",
+            "cinema/scripts/power_xiaomi.yaml"} <= files
+    assert "cinema/scripts/power_lg.yaml" not in files
+    retired = re.compile(
+        r"\b(?:webostv|tv_lg_mac|tv_lg_wol|media_player\.lg_tv|notify\.lg_tv|"
+        r"automation\.tv_probuzhdenie_s_kartochki_lg)\b|\bswitch\.lg_webos_tv_",
+        re.IGNORECASE,
+    )
+    for path in sorted(files):
+        config = yaml.load((CONFIG / path).read_text(encoding="utf-8"), Loader=Loader)
+        assert not retired.search(str(config)), path
+
+
 def test_polls_match_media_bindings():
     """Проверяем реальные команды вместе с портами из образца Compose."""
     ports = dict(
